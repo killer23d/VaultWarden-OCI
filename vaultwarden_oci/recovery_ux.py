@@ -761,11 +761,9 @@ def _require_restore_isolation() -> None:
                 isolated = False
                 break
     if not isolated:
-        units = " ".join((operations.AUTOMATION_TARGET, *operations.TIMER_UNITS))
         raise RecoveryUXError(
             "guided restore is blocked: target, timers, scheduled jobs, DNS and Worker boot re-arm must be verifiably isolated. "
-            f"After reviewing the outage, explicitly run 'sudo systemctl disable --now {units}', "
-            "then 'sudo systemctl disable vaultwarden-oci-crowdsec-boot.service'. "
+            "Review 'sudo vwctl guide automation' or explicitly run 'sudo vwctl automation suspend --yes'. "
             "Wait for all in-flight jobs, including DNS and Worker boot re-arm, to finish; inspect 'sudo vwctl timers', then retry. "
             "No schedule or live data was changed by this check."
         )

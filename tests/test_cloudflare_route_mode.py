@@ -203,6 +203,21 @@ class AutoFailOpenTests(unittest.TestCase):
                 self.call()
         self.confirm.assert_not_called()
 
+    def test_reviewed_invocation_mismatch_prevents_any_provider_request(self):
+        with self.assertRaisesRegex(edge.EdgeError, "changed since review"):
+            routes.ensure_fail_open(expected_invocation="9" * 32)
+        self.assertEqual(self.api.calls, [])
+        self.confirm.assert_not_called()
+
+    def test_invocation_drift_before_receipt_write_cannot_confirm_new_worker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = edge.EdgePaths(fail_open_confirmation=Path(folder) / "confirmation.json")
+            with mock.patch.object(edge, "confirm_fail_open", wraps=_ORIGINAL_CONFIRM), \
+                 mock.patch.object(edge, "_service_invocation_id", side_effect=[INVOCATION, INVOCATION, "e" * 32]):
+                with self.assertRaisesRegex(edge.EdgeError, "invocation changed"):
+                    routes.ensure_fail_open(paths=paths)
+            self.assertFalse(paths.fail_open_confirmation.exists())
+
     def test_failed_local_source_policy_prevents_any_api_access(self):
         with mock.patch.object(crowdsec_worker_policy, "runtime_policy_healthy", return_value=False):
             with self.assertRaisesRegex(edge.EdgeError, "local-only"):

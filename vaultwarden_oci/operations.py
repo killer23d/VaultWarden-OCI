@@ -29,6 +29,27 @@ SUPPORT_ROOT = runtime.RUN / "support"
 _RECOVERY_WARN_AGE = 36 * 60 * 60
 _DISK_WARN_PERCENT = 85
 _MIN_EXACT_SECRET_LENGTH = 6
+# Journal history is advisory evidence, never a substitute for current unit,
+# storage, policy or runtime checks. Keep each read bounded even on busy hosts.
+_JOURNAL_LINES = 256
+_JOURNAL_BYTES = 512_000
+_JOURNAL_TIMEOUT = 3
+_BOOT_UNIT = "vaultwarden-oci-crowdsec-boot.service"
+_JOB_MAX_AGE = {
+    "vaultwarden-oci-health.service": 30 * 60,
+    "vaultwarden-oci-dns.service": 30 * 60,
+    "vaultwarden-oci-backup.service": 36 * 60 * 60,
+    "vaultwarden-oci-maintenance.service": 36 * 60 * 60,
+    "vaultwarden-oci-update-check.service": 48 * 60 * 60,
+    _BOOT_UNIT: 7 * 24 * 60 * 60,
+}
+# Stable systemd catalog IDs. Success here is the oneshot's completed runtime
+# cycle, not just a start job which may have skipped an unmet Condition=.
+_UNIT_STARTING = "7d4958e842da4a758f6c1cdc7b36dcc5"
+_UNIT_STARTED = "39f53479d3a045ac8e11786248231fbf"
+_UNIT_SUCCESS = "7ad2d189f7e94e70a38c781354912448"
+_UNIT_FAILED = "be02cf6855d2428ba40df7e9d022f03d"
+_UNIT_FAILURE = "d9b373ed55a64feb8242e02dbe79a49c"
 _REDACTIONS = (
     re.compile(r"(?i)(authorization)([ \t]*[:=][ \t]*)[^\r\n]*"),
     re.compile(r"(?i)Bearer\s+[A-Za-z0-9._~+/=-]+"),
@@ -58,16 +79,26 @@ def _age(iso_value: object) -> int | None:
     return int(age) if age >= 0 else None
 
 
-def _systemd_properties(unit: str) -> dict[str, object]:
-    result = cli.run_command(
-        [
-            "systemctl",
-            "show",
-            unit,
-            "--no-pager",
-            "--property=LoadState,ActiveState,SubState,Result,UnitFileState,NextElapseUSecRealtime,LastTriggerUSec,ExecMainStartTimestamp,ExecMainExitTimestamp",
-        ]
-    )
+def _systemd_properties(unit: str, *, timeout_seconds: float | None = None) -> dict[str, object]:
+    argv = [
+        "systemctl", "show", unit, "--no-pager",
+        "--property=LoadState,ActiveState,SubState,Result,UnitFileState,NextElapseUSecRealtime,LastTriggerUSec,ExecMainStartTimestamp,ExecMainExitTimestamp,InvocationID",
+    ]
+    environment = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
+    if timeout_seconds is None:
+        result = cli.run_command(argv, env=environment)
+    else:
+        try:
+            if type(timeout_seconds) not in {int, float} or not 0 < timeout_seconds < float("inf"):
+                raise ValueError("invalid property-read timeout")
+            completed = subprocess.run(
+                argv, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                check=False, timeout=timeout_seconds, env=environment,
+            )
+            result = cli.CommandResult(tuple(argv), "success" if completed.returncode == 0 else "nonzero",
+                                       completed.returncode, completed.stdout, completed.stderr)
+        except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired):
+            result = cli.CommandResult(tuple(argv), "unavailable", None, "", "")
     if not result.ok:
         return {
             "unit": unit,
@@ -80,6 +111,7 @@ def _systemd_properties(unit: str) -> dict[str, object]:
             "last_trigger": None,
             "last_started": None,
             "last_exited": None,
+            "invocation_id": None,
         }
     values: dict[str, str] = {}
     for line in result.stdout.splitlines():
@@ -97,6 +129,7 @@ def _systemd_properties(unit: str) -> dict[str, object]:
         "last_trigger": values.get("LastTriggerUSec") or None,
         "last_started": values.get("ExecMainStartTimestamp") or None,
         "last_exited": values.get("ExecMainExitTimestamp") or None,
+        "invocation_id": values.get("InvocationID") or None,
     }
 
 
@@ -162,6 +195,7 @@ def timer_rows() -> list[dict[str, object]]:
                 "trigger_result": service.get("result"),
                 "trigger_last_started": service.get("last_started"),
                 "trigger_last_exited": service.get("last_exited"),
+                "trigger_invocation_id": service.get("invocation_id"),
                 "auxiliary_units": auxiliaries,
                 "health": "PASS" if healthy else "FAIL",
                 "failed": not healthy,
@@ -321,6 +355,235 @@ def _job_result(unit: dict[str, object]) -> str:
     return "success_recorded"
 
 
+def _identity(value: object) -> str | None:
+    return value if (isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value)
+                     and value != "0" * 32) else None
+
+
+def _boot_id() -> str | None:
+    try:
+        return _identity(Path("/proc/sys/kernel/random/boot_id").read_text().strip().replace("-", ""))
+    except OSError:
+        return None
+
+
+def _journal_history(unit: str) -> tuple[list[dict[str, object]], str]:
+    """Read a bounded local journal window, returning no raw text to operators."""
+    if unit not in _JOB_MAX_AGE:
+        return [], "unavailable"
+    fields = (
+        "MESSAGE_ID,UNIT,INVOCATION_ID,_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID,"
+        "_BOOT_ID,_PID,__REALTIME_TIMESTAMP,MESSAGE,JOB_TYPE,JOB_RESULT"
+    )
+    try:
+        result = subprocess.run(
+            ["journalctl", "--no-pager", "--quiet", f"--unit={unit}",
+             "--since=-7 days", f"--lines={_JOURNAL_LINES}", "--output=json",
+             f"--output-fields={fields}"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False,
+            timeout=_JOURNAL_TIMEOUT, env={**os.environ, "LC_ALL": "C", "TZ": "UTC"},
+        )
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        return [], "unavailable"
+    if result.returncode != 0 or len(result.stdout) > _JOURNAL_BYTES:
+        return [], "unavailable"
+    rows: list[dict[str, object]] = []
+    for line in result.stdout.splitlines():
+        try:
+            row = json.loads(line)
+        except (ValueError, UnicodeError, RecursionError):
+            return [], "invalid"
+        if not isinstance(row, dict):
+            return [], "invalid"
+        rows.append(row)
+        if len(rows) > _JOURNAL_LINES:
+            return [], "invalid"
+    return rows, "available" if rows else "empty"
+
+
+def _job_time(value: object) -> float | None:
+    """Parse UTC show timestamps; never interpret LastTriggerUSecMonotonic."""
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"[A-Za-z]{3} (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?) UTC", value)
+    try:
+        if match:
+            return datetime.fromisoformat("T".join(match.groups()) + "+00:00").timestamp()
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.timestamp() if parsed.tzinfo is not None else None
+    except (ValueError, OSError, OverflowError):
+        return None
+
+
+def _journal_job(unit: str, rows: list[dict[str, object]]) -> dict[str, object]:
+    """Reconcile the latest observed invocation, not the last convenient PASS.
+
+    PID 1 supplies the independent completion event. Application records may
+    qualify that event as deferred/blocked; they can never declare a successful
+    service cycle on their own. Unknown records and messages are not displayed.
+    """
+    # Clock correction between boots cannot make older-boot history outrank an
+    # observed current-boot invocation. Within a boot journalctl orders entries.
+    current_boot = _boot_id()
+    current_rows = [row for row in rows if current_boot is not None and row.get("_BOOT_ID") == current_boot
+                    and (row.get("_SYSTEMD_UNIT") == unit or (
+                        row.get("_PID") == "1" and row.get("UNIT") == unit
+                        and isinstance(row.get("MESSAGE_ID"), str)
+                        and row["MESSAGE_ID"] in {_UNIT_STARTING, _UNIT_STARTED, _UNIT_SUCCESS, _UNIT_FAILED, _UNIT_FAILURE}
+                    ))]
+    latest: dict[str, object] = {}
+    for row in current_rows or rows:
+        manager = row.get("_PID") == "1" and row.get("UNIT") == unit
+        application = row.get("_SYSTEMD_UNIT") == unit
+        message_id = row.get("MESSAGE_ID")
+        event = message_id if manager and isinstance(message_id, str) and message_id in {
+            _UNIT_STARTING, _UNIT_STARTED, _UNIT_SUCCESS, _UNIT_FAILED, _UNIT_FAILURE,
+        } else None
+        if not application and event is None:
+            continue
+        boot = _identity(row.get("_BOOT_ID"))
+        invocation = _identity(row.get("INVOCATION_ID" if manager else "_SYSTEMD_INVOCATION_ID"))
+        # Failure/start records without an invocation remain useful negative
+        # evidence; a success without one cannot establish completed execution.
+        if boot is None or (invocation is None and event not in {_UNIT_STARTING, _UNIT_FAILED, _UNIT_FAILURE}):
+            continue
+        fresh_invocation = latest.get("boot_id") != boot or (
+            invocation is not None and latest.get("invocation_id") not in {None, invocation}
+        )
+        if fresh_invocation or event == _UNIT_STARTING or (
+            invocation is None and event in {_UNIT_FAILED, _UNIT_FAILURE}
+        ):
+            latest = {"state": "incomplete", "boot_id": boot, "invocation_id": invocation,
+                      "completion": False, "application_outcome": None,
+                      "dispatch": "not_established", "release": None}
+        elif invocation is not None:
+            latest["invocation_id"] = invocation
+        stamp = row.get("__REALTIME_TIMESTAMP")
+        if isinstance(stamp, str) and len(stamp) <= 20 and stamp.isdecimal():
+            latest["observed_timestamp"] = int(stamp) / 1_000_000
+        else:
+            latest["observed_timestamp"] = None
+        if event in {_UNIT_FAILED, _UNIT_FAILURE}:
+            latest["state"] = "failed"
+            latest["application_outcome"] = "failed"
+            latest["manager_failure"] = True
+        elif event == _UNIT_SUCCESS:
+            latest["service_success"] = True
+        elif event == _UNIT_STARTED and row.get("JOB_TYPE") == "start" and row.get("JOB_RESULT") == "done":
+            latest["start_job_done"] = True
+        elif application:
+            message = row.get("MESSAGE")
+            if not isinstance(message, str):
+                continue
+            if message.startswith("VWOCI_JOB "):
+                try:
+                    marker = json.loads(message.removeprefix("VWOCI_JOB "))
+                except (ValueError, RecursionError):
+                    marker = None
+                expected_job = unit.removeprefix("vaultwarden-oci-").removesuffix(".service")
+                if (isinstance(marker, dict) and type(marker.get("schema_version")) is int
+                        and marker["schema_version"] == 1 and marker.get("job") == expected_job
+                        and isinstance(marker.get("outcome"), str)
+                        and marker.get("outcome") in {"completed", "failed", "blocked", "interrupted"}):
+                    latest["application_outcome"] = marker["outcome"]
+                    release = marker.get("release")
+                    if isinstance(release, str) and re.fullmatch(r"[A-Za-z0-9.+-]{1,80}", release):
+                        latest["release"] = release
+                    timer = unit.removesuffix(".service") + ".timer"
+                    if timer in TIMER_UNITS and marker.get("trigger_unit") == timer:
+                        latest["dispatch"] = "timer_reported"
+            elif unit == "vaultwarden-oci-dns.service":
+                # Existing DNS timer stdout has a deliberate exit-zero deferral
+                # contract. Only its current trusted invocation can qualify it.
+                if message.startswith(("SKIP: DNS synchronization deferred", "WARN: transient DNS synchronization failure")):
+                    latest["application_outcome"] = "deferred"
+                elif message.startswith(("PASS: DNS already current:", "PASS: DNS updated and verified:")):
+                    latest["application_outcome"] = "completed"
+                elif message.startswith("FAIL: DNS operation failed:"):
+                    latest["application_outcome"] = "failed"
+        outcome = latest.get("application_outcome")
+        latest["completion"] = bool(latest.get("service_success") and latest.get("start_job_done"))
+        if latest.get("manager_failure"):
+            latest["state"] = "failed"
+        elif outcome in {"failed", "blocked", "deferred", "interrupted"}:
+            latest["state"] = "incomplete" if outcome == "interrupted" else outcome
+        elif latest.get("completion"):
+            latest["state"] = (
+                "success_recorded" if unit != "vaultwarden-oci-dns.service" or outcome == "completed"
+                else "not_recorded"
+            )
+    return latest
+
+
+def job_execution_evidence(
+    unit: dict[str, object], *, timer: dict[str, object] | None = None,
+) -> dict[str, object]:
+    """Read-only service evidence, including unloaded oneshots and prior boots.
+
+    A service invocation is not proof of a timer dispatch. Only systemd's
+    best-effort trigger metadata reported by an invocation can establish that
+    narrower fact. Receipt policy and current protection remain separate.
+    """
+    name = str(unit.get("unit", ""))
+    rows, journal_state = _journal_history(name)
+    history = _journal_job(name, rows)
+    current = _job_result(unit)
+    current_invocation = _identity(unit.get("invocation_id"))
+    current_exit = _job_time(unit.get("last_exited"))
+    journal_at = history.get("observed_timestamp")
+    different_invocation = bool(history and current_invocation
+                                and current_invocation != history.get("invocation_id"))
+    unrecorded_current = different_invocation and current_exit is None
+    use_properties = current in {"failed", "running_or_active"} or unrecorded_current or (
+        current == "success_recorded" and (
+            not history or (current_invocation and current_invocation != history.get("invocation_id")
+                            and current_exit is not None and isinstance(journal_at, (int, float))
+                            and current_exit > journal_at)
+        )
+    )
+    selected = dict(history) if history and not use_properties else {
+        "state": current, "invocation_id": current_invocation,
+        "observed_timestamp": current_exit, "boot_id": _boot_id(),
+        "dispatch": "not_established", "release": None,
+    }
+    if unrecorded_current and current not in {"failed", "running_or_active"}:
+        selected["state"] = "not_recorded"
+    if name == "vaultwarden-oci-dns.service" and use_properties and current == "success_recorded":
+        # An exit-zero DNS service can be a deliberate lock/transient deferral.
+        selected["state"] = "not_recorded"
+    timestamp = selected.get("observed_timestamp")
+    age = (
+        int(_now() - timestamp) if isinstance(timestamp, (int, float)) and 0 < timestamp <= _now() else None
+    )
+    current_boot, recorded_boot = _boot_id(), selected.get("boot_id")
+    try:
+        installed = cli.load_versions().version
+    except cli.VersionsError:
+        installed = None
+    release = selected.get("release")
+    return {
+        **unit, "state": selected.get("state", current),
+        "source": "journal" if history and not use_properties else "systemd_properties",
+        "journal": journal_state,
+        "invocation_id": selected.get("invocation_id"),
+        "observed_at": datetime.fromtimestamp(timestamp, timezone.utc).isoformat()
+        if isinstance(timestamp, (int, float)) and age is not None else None,
+        "age_seconds": age,
+        "freshness": "unknown" if age is None else "stale" if age > _JOB_MAX_AGE.get(name, 0) else "current",
+        "boot_scope": "not_established" if not recorded_boot or not current_boot
+        else "current_boot" if recorded_boot == current_boot else "previous_boot",
+        "dispatch": selected.get("dispatch", "not_established"),
+        "timer_last_trigger": timer.get("last_trigger") if timer else None,
+        "release": release,
+        "source_relevance": "not_established" if not release or not installed
+        else "current_release" if release == installed else "different_release",
+        "policy_relevance": "not_established",
+        "latest_journal": {
+            key: history.get(key) for key in ("state", "invocation_id", "boot_id", "dispatch", "release")
+        } if history else None,
+    }
+
+
 def _job_evidence(payload: dict[str, object]) -> dict[str, object]:
     jobs: dict[str, object] = {}
     timers = payload.get("timers")
@@ -328,18 +591,21 @@ def _job_evidence(payload: dict[str, object]) -> dict[str, object]:
         if not isinstance(timer, dict) or not isinstance(timer.get("unit"), str):
             continue
         trigger = {
+            "unit": timer.get("trigger_unit"),
             "load_state": timer.get("trigger_load_state"),
             "active_state": timer.get("trigger_active_state"),
             "result": timer.get("trigger_result"),
             "last_exited": timer.get("trigger_last_exited"),
+            "last_started": timer.get("trigger_last_started"),
+            "invocation_id": timer.get("trigger_invocation_id"),
         }
         trigger_name = timer.get("trigger_unit")
         if isinstance(trigger_name, str):
-            jobs[trigger_name] = {"state": _job_result(trigger), **trigger}
+            jobs[trigger_name] = job_execution_evidence(trigger, timer=timer)
         auxiliaries = timer.get("auxiliary_units")
         for unit in auxiliaries if isinstance(auxiliaries, list) else []:
             if isinstance(unit, dict) and isinstance(unit.get("unit"), str):
-                jobs[unit["unit"]] = {**unit, "state": _job_result(unit)}
+                jobs[unit["unit"]] = job_execution_evidence(unit)
     return jobs
 
 
@@ -377,6 +643,7 @@ def _backup_evidence(
         "local": local,
         "offsite": {"state": offsite_state, "historical_receipt": offsite_history},
         "scheduled_job": job.get("state", "unknown"),
+        "scheduled_job_dispatch": job.get("dispatch", "not_established"),
         "freshness_seconds": _RECOVERY_WARN_AGE,
         "remote_current_presence": "not_established",
         "offline_decryption": "not_established",
@@ -430,15 +697,70 @@ def _automation_evidence(payload: dict[str, object], jobs: dict[str, object]) ->
     rows = {row.get("unit"): row for row in timers if isinstance(row, dict)} if isinstance(timers, list) else {}
     masked = [name for name in TIMER_UNITS if _object(rows.get(name)).get("enabled") in {"masked", "masked-runtime"}]
     states = {name: _object(jobs.get(name)).get("state", "unknown") for name in _REQUIRED_JOBS}
-    failed = [name for name, state in states.items() if state == "failed"]
-    pending = [name for name, state in states.items() if state not in {"success_recorded", "failed"}]
+    failed = [name for name, state in states.items() if state in {"failed", "blocked"}]
+    stale = [name for name in _REQUIRED_JOBS if _object(jobs.get(name)).get("freshness") == "stale"]
+    pending = [name for name, state in states.items() if state not in {"success_recorded", "failed", "blocked"}
+               or state == "success_recorded" and _object(jobs.get(name)).get("freshness") != "current"]
     return {
         "activation": automation.get("overall", "UNKNOWN"),
         "boot_persistence": persistence,
         "masked_timers": masked,
         "execution": "failed" if failed else "not_established" if pending else "success_recorded",
         "failed_jobs": failed, "unverified_jobs": pending,
+        "stale_jobs": stale,
+        "previous_boot_jobs": [name for name in _REQUIRED_JOBS
+                               if _object(jobs.get(name)).get("boot_scope") == "previous_boot"],
+        "timer_dispatch_not_established": [name for name in _REQUIRED_JOBS
+                                           if _object(jobs.get(name)).get("dispatch") != "timer_reported"],
+        "source_unbound_jobs": [name for name in _REQUIRED_JOBS
+                                if _object(jobs.get(name)).get("source_relevance") != "current_release"],
     }
+
+
+def automation_command(*, machine: bool = False) -> int:
+    """Present activation and recorded execution without changing any unit."""
+    snapshot = automation_snapshot()
+    payload = {"automation": snapshot, "timers": snapshot["timers"]}
+    jobs = _job_evidence(payload)
+    execution = _automation_evidence(payload, jobs)
+    boot = job_execution_evidence(_systemd_properties(_BOOT_UNIT))
+    activation_ready = (
+        execution["activation"] == "PASS" and execution["boot_persistence"] == "persistent"
+        and not execution["masked_timers"]
+    )
+    overall = (
+        "FAIL" if not activation_ready or execution["execution"] == "failed"
+        else "PASS" if execution["execution"] == "success_recorded" else "HOLD"
+    )
+    report = {
+        "schema_version": 1, **snapshot, "overall": overall,
+        "activation": snapshot["overall"], "jobs": jobs, "execution": execution, "boot": boot,
+        "current_runtime_protection": "not_established", "current_provider_state": "not_established",
+    }
+    if machine:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print(f"Required automation: {overall}")
+        target = _object(snapshot.get("target"))
+        print(f"Target: {target.get('active_state', 'unknown')}; boot persistence={execution['boot_persistence']}")
+        for timer in snapshot["timers"]:
+            print(f"[{timer.get('health', 'UNKNOWN')}] {timer['unit']}: "
+                  f"{timer.get('active_state', 'unknown')}; enabled={timer.get('enabled', 'unknown')}; "
+                  f"next={timer.get('next') or '-'}")
+        print("Recorded service execution:")
+        for name in _REQUIRED_JOBS:
+            row = _object(jobs.get(name))
+            print(f"  {name}: {row.get('state', 'unknown')}; freshness={row.get('freshness', 'unknown')}; "
+                  f"source={row.get('source', 'not_established')}; boot={row.get('boot_scope', 'not_established')}; "
+                  f"dispatch={row.get('dispatch', 'not_established')}; "
+                  f"source relevance={row.get('source_relevance', 'not_established')}; "
+                  f"observed={row.get('observed_at') or '-'}")
+        print(f"Optional Worker boot reconciliation: enabled={boot.get('enabled', 'unknown')}; "
+              f"{boot.get('state', 'unknown')}; freshness={boot.get('freshness', 'unknown')}; "
+              f"source={boot.get('source', 'not_established')}; boot={boot.get('boot_scope', 'not_established')}")
+        print("Service history does not establish current runtime protection or provider state; use Doctor and readiness.")
+        print("A service run alone does not prove timer dispatch. timer_reported is systemd's best-effort trigger evidence.")
+    return 0 if overall == "PASS" else 1
 
 
 def _operational_classification(
@@ -493,7 +815,7 @@ def _operational_classification(
         )
     ):
         attention.append("operational notifications need attention")
-    if boot is not None and _job_result(boot) == "failed":
+    if boot is not None and boot.get("state", _job_result(boot)) in {"failed", "blocked"}:
         attention.append("CrowdSec boot reconciliation reported failure")
     if payload.get("reboot_required") or storage_state == "warning":
         attention.append("host maintenance or disk usage needs attention")
@@ -514,7 +836,7 @@ def operational_snapshot(payload: dict[str, object]) -> dict[str, object]:
         if storage_ok else {"state": "unknown", "detail": "dedicated storage is not verified"}
     )
     mail = _notification_evidence(config, payload, storage_ok)
-    boot = _systemd_properties("vaultwarden-oci-crowdsec-boot.service")
+    boot = job_execution_evidence(_systemd_properties(_BOOT_UNIT))
     automation = _automation_evidence(payload, jobs)
     return {
         **_operational_classification(payload, backup, guard, mail, config, automation, boot),
@@ -524,7 +846,7 @@ def operational_snapshot(payload: dict[str, object]) -> dict[str, object]:
         "notification": mail,
         "jobs": jobs,
         "crowdsec": {
-            "boot_reconciliation": {**boot, "state": _job_result(boot)},
+            "boot_reconciliation": boot,
             "worker": edge.worker_invocation_snapshot() if storage_ok else {
                 "invocation_observed": None, "fail_open_confirmation": "not_established",
             },

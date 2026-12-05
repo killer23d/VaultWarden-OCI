@@ -7,13 +7,13 @@ import stat
 from pathlib import Path
 from typing import Callable, Sequence
 
-from . import cli, crowdsec_worker_policy, dns_publication, edge, install, operations, recovery_ux, runtime, secrets
+from . import automation, cli, crowdsec_worker_policy, dns_publication, edge, install, operations, recovery_ux, runtime, secrets
 
 _BASE = ("host.os", "host.architecture", "versions.toml", "runtime.docker",
          "runtime.compose", "storage.dedicated", "notification.catalog")
 _SECURITY = ("crowdsec.engine", "crowdsec.hub", "crowdsec.firewall")
 _ORIGIN = ("edge.cloudflare.cidrs", "edge.cloudflare.iptables")
-_AUTOMATION = {"automation.required", "automation.persistence", "automation.execution"}
+_AUTOMATION = automation.AUTOMATION_CHECKS
 _PRESTART = {
     "runtime.paths": {
         ("SKIP", "runtime paths are not materialized yet"),
@@ -94,22 +94,10 @@ def _prestart(payload: dict, checks: dict) -> None:
 
 def _pre_activation(readiness: dict, *, before_backup: bool = False) -> None:
     """Check prerequisites separately; final readiness is not relabelled."""
-    rows = readiness["required"]
-    checks = {row["id"]: row for row in rows}
-    expected = set(operations._REQUIRED_FOUNDATIONS) | {
-        "diagnostics.overall", "runtime.running", "update.guard", "recovery.local_receipt",
-        "https.loopback", *_AUTOMATION,
-    }
-    if not expected <= checks.keys() or len(checks) != len(rows):
-        raise Hold("Readiness evidence is incomplete.")
-    for name, row in checks.items():
-        if name in _AUTOMATION:
-            continue
-        if name == "recovery.local_receipt" and before_backup and row["status"] == "WARN":
-            print("WARN: current verified local recovery receipt remains required before automation.")
-            continue
-        if row["status"] != "PASS":
-            raise Hold(f"Pre-activation prerequisite not PASS: {name}; inspect readiness.")
+    try:
+        automation.pre_activation(readiness, before_backup=before_backup)
+    except automation.AutomationError as exc:
+        raise Hold(str(exc)) from exc
 
 
 def _fingerprint() -> tuple[str, ...]:
@@ -335,6 +323,7 @@ def main(*, run: Callable, ensure_selected: Callable) -> int:
             print("Current local verification receipt found; not a new restore or off-host proof.")
         recheck()
         _pre_activation(operations.readiness_payload())
+        activation_identity = automation.configuration_identity()
         _consent("Enable persistent systemd automation? The health timer launches DNS synchronization which can CHANGE PUBLIC TRAFFIC.", "ENABLE")
         recheck()
         _pre_activation(operations.readiness_payload())
@@ -342,8 +331,7 @@ def main(*, run: Callable, ensure_selected: Callable) -> int:
             raise Hold("DNS no longer matches this origin; review publication before automation.")
         recheck()
         ensure_selected()
-        if not cli.run_command(["systemctl", "enable", "--now", operations.AUTOMATION_TARGET]).ok:
-            raise Hold("Activation did not return success; inspect target/timers; state is not assumed rolled back.")
+        command(["automation", "enable", "--yes", "--expected-config-sha256", activation_identity])
         ensure_selected()
         command(["timers"])
         print("Activation returned successfully. Final readiness may remain incomplete until scheduled execution is recorded.")

@@ -519,6 +519,9 @@ def recovery_menu() -> None:
 
 def security_menu() -> None:
     def handle(choice: str) -> None:
+        if choice == "g":
+            _command_screen("Guided security and boot recovery", ["guide", "security"])
+            return
         if choice == "1": _command_screen("Protection diagnostics (full Doctor)", ["doctor"])
         elif choice == "2": _command_screen("CrowdSec status", ["crowdsec", "status"])
         elif choice == "3": _command_screen("CrowdSec decisions", ["crowdsec", "decisions"])
@@ -545,7 +548,7 @@ def security_menu() -> None:
             print("WARN: experimental provider API uses an undocumented field; missing readback remains a failure.")
             if _confirm("Set and independently read back Fail Open for the exact current managed Route?"):
                 _command_screen("Verify current Worker Route Fail Open", ["crowdsec", "ensure-fail-open"])
-    _menu("Security and connectivity", (("1", "Protection diagnostics"), ("2", "CrowdSec status"), ("3", "CrowdSec decisions"),
+    _menu("Security and connectivity", (("g", "Guided security and Worker boot recovery"), ("1", "Protection diagnostics"), ("2", "CrowdSec status"), ("3", "CrowdSec decisions"),
           ("4", "Unban IP"), ("5", "Cloudflare DNS status"), ("6", "Preview Cloudflare DNS update"),
           ("7", "Synchronize Cloudflare DNS"), ("8", "Refresh origin firewall policy"), ("9", "Start/re-arm Worker"),
           ("10", "Record manual Fail Open confirmation"), ("11", "Stop Worker with verified cleanup"),
@@ -571,10 +574,84 @@ def recovery_kit_menu() -> None:
 
 def notification_menu() -> None:
     def handle(choice: str) -> None:
+        if choice == "g":
+            _command_screen("Guided notification configuration and evidence", ["guide", "notifications"])
+            return
         if _confirm("Send a real test email using this route? Confirm receipt separately in the mailbox"):
             _command_screen("Operational notification route test" if choice == "1" else "Direct authenticated SMTP test",
                             ["notification", "test"] + (["--smtp"] if choice == "2" else []))
-    _menu("Test alert and SMTP delivery", (("1", "Test configured operational route"), ("2", "Test direct SMTP path")), handle)
+    _menu("Test alert and SMTP delivery", (("g", "Configure and review notification evidence"), ("1", "Test configured operational route"), ("2", "Test direct SMTP path")), handle)
+
+
+def _notification_guide() -> int:
+    from . import automation, notification, runtime
+
+    try:
+        _ensure_selected()
+        payload = _status()
+        if _status_problem(payload):
+            print("HOLD: notification configuration and evidence are unavailable; inspect Doctor.")
+            return 2
+        evidence = payload["operational"]["notification"]
+        print(f"Application SMTP: {evidence['application_smtp']}; optional operational route: {evidence['operational_route']}")
+        history = _object(evidence.get("delivery_history"))
+        print(f"Historical operational delivery: {history.get('state', 'unknown')}; transport={history.get('transport', 'unknown')}; {history.get('detail', '')}")
+        print("History does not establish delivery using today's recipient or credentials. Confirm each test separately in the mailbox.")
+        print("SMTP supplies Vaultwarden account mail. Optional HTTPS operational alerts use the closed catalog, with bounded SMTP fallback only for eligible transient failures.")
+        print("Supported operational providers: " + ", ".join(notification.load_catalog().providers))
+        print("1 Edit non-secret configuration  2 Edit encrypted credentials  3 Validate configuration/credentials")
+        print("4 Test operational route  5 Test direct SMTP  Enter Cancel")
+        choice = _prompt("Choose: ")
+        if choice in {"1", "2"}:
+            print("Use [smtp] for application mail; optional [notifications] selects provider/to_email/options. SMTP passwords and email_api_token belong only in SOPS.")
+            if not _confirm("Open the validated editor? Saving provider settings or email_api_token can enable or change future failure emails; application SMTP changes may require the existing restart workflow"):
+                return 2
+            return _run(["config" if choice == "1" else "secrets", "edit"]).returncode
+        if choice == "3":
+            for args in (["config", "validate", "--file", str(install.CONFIG_PATH)], ["secrets", "validate"]):
+                result = _run(args)
+                if result.returncode != 0:
+                    return result.returncode
+            print("PASS: configuration and encrypted credentials validate locally; no mail delivery is established.")
+            return 0
+        if choice not in {"4", "5"}:
+            print("CANCELLED: no notification operation requested.")
+            return 2
+        identity = automation.configuration_identity()
+        config = runtime.load_config()
+        if automation.configuration_identity() != identity:
+            print("HOLD: configuration changed while preparing the preview; no test sent. Review the current recipient and route.")
+            return 2
+        if choice == "4" and not config.notification_provider:
+            print("HOLD: optional operational provider is not configured; review configuration first.")
+            return 2
+        recipient = config.notification_to_email or config.acme_email
+        route = config.notification_provider if choice == "4" else "direct authenticated SMTP"
+        print(f"Send one real test to {recipient} using {route}. Provider acceptance and mailbox receipt are separate observations.")
+        if _prompt("Type SEND to send (anything else cancels): ") != "SEND":
+            print("CANCELLED: no test sent.")
+            return 2
+        _ensure_selected()
+        if automation.configuration_identity() != identity:
+            print("HOLD: configuration changed since review; no test sent. Review the recipient and route again.")
+            return 2
+        result = _run(["notification", "test"] + (["--smtp"] if choice == "5" else [])
+                      + ["--expected-config-sha256", identity])
+        if result.returncode != 0:
+            return result.returncode
+        if _prompt("Check the mailbox independently. Type RECEIVED only for this test: ") == "RECEIVED":
+            print("INFO: operator reports this test received. This acknowledgement is not a new persistent provider or future-delivery guarantee.")
+            return 0
+        print("INCOMPLETE: transport accepted the test; mailbox receipt was not confirmed. Do not resend automatically.")
+        return 2
+    except ReleaseChanged:
+        raise
+    except (EOFError, KeyboardInterrupt):
+        print("HOLD: interrupted; a confirmed send may already have happened. Check the mailbox before retrying.")
+        return 2
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+        print(f"HOLD: notification review incomplete ({type(exc).__name__}); inspect configuration and Doctor.")
+        return 2
 
 
 def update_menu() -> None:
@@ -594,15 +671,16 @@ def update_menu() -> None:
 
 def automation_menu() -> None:
     def handle(choice: str) -> None:
-        if choice == "1": _command_screen("Automation activation and execution", ["timers"])
+        if choice == "1": _command_screen("Automation activation and execution", ["automation", "status"])
         elif choice == "2": notification_menu()
         elif choice == "3":
-            print("INFO: systemd owns schedules and boot persistence. Review readiness, backup policy and Worker Fail Open first.")
-            print("ACTION: follow docs/OPERATIONS.md for explicit appliance-target and optional Worker boot-service activation.")
-            print("INFO: no schedules or boot services have been enabled by this screen.")
-            _press_enter()
+            _command_screen("Guided activation, suspension and reconciliation", ["guide", "automation"])
+        elif choice == "4":
+            _command_screen("Guided Worker boot opt-in and recovery", ["guide", "security"])
+        elif choice == "5": journal_menu()
     _menu("Automation and alerts", (("1", "Inspect scheduled work"), ("2", "Test notification or SMTP delivery"),
-                                   ("3", "Scheduling and boot guidance")), handle)
+                                   ("3", "Activate/resume or suspend automation"), ("4", "Worker reboot recovery and opt-in"),
+                                   ("5", "Inspect failures in service journals")), handle)
 
 
 def advanced_menu() -> None:
@@ -691,10 +769,10 @@ def _release_changed(exc: ReleaseChanged) -> int:
 def guide(argv: Sequence[str] | None = None, *, nested: bool = False) -> int:
     args = list(argv or [])
     if args in (["--help"], ["-h"]):
-        print("Usage: sudo vwctl guide [backup|verify|retention|restore|offsite|recovery-kit|setup]\nGuided access to existing operation owners.")
+        print("Usage: sudo vwctl guide [backup|verify|retention|restore|offsite|recovery-kit|setup|security|automation|notifications]\nGuided access to existing operation owners.")
         return 0
-    if len(args) > 1 or (args and args[0] not in {"restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention"}):
-        print("FAIL: choose backup, verify, retention, restore, offsite, recovery-kit or setup", file=sys.stderr)
+    if len(args) > 1 or (args and args[0] not in {"restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention", "security", "automation", "notifications"}):
+        print("FAIL: choose backup, verify, retention, restore, offsite, recovery-kit, setup, security, automation or notifications", file=sys.stderr)
         return 2
     if os.geteuid() != 0:
         print("FAIL: guide must run as root; use sudo vwctl guide", file=sys.stderr)
@@ -704,6 +782,17 @@ def guide(argv: Sequence[str] | None = None, *, nested: bool = False) -> int:
         return 1
     try:
         _ensure_selected()
+        if args and args[0] in {"security", "automation", "notifications"}:
+            if not _installed_context():
+                print("HOLD: use the installed sudo vwctl guide for security, automation and notifications.")
+                return 2
+            if args == ["security"]:
+                from . import security_guide
+                return security_guide.main(run=_run, ensure_selected=_ensure_selected)
+            if args == ["automation"]:
+                from . import automation
+                return automation.guide(run=_run, ensure_selected=_ensure_selected)
+            return _notification_guide()
         if args == ["setup"]:
             from . import setup_guide
 
@@ -716,7 +805,9 @@ def guide(argv: Sequence[str] | None = None, *, nested: bool = False) -> int:
         else:
             _menu("Available guided operations", (("backup", "Configure backup protection"),
                   ("verify", "Verify backup without restoring"), ("retention", "Review retention and storage"), ("restore", "Restore application data"),
-                  ("offsite", "Configure offsite publishing"), ("recovery-kit", "Export credential kit"), ("setup", "Continue first-run setup")),
+                  ("offsite", "Configure offsite publishing"), ("recovery-kit", "Export credential kit"), ("setup", "Continue first-run setup"),
+                  ("security", "Security and Worker reboot recovery"), ("automation", "Activate or suspend scheduling"),
+                  ("notifications", "Configure and test notification routes")),
                   lambda choice: guide([choice], nested=True))
         return 0
     except ReleaseChanged as exc:

@@ -122,7 +122,7 @@ class SystemdRuntimeContractTests(unittest.TestCase):
         health = service_directives(health_path)
         self.assertEqual(
             health.get("ExecStart"),
-            ["/opt/vaultwarden-oci/current/vwctl status"],
+            ["/opt/vaultwarden-oci/current/vwctl scheduled health"],
         )
         health_unit = health_path.read_text(encoding="utf-8")
         self.assertIn("Wants=vaultwarden-oci-dns.service\n", health_unit)
@@ -146,10 +146,7 @@ class SystemdRuntimeContractTests(unittest.TestCase):
         directives = service_directives(unit_path)
         self.assertEqual(
             directives.get("ExecStart"),
-            [
-                "/opt/vaultwarden-oci/current/vwctl edge refresh",
-                "/opt/vaultwarden-oci/current/vwctl doctor",
-            ],
+            ["/opt/vaultwarden-oci/current/vwctl scheduled maintenance"],
         )
         unit = unit_path.read_text(encoding="utf-8")
         self.assertIn("Wants=network-online.target\n", unit)
