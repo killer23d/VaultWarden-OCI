@@ -1577,3 +1577,136 @@ vaultwarden_oci/update_versions.py
 versions.toml
 vwctl
 ```
+
+## UX-04 accepted integration reconciliation — December 4, 2026 (America/Vancouver)
+
+The earlier UX-04 candidate HOLD above is retained as historical evidence.
+[PR #447](https://github.com/killer23d/VaultWarden-OCI/pull/447) subsequently
+completed its separately authorized native ARM64 acceptance and received
+explicit integration approval. The accepted single-parent integration is
+`6ecbc7cb421d05cb4caee117e26a9fdf105a4550`, parent
+`2126c845cb44322e8ae3ac5197d5de6c4210f5ff`, tree
+`491f862d2ac085a0a96a8ab05d08d104f5ae290c`. That tree equals reviewed head
+`50a3b18ce92c6e47318097ea112e7a2e9671b71d`. The PR was closed as the
+squash-equivalent integration record; native GitHub squash remains disabled.
+
+The accepted receipt records 754/754 regression tests, reviewed-head CI 18/18,
+integration CI 9/9, scoped VM10 native A0–A7, actual populated remote restore,
+independent restored-data checks and operator browser confirmation, final
+readiness/persistent automation, and 59 immutable files / 13 units. Final native
+receipt SHA-256 is
+`51dcfcd60cb7c63e7599d9db12528805c9ddd7eab78a2de085d5f49369e93d18`.
+These are prior accepted observations, not a new inspection of VM10. Fresh-host
+DR, positive-retention live deletion, production cutover and AMD64 live
+acceptance were not established. Historical backups, the restored vault,
+dedicated storage, DNS and offline custody remain protected.
+
+## UX-05 guided security, automation and notifications — implementation candidate
+
+**Authorized scope:** implement on `ux/05-automation-security` from the exact
+accepted integration above, prepare `0.1.0-rc.21`, validate and open a PR only
+against `v3`. Stop before native host mutations. No merge, tag, release,
+production deployment or next-stage work is authorized.
+
+Entry verification found `v3` at the accepted SHA, the preserved baseline branch at
+`03c3437b2191b052534718d94e2ce96f129c62aa`, `main` at
+`16dc4c82a57234f8de8b54aa709a8ef32831f4e6`, and repository default `main`.
+The exact source tree and sole parent were independently verified in the local
+Git object database. The handover, durable contract, implementation owners and
+all five deferred findings were reviewed before implementation.
+
+### Scope and owner decisions
+
+- `vwctl guide security` provides a local overview and deliberate Worker
+  start/verification, supported stopped-host CrowdSec setup, and optional future
+  boot re-arm. Existing edge, CrowdSec policy, Route and boot owners perform
+  mutations. Failed/unattested Workers are blocked without reset/restart.
+- `vwctl guide automation` delegates activation and suspension to one narrow
+  `automation.py` owner over existing systemd units. First-run setup delegates
+  to the same owner. Activation reviews current foundations without demanding
+  prior automation success. Suspension includes the independent update timer,
+  optional future boot re-arm and queued/running jobs, without terminating work
+  or implicitly resuming after restore.
+- A volatile control lock serializes explicit activation/suspension. The
+  existing global mutation lock retains transaction ownership and immediate
+  interactive refusal. No global lock is held while waiting for lifecycle
+  services or jobs that need it.
+- Existing health, maintenance and backup services use a small internal
+  `scheduling.py` wrapper for bounded lock acquisition, post-wait validation and
+  one owner execution. There are still 13 units and four timers; no scheduler,
+  background service, retry queue or workflow database was added.
+- `operations.py` reconciles bounded journal records and systemd properties.
+  Existing backup/update receipts remain independent evidence. JSON additions
+  expose invocation, freshness, boot scope, source relevance and dispatch limits;
+  legacy status/timer exits and doctor identifiers remain intact.
+- `vwctl guide notifications` uses existing validated config/SOPS editors,
+  immutable provider catalog and delivery owners. Preview and send are bound to
+  the reviewed configuration. Actual transport acceptance and operator mailbox
+  acknowledgement remain separate. Provider classification/fallback is unchanged.
+- The project identity advances to rc.21 because immutable content changes.
+  All component, addon, image, CI-action and provider-catalog pins are preserved.
+
+### Deferred-finding reconciliation
+
+| Finding | Investigation and chosen remediation | Software evidence | Remaining native boundary |
+| --- | --- | --- | --- |
+| F01 health/maintenance overlap | The earlier firewall-refresh race is plausible, not proven. Scheduled health now observes under the same lock as maintenance refresh+Doctor and manual origin refresh. Guarded intermediate policy is excluded; persistent policy failure remains a failure. | Real lock contention and synchronized refresh tests include success, failed/interrupted refresh and persistent defect; existing OnFailure remains. | Actual simultaneous service dispatch, interrupted/failed refresh and genuine alert behavior on separately authorized disposable ARM64. |
+| F02 backup lock contention | The historical refusal is confirmed; the exact holder is unknown. Scheduled backup waits at most 600s, then rereads saved config and rechecks storage/guard/source before one invocation of the unchanged backup pipeline. Expired wait fails visibly; no silent skip or duplicate backup. | Real process/flock tests, policy/source drift, timeout/interruption, single execution and failed-upload behavior; original retention exclusion tests preserved. | Actual scheduled contention and offsite readback in a new isolated prefix, without historical-object deletion. |
+| F03 execution evidence | Inactive oneshot properties can disappear. Bounded trusted journal records retain completed invocation evidence; PID1 runtime completion plus successful start-job result avoids treating condition skip/stop as work. New failure/deferred/incomplete evidence outranks old success. | Unloaded/reset properties, previous boot, clock correction, missing/rotated/malformed evidence, current invocation without journal, stale history, exact source/dispatch limits, DNS exit-zero deferral. | Observe a real successful backup then unload/isolate without another backup; retain current-policy artifact receipt; prove newer failure priority and natural dispatch separately. |
+| F04 intentional quiescence | Prior update observations do not prove one common cause. Scheduled health waits at most 180s for mutation completion, then requires genuinely running/healthy services. Existing backup/update settling remains authoritative. | Intentional quiescence, lingering paused/unhealthy/stopped runtime, exhausted wait and existing update/backup health regressions. | Actual supported update/backup overlap and separately authorized unrecovered-outage negative on disposable infrastructure. |
+| F05 reboot re-arm | Prior unexpected reboot had both Worker and optional boot unit disabled; it does not prove enabled reconciliation failed. Guided explicit opt-in verifies dependencies, storage, current local-only invocation and exact Route GET evidence before enabling the existing future-boot unit. | Wrong/missing storage, inactive dependencies, failed/unattested Worker, ambiguous/wrong-script/unsupported Route, invocation drift, manual/API distinction; final Route proof cannot bind to a changed invocation. | Approved normal and unexpected reboot, each with new invocation attestation, independent exact Route Fail Open, runtime/origin and actual scheduled-job evidence. |
+
+### Validation record
+
+The PR/external handover binds the final head and its CI; a commit never embeds
+its own future SHA. The first full local run found two retention-lock regressions caused by
+unrestricted same-process reentrancy. Those failures are retained as review
+evidence; the correction limits nested ownership to an explicitly opted-in
+scheduled outer lock and leaves the original retention tests unchanged.
+
+| Validation | Actual result and limits |
+| --- | --- |
+| Focused behavioral suites | PASS 327/327 across scheduling, execution evidence, automation controls, security/notification guidance, Worker/Route policy, provider classification, readiness, setup, retention, systemd, health settling, DNS and console/CLI routing. |
+| Complete regression | PASS 868/868 using `python3 -m unittest discover -s tests -p 'test_*.py' -v` on Python 3.12.16. Existing 754-test baseline remains included. |
+| Static and public surfaces | PASS compilation, shell parsing, public help/noninteractive dispatch, `git diff --check`, existing CI release-neutral/manual-link audit, exact upstream/provider/workflow preservation. |
+| Exact supported predecessor | PASS all six isolated rc.20-to-rc.21 success/failure/rollback/install-verification phases using accepted base `6ecbc7cb421d05cb4caee117e26a9fdf105a4550`. Candidate copies verify 62 immutable files, 13 units, read-only modes and canonical frozen AMD64 manifest. The success fixture selects rc.21; candidate-owned coherent rollback restores rc.20 selection/data/units and clears the exact guard. Host/runtime/provider effects are simulated. |
+| Validated runtime source binding | SHA-256 of the sorted release-path/hash manifest: `ea6d1363c26f30093c8ba1d50171410e214aced635b71469232af4b851c53b02`. All release bytes still matched after the final predecessor cycle. |
+| Exact-head CI | All nine existing jobs are retained unchanged. Push/PR run IDs and actual final-head conclusions are recorded in the PR and external handover after publication; local results do not substitute for CI. |
+| Native acceptance | NOT RUN. No host adoption, reboot, live negative injection, provider mutation or notification delivery was performed. The grouped scope below needs separate authorization. |
+
+New focused test files have bounded ownership: scheduling coordination protects
+real flock/process and timing boundaries; execution evidence protects truthful
+journal reconciliation; automation controls protect consent, lifecycle/draining
+and conflicting controls; security and notification guides protect user consent
+and existing owner dispatch. Existing provider, recovery, update, installed
+entrypoint and CLI suites remain part of complete regression validation.
+
+### Grouped native acceptance plan — NOT RUN, host authorization pending
+
+Every group binds the exact candidate head, installed source, host identity and
+permitted changes. Instruments will be grouped checksum-pinned paste-only
+one-shots using passwordless sudo. They retain genuine verified sudo identity,
+parse actual systemd timestamp formats, bind exact recovery/source objects,
+redact secrets and issue independent checkpoint receipts. A later HOLD must not
+erase a completed backup, reboot or provider observation. No clock manipulation
+or permanent timer override is permitted. Manual service execution, temporary
+accelerated schedules, natural timer dispatch and simulated tests are distinct.
+
+| Group | Concrete scope and evidence | Consent/preservation boundary |
+| --- | --- | --- |
+| A0 installed baseline | Read-only exact current source/manifest, 13 units, storage UUID, guard, runtime, backup/retention policy, ciphertext inventory, custody absence, Worker/boot state and journals. | Identify host first. VM10 is prior accepted reference state, not presumed unchanged. No provider write or mail send. |
+| A1 supported adoption | Exact rc.20-to-candidate update through supported owner; pre-update recovery, immutable files/units/frozen pins, guarded source handoff and post-update readiness. | Separate candidate-update approval; preserve restored vault, original recovery kit, keys and historical artifacts. |
+| A2 guided security | Local overview; cancellation/default-no/EOF; current-invocation manual/API verification and safe inactive re-arm; refusal for failed/unattested/drifted state. | Route mutation and Worker lifecycle require exact host/domain/script/Route scope; no unrelated DNS or firewall changes. |
+| A3 automation lifecycle | Review saved policy; explicit enable/resume; active timers versus execution; suspension drains jobs, disarms future boot, preserves current runtime/Worker; guided restore refuses active/uncertain automation. | No actual populated restore repetition. Do not kill a running backup, reset failures or implicitly resume scheduling. |
+| A4 real jobs and contention | Natural health/DNS; actual backup/maintenance overlap and bounded waits; one required backup with isolated remote readback; timeout/failed upload remain failed without pruning. | New isolated offsite prefix and zero retention; keep all historical objects. Long timer intervals cannot be relabelled as naturally observed. |
+| A5 evidence and failure | Unloaded successful oneshot retains bounded historical evidence without duplicate backup; newer failure wins; deferred DNS never completes provider work; boot/source/freshness limits remain visible. | Failure injection only on separately approved disposable state; exact evidence receipts retained. |
+| A6 notifications | Config/cancel boundaries, current recipient/route, one approved operational test and/or direct SMTP; actual transport classification and separately reported mailbox receipt. | Each real send explicitly authorized; no automatic provider enablement, resend, credential output or arbitrary endpoint. |
+| A7 normal reboot | Deliberately enabled existing boot reconcile; reboot once; prove correct mount, healthy app/Caddy, engine/Hub/INPUT-only bouncer, origin filter, new invocation/local-only proof and exact Fail Open readback. | Separate reboot/provider approval and DNS/origin isolation review. Upstream Worker remains disabled/Restart=no. |
+| A8 unexpected reboot and negatives | Approved unexpected reboot plus scoped missing/ambiguous/wrong/unsupported Route, dependency/storage, failed/unattested/drift paths and actual failure alert behavior. | Separate disposable ARM64 infrastructure where disruptive; do not corrupt VM10 or its recovered data to manufacture evidence. |
+| A9 final reconciliation | Actual post-boot scheduled completion, independent DNS outcome, read-only runtime/security/readiness, immutable file/unit audit, source/policy/storage/custody and historical artifact preservation. | State each PASS/FAIL/HOLD/NOT RUN; no new AMD64 live host, production cutover or stage integration implied. |
+
+**Stage stop:** software implementation can be reviewed in the PR, but native
+ARM64 acceptance is mandatory and remains NOT RUN. Overall UX-05 acceptance is
+HOLD until the separately identified/authorized native groups pass and the exact
+reviewed head receives explicit integration approval. No merge, release or
+next-stage work follows automatically.

@@ -38,7 +38,7 @@ results, and logs available in the menus.
 | Setup and readiness | Inspect local foundations and complete the supported first-start steps. |
 | Backup and disaster recovery | Create, list, verify, or restore application recovery points; manage saved offsite publishing and the separate credential kit. |
 | Security and connectivity | Diagnose origin, DNS, and CrowdSec protection; perform explicitly selected supported changes. |
-| Automation and alerts | Inspect timer/service execution and notification configuration; explicitly send a test message. |
+| Automation and alerts | Inspect actual execution; deliberately activate/resume or suspend schedules, review Worker boot opt-in, configure alerts and explicitly test delivery. |
 | Updates and maintenance | Check or apply the recommended application update and separately maintain Ubuntu packages. |
 | Configuration | Edit and validate the existing TOML and encrypted SOPS authorities. |
 | Diagnose a problem | Inspect checks, container logs, selected system journals, versions, and sanitized support diagnostics. |
@@ -76,6 +76,9 @@ sudo vwctl guide restore
 sudo vwctl guide offsite
 sudo vwctl guide recovery-kit
 sudo vwctl guide setup
+sudo vwctl guide security
+sudo vwctl guide automation
+sudo vwctl guide notifications
 ```
 
 These entries explain purpose, prerequisites, impact, and verification before
@@ -90,6 +93,9 @@ calling existing guided owners:
 | `offsite` | `vwctl recovery offsite configure` | Configure root's rclone first, select the intended folder, and type `ENABLE` to save it. Check offsite status, then create and verify a recovery point when authorized. |
 | `recovery-kit` | `vwctl recovery-kit export` | Supply the existing offline identity through its protected chooser and enter an independent ZIP passphrase. Email has separate consent. Keep the verified kit off-host and its passphrase separately. |
 | `setup` | Existing setup, credential, recovery, security, lifecycle, DNS, backup and systemd owners | Continue first-run installation from observed state. Separate custody, SMTP, DNS and automation consent; see [Install](INSTALL.md). Already activated appliances only review readiness. |
+| `security` | Existing CrowdSec, Worker policy, Route and boot-reconciliation owners | Review local evidence first. Deliberately start a clean inactive Worker or verify its current invocation; failed or unattested Workers require diagnosis. Manual confirmation, experimental API assistance and future boot opt-in are separate decisions. |
+| `automation` | `vwctl automation enable/suspend` over existing systemd units | Review saved backup/retention policy and recurring DNS impact. `ENABLE` activates persistent scheduling; `SUSPEND` stops new dispatch and waits for in-flight jobs without killing them. |
+| `notifications` | Validated config/SOPS editors and existing notification tests | Review current configuration and historical receipts. Editing, sending and mailbox acknowledgement are separate choices; `SEND` is bound to the reviewed configuration. |
 
 Opening a guide does not authorize its changes. The original CLI forms and their
 noninteractive arguments remain available. The first-run guide is not a general
@@ -102,8 +108,9 @@ independent off-host custody or successful disaster recovery.
 The status JSON retains its existing fields and exit behavior and adds an
 `operational` object. Its outcome distinguishes OPERATIONAL, SETUP INCOMPLETE,
 ATTENTION, MAINTENANCE / STOPPED (intent unknown), CRITICAL, and RECOVERY
-REQUIRED. Captured status text and the health service's exit boundary remain
-unchanged on a verified dedicated mount; unverified storage fails closed
+REQUIRED. Captured status text keeps its existing exit contract. Scheduled
+health requires running healthy services after bounded mutation coordination;
+unverified storage fails closed
 without reading recovery or notification receipts. Use the new evidence rather
 than interpreting a historical
 receipt as a currently enabled backup policy. A running stack with a missing,
@@ -317,11 +324,23 @@ sudo vwctl crowdsec status
 
 Without `--auto-fail-open`, the existing `remediation-start` workflow stays manual. The package Worker itself **remains boot-disabled**; this command does not enable any systemd timers or mutate Cloudflare DNS. The API-readback confirmation proves Route state **at the time of that GET**, not continuous future Cloudflare configuration. Recheck after each new Worker invocation, route replacement or provider policy change. No public LAPI, unsupported browser-session automation, token in argv/environment, or paid Cloudflare plan is required.
 
-**Explicit opt-in boot re-arm (rc.14+):** After installing and health-gating the full rc.14 immutable release through the supported update owner, first check that the current Worker is healthy and its Route is Cloudflare-verified Fail Open. To enable unattended re-arm after the next real VM reboot, enable only the separate, installed `vaultwarden-oci-crowdsec-boot.service`:
+**Explicit opt-in boot re-arm:** Use `sudo vwctl guide security` to review the
+current Worker invocation, local-only attestation, recorded Fail Open evidence,
+optional boot enablement and last observed outcome. To deliberately permit
+one-shot re-arm after future reboots, the current Worker must be healthy and
+confirmed. The owner also performs a GET-only independent check of the exact
+managed Route and experimental Fail Open field before enabling the existing
+`vaultwarden-oci-crowdsec-boot.service`:
 
 ```bash
-sudo systemctl enable vaultwarden-oci-crowdsec-boot.service  # intentionally NOT --now
+sudo vwctl crowdsec boot-enable --yes  # future boots only; never --now
 systemctl is-enabled vaultwarden-oci-crowdsec-boot.service
+```
+
+To disable future reconciliation without stopping the current Worker:
+
+```bash
+sudo vwctl crowdsec boot-disable --yes
 ```
 
 On a later boot, systemd waits for the CrowdSec engine, network-online and mounted dedicated data volume before running one `/opt/vaultwarden-oci/current/vwctl crowdsec boot-reconcile` attempt. If the Worker is cleanly inactive, it uses the existing token-gated `remediation-start` and exact local-only attestation, then applies and independently verifies Fail Open for the **new** Cloudflare Route. If already active and properly attested, it verifies the existing Route without another start. The boot unit is **oneshot, without auto retries** and has OnFailure notifications. An unexpectedly `failed` or active-but-unattested Worker, absent data device, missing CrowdSec engine/firewall bouncer, unsupported provider API field, missing/ambiguous Route, or changed invocation **fails the unit**; operators must inspect it. The upstream Worker remains `UnitFileState=disabled` and `Restart=no`: the opt-in boot one-shot, not the bouncer's own Restart policy, is the single start owner.
@@ -351,6 +370,15 @@ sudo vwctl crowdsec unban 203.0.113.7
 **Expected success:** engine, required Hub collections, host-input firewall remediation, and explicitly armed Cloudflare remediation all report healthy state. **On failure:** inspect the named CrowdSec doctor check, `systemctl status crowdsec.service`, `systemctl status crowdsec-firewall-bouncer.service`, and the Cloudflare Worker service before changing firewall policy. Never add the CrowdSec firewall bouncer to Docker `FORWARD`/`DOCKER-USER` to make a check green.
 
 ## Notifications and email tests
+
+`sudo vwctl guide notifications` shows current configuration separately from
+historical operational delivery, opens the existing validated editors only
+after consent, and offers distinct operational-route and direct SMTP tests.
+The guide displays the recipient/route and requires `SEND`; a changed config
+or SOPS document invalidates that reviewed send. A successful transport result
+is followed by a separate mailbox acknowledgement. Missing acknowledgement
+is incomplete evidence and never causes an automatic resend. Direct SMTP
+acceptance does not populate operational-provider history or enable alerts.
 
 **Vaultwarden application mail** uses `[smtp]` and encrypted SMTP credentials for invitations, account verification and email 2FA. The direct SMTP test shares this configuration and always validates TLS certificates and hostnames.
 
@@ -397,15 +425,79 @@ The recovery picker lists local backups or, for the remote option, **all `.vwrec
 systemd owns scheduling. The enabled `vaultwarden-oci.target` wants the health, backup, maintenance, and update-check timers. Every five-minute health activation starts the local health service and independently pulls in the DNS synchronization service; they do not share a failure result.
 
 ```bash
-sudo systemctl enable --now vaultwarden-oci.target
+sudo vwctl guide automation
+# Explicit equivalent after reviewing saved policy and recurring DNS impact:
+sudo vwctl automation enable --yes
 sudo vwctl timers
 sudo vwctl timers --json
+sudo vwctl automation status --json
 systemctl list-timers 'vaultwarden-oci-*'
 ```
 
 `vwctl timers` checks the triggered services too, so a waiting timer cannot hide a previously failed run.
 
-**Expected success:** target active and all four timers healthy. **On failure:** inspect the corresponding service journal and any `OnFailure` notification.
+`vwctl automation status` additionally displays the reconciled invocation
+history below, and its JSON form exposes each job's evidence. Its exit 0 requires
+persistent activation and fresh completion of the required jobs. Missing,
+stale, deferred or failed evidence returns exit 1 with HOLD or FAIL explained.
+The older `timers` command retains its activation/result exit contract.
+
+Activation verifies storage, recovery-guard absence, healthy local foundations,
+trusted loopback HTTPS, current local recovery evidence and DNS matching this
+origin. It checks these prerequisites independently of final readiness, so
+missing job history does not prevent enabling scheduling for the first time.
+It enables the persistent target and starts all four timers, including an
+individually stopped update-check timer. It does not enable optional Worker
+boot reconciliation. Activation can immediately dispatch a persistent job;
+review offsite and positive-retention policy before giving consent.
+
+To isolate scheduling before guided recovery:
+
+```bash
+sudo vwctl automation suspend --yes
+sudo vwctl timers --json
+```
+
+Suspension disables and stops the target and every timer, including the
+independently installable update-check timer, and disables future optional
+Worker boot reconciliation. It leaves the application and current Worker
+running. It waits up to 120 seconds for in-flight jobs and queued DNS/lifecycle
+work without stopping or killing them. A longer-running backup produces a
+visible incomplete result; let it finish and verify suspension again. Existing
+failed results remain visible. Guided restore still performs its own isolation
+checks, and successful validation/restore never resumes automation. Explicit
+activation and suspension are serialized by one volatile control lock; they
+never retain the data-mutation lock while waiting for systemd job completion.
+
+**Scheduled coordination:** health and maintenance wait at most 180 seconds
+for the existing global mutation lock; backup waits at most 600 seconds. After
+acquisition each rechecks storage, update guard, selected immutable source and
+current config. Existing owners run once. There is no duplicate backup or
+automatic retry of a failed upload. Health observes the completed mutation
+boundary, including origin refresh and backup/update quiescence. A real paused,
+stopped or unhealthy runtime, failed firewall policy, interrupted refresh or
+expired wait remains a failure with the existing notification hook. Interactive
+mutations retain immediate lock refusal. DNS retains its separate exit-zero
+deferral contract; deferred DNS is not completed provider work.
+
+**Execution evidence:** active timers and persistent target enablement are
+separate from service completion. The read model reconciles bounded journal
+records with current systemd properties, keyed to service invocation and boot.
+Newer failure, interruption or deferral outranks older success. Historical
+success can survive oneshot unloading or timer isolation, while missing or
+rotated evidence stays unknown. Each job exposes freshness, source release
+relevance, boot scope and dispatch evidence. A manually started service is not
+declared timer-dispatched; absent trigger metadata remains unestablished.
+Freshness windows are 30 minutes for health/DNS, 36 hours for backup/maintenance
+and 48 hours for update checks. Backup receipts independently describe current
+saved policy and artifact evidence. Do not repeat a verified backup solely to
+replace unloaded systemd properties; inspect its journal and existing receipt.
+
+**Expected success:** target and four timers active, with separately established
+fresh completion evidence. Historical or previous-boot success does not prove a
+new reboot or current provider operation. **On failure:** inspect the named
+service journal and notification evidence; do not reset failure state to make
+readiness pass.
 
 ## Application updates
 

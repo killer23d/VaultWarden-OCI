@@ -218,6 +218,20 @@ authorization; document the exact check IDs and remaining controls.
 
 ## A systemd unit or timer failed
 
+Scheduled health/maintenance wait up to 180 seconds for a running mutation;
+backup waits up to 600 seconds. A timeout is a failed observation or required
+job, not a successful skip. Inspect the service journal and concurrent lifecycle,
+backup and maintenance work. Do not retry an operation while its first invocation
+is still active. Health checks run after the mutation boundary; a remaining
+paused container, unhealthy service or invalid origin filter still fails.
+
+`sudo vwctl status --json` separates enablement, active timers and execution
+evidence. Unloaded oneshot properties may be reconciled from bounded journal
+history. Check the invocation, boot scope, source relevance and freshness rather
+than creating another backup merely to populate properties. A newer failure or
+DNS deferral cannot be replaced by an older PASS. Missing/rotated journal evidence
+remains unknown; never clear failures to make readiness green.
+
 **Diagnose:**
 
 ```bash
@@ -572,6 +586,20 @@ vwctl update rollback --help
 **Verify:** the updater proves the coherent predecessor/recovery state and predecessor health. If a permitted compatibility host dependency was installed before the later application failure, it is forward-only host state and is not removed by `.vwrec` rollback.
 
 ## Reboot leaves CrowdSec Worker unarmed
+
+Start with `sudo vwctl guide security`. It shows the optional boot unit's current
+enablement and last observed outcome separately from the current Worker
+invocation, attestation and recorded Fail Open proof. If the optional unit was
+disabled, manual re-arm is expected; this does not demonstrate a failed boot
+reconciliation. A clean inactive Worker can be deliberately started and verified.
+Failed or active-but-unattested Workers require diagnosis without a blind restart.
+
+After recovery, `sudo vwctl crowdsec boot-enable --yes` is an explicit choice to
+permit the existing one-shot reconciliation on future boots. It checks the current
+experimental API capability using exact Route readback and never reboots or starts
+the unit immediately. If unsupported, keep manual recovery; do not enable the
+upstream package Worker or add an automatic restart loop. Disable future opt-in
+with `sudo vwctl crowdsec boot-disable --yes` without stopping the current Worker.
 
 The Worker is intentionally boot-disabled. First allow the normal `vaultwarden-oci.target` / lifecycle service to converge; do not manually create `/run/vaultwarden-oci`.
 

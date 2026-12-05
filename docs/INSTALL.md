@@ -262,7 +262,9 @@ Keep automation disabled until its own acceptance gate is complete.
 **Only after** the first backup succeeds, Doctor has no `FAIL`, trusted local HTTPS and all applicable activation prerequisites are verified, and you explicitly authorize recurring DNS synchronization that may change public traffic, enable persistent schedules:
 
 ```bash
-sudo systemctl enable --now vaultwarden-oci.target
+sudo vwctl guide automation
+# Explicit equivalent after reviewing the displayed policy and DNS impact:
+sudo vwctl automation enable --yes
 sudo vwctl timers
 sudo vwctl update check
 ```

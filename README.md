@@ -48,6 +48,9 @@ VaultWarden-OCI installs [Vaultwarden](https://github.com/dani-garcia/vaultwarde
 | Open the administrator console | `sudo vwctl menu` |
 | Choose an available guided operation | `sudo vwctl guide` |
 | Continue first-run installation and safe activation | `sudo vwctl guide setup` |
+| Review security and Worker reboot recovery | `sudo vwctl guide security` |
+| Activate, resume or suspend scheduling | `sudo vwctl guide automation` |
+| Configure and test email routes with separate consent | `sudo vwctl guide notifications` |
 | Overall status | `sudo vwctl status` |
 | Find failed checks | `sudo vwctl doctor --json` |
 | Check Cloudflare DNS | `sudo vwctl dns status` |

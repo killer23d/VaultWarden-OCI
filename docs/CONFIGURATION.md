@@ -198,6 +198,12 @@ After enabling `vaultwarden-oci.target`, a separate DNS service runs on the five
 
 ## Optional automatic failure alerts
 
+For guided review, use `sudo vwctl guide notifications`. It shows current
+configuration and historical delivery separately, then delegates edits to the
+same config/SOPS owners below. Saving a provider or its credentials can enable
+future failure emails; test sends require separate explicit consent. The
+closed provider catalog remains immutable release metadata.
+
 **Application SMTP is not the same as automatic alerts.** The required `[smtp]` settings and encrypted `smtp_username`/`smtp_password` support Vaultwarden invitations, verification and other account mail. SMTP alone **does not enable systemd failure notifications**.
 
 To receive those alerts, choose a built-in **HTTPS email provider**, a recipient, and its API token. Add this using `sudo vwctl config edit`:

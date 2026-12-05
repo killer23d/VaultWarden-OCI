@@ -669,6 +669,10 @@ def _print_top_help() -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == ["scheduled"]:
+        from . import scheduling
+
+        return scheduling.main(args[1:])
     if args[:1] == ["__update-candidate"]:
         from . import update_candidate
 
@@ -713,7 +717,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args[0] in {"restore", "recovery"} and not _require_storage():
             return 1
         return recovery_ux.main(args)
-    if args[0] == "crowdsec" and len(args) > 1 and args[1] in {"decisions", "unban"}:
+    if args[0] == "crowdsec" and len(args) > 1 and args[1] in {"decisions", "unban", "boot-disable"}:
         return cli.main(args)
     if args[0] in _STORAGE_REQUIRED and not _require_storage():
         return 1

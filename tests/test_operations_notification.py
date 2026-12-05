@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import io
+import fcntl
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from vaultwarden_oci import cli, notification, runtime
+from vaultwarden_oci import automation, cli, install, notification, operator_entrypoint, runtime, storage
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "email-providers.toml"
@@ -135,6 +137,7 @@ class NotificationOperationsBoundaryTests(unittest.TestCase):
             mock.patch("vaultwarden_oci.runtime.load_config", return_value=self.config()),
             mock.patch("vaultwarden_oci.secrets.load", return_value={"email_api_token": "token"}),
             mock.patch("vaultwarden_oci.notification.deliver", return_value=result) as deliver,
+            mock.patch.object(automation, "configuration_identity", side_effect=AssertionError("legacy form has no consent identity")),
             redirect_stdout(io.StringIO()),
         ):
             code = cli.main(["notification", "test"])
@@ -155,6 +158,95 @@ class NotificationOperationsBoundaryTests(unittest.TestCase):
         self.assertEqual(code, 1)
         context.assert_called_once()
         smtp.assert_called_once()
+
+    def test_changed_reviewed_configuration_refuses_before_credentials_or_send(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config, encrypted, lock = (Path(folder) / name for name in ("config.toml", "secrets.sops.yaml", "lock"))
+            config.write_text("reviewed recipient")
+            encrypted.write_text("encrypted credential fixture")
+            original_lock = cli.mutation_lock
+            with (
+                mock.patch.object(install, "CONFIG_PATH", config),
+                mock.patch.object(install, "SECRETS_PATH", encrypted),
+                mock.patch.object(cli, "mutation_lock", side_effect=lambda: original_lock(lock)),
+                mock.patch.object(storage, "verify"),
+                mock.patch.object(runtime, "load_config") as load_config,
+                mock.patch("vaultwarden_oci.secrets.load") as load_secrets,
+                mock.patch.object(notification, "deliver") as deliver,
+                mock.patch.object(notification, "send_smtp") as smtp,
+                redirect_stderr(io.StringIO()),
+            ):
+                expected = automation.configuration_identity()
+                config.write_text("different recipient after consent")
+                code = operator_entrypoint.main(["notification", "test", "--expected-config-sha256", expected])
+            self.assertEqual(code, 2)
+            load_config.assert_not_called()
+            load_secrets.assert_not_called()
+            deliver.assert_not_called()
+            smtp.assert_not_called()
+
+    def test_matching_consent_holds_real_lock_through_one_send(self):
+        result = notification.DeliveryResult(
+            "operator-test", "provider", "https", "success", "accepted", "ok", "2026-08-24T00:00:00Z"
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            config, encrypted, lock = (Path(folder) / name for name in ("config.toml", "secrets.sops.yaml", "lock"))
+            config.write_text("reviewed recipient")
+            encrypted.write_text("encrypted credential fixture")
+            original_lock = cli.mutation_lock
+
+            def send(**kwargs):
+                self.assertEqual(kwargs["config"].notification_to_email, "ops@example.invalid")
+                with lock.open("r") as competing_editor:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(competing_editor.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return result
+
+            with (
+                mock.patch.object(install, "CONFIG_PATH", config),
+                mock.patch.object(install, "SECRETS_PATH", encrypted),
+                mock.patch.object(cli, "mutation_lock", side_effect=lambda: original_lock(lock)),
+                mock.patch.object(runtime, "load_config", return_value=self.config()),
+                mock.patch("vaultwarden_oci.secrets.load", return_value={"email_api_token": "fixture-token"}),
+                mock.patch.object(notification, "deliver", side_effect=send) as deliver,
+                redirect_stdout(io.StringIO()),
+            ):
+                expected = automation.configuration_identity()
+                code = cli.main(["notification", "test", "--expected-config-sha256", expected])
+            self.assertEqual(code, 0)
+            deliver.assert_called_once()
+            with lock.open("r") as next_editor:
+                fcntl.flock(next_editor.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_invalid_consent_identity_never_reads_or_sends(self):
+        with (
+            mock.patch.object(cli, "mutation_lock") as lock,
+            mock.patch.object(runtime, "load_config") as config,
+            mock.patch.object(notification, "send_smtp") as smtp,
+            redirect_stderr(io.StringIO()),
+        ):
+            code = cli.main(["notification", "test", "--smtp", "--expected-config-sha256", "invalid"])
+        self.assertEqual(code, 2)
+        lock.assert_not_called()
+        config.assert_not_called()
+        smtp.assert_not_called()
+
+    def test_busy_configuration_owner_prevents_bound_test_send(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lock = Path(folder) / "lock"
+            original_lock = cli.mutation_lock
+            with lock.open("w") as editor:
+                fcntl.flock(editor.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with (
+                    mock.patch.object(cli, "mutation_lock", side_effect=lambda: original_lock(lock)),
+                    mock.patch.object(runtime, "load_config") as config,
+                    mock.patch.object(notification, "send_smtp") as smtp,
+                    redirect_stderr(io.StringIO()),
+                ):
+                    code = cli.main(["notification", "test", "--smtp", "--expected-config-sha256", "a" * 64])
+            self.assertEqual(code, 1)
+            config.assert_not_called()
+            smtp.assert_not_called()
 
 
 if __name__ == "__main__":

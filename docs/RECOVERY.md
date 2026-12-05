@@ -187,11 +187,16 @@ Use this when the server is intact and the canonical dedicated storage identity 
 **Prerequisites:** `/var/lib/vaultwarden-oci` is the expected dedicated mount, a verified `.vwrec` is available locally or remotely, and you have the offline Age private identity.
 
 Before a **guided** restore, deliberately isolate automation and let in-flight
-work finish. The guide observes that the appliance target, its four timers and
+work finish. Use `sudo vwctl guide automation` and choose suspension, or run
+`sudo vwctl automation suspend --yes` after reviewing its impact. This disables
+the target, all four timers and future Worker boot re-arm, then waits for
+in-flight jobs without terminating them. An incomplete or failed result is a
+HOLD for restore; inspect the named work and verify isolation after it finishes.
+The restore guide observes that the appliance target, its four timers and
 the optional Worker boot re-arm are disabled and inactive, and that scheduled
 jobs including DNS have finished. It checks this before `RESTORE` consent and
 again before the transaction. If the state is active or uncertain, it blocks and
-prints the exact systemd commands for administrator review. It never pauses,
+points to the explicit automation owner for administrator review. It never pauses,
 resumes or enables schedules itself. Work in an exclusive administrator session;
 do not start background work during the restore. Explicit CLI restore forms
 retain their existing contracts, so their caller must establish the same safe

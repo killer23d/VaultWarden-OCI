@@ -18,6 +18,9 @@ VaultWarden-OCI favors explicit ownership over frameworks. The native Python 3 o
 - `vaultwarden_oci/notification.py` — closed provider catalog rendering/delivery and bounded SMTP fallback.
 - `vaultwarden_oci/update*.py` — exact version discovery/freezing and explicit immutable update transaction.
 - `vaultwarden_oci/operations.py` / `dashboard.py` — read-only aggregation and supported presentation; no mutation ownership.
+- `vaultwarden_oci/automation.py` — explicit target/timer activation and safe suspension over existing systemd units; first-run setup delegates here too. A volatile control lock serializes enable/suspend, while the global mutation lock is released before waiting for lifecycle/jobs.
+- `vaultwarden_oci/scheduling.py` — bounded lock acquisition for the existing health, maintenance and backup services, then fresh prerequisite checks and one call to the existing operation owner. systemd remains the scheduler and failure-notification owner.
+- `vaultwarden_oci/security_guide.py` — human security consent and current-invocation review; edge, Route and boot owners retain mutation authority.
 - `email-providers.toml` — immutable closed notification metadata.
 - `systemd/vaultwarden-oci-dns.service` — independently scheduled DNS sync, pulled in by the five-minute health service; DNS failure does not mask local health.
 - `versions.toml` — exact release/component/image authority.
