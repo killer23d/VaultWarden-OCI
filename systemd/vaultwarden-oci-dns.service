@@ -2,7 +2,7 @@
 Description=VaultWarden-OCI Cloudflare DNS synchronization
 Documentation=https://github.com/killer23d/VaultWarden-OCI
 Wants=network-online.target
-After=network-online.target vaultwarden-oci.service
+After=network-online.target vaultwarden-oci.service vaultwarden-oci-health.service
 OnFailure=vaultwarden-oci-notify@%n.service
 
 [Service]
@@ -11,7 +11,8 @@ RuntimeDirectory=vaultwarden-oci
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 ExecStart=/opt/vaultwarden-oci/current/vwctl dns update --timer
-TimeoutStartSec=90
+# Retain the existing DNS execution budget after a bounded lock wait.
+TimeoutStartSec=150
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes

@@ -16,7 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from vaultwarden_oci import cli, edge, offsite, recovery, runtime, scheduling, storage, update_cli, update_guard
+from vaultwarden_oci import cli, dns_publication, edge, offsite, recovery, runtime, scheduling, storage, update_cli, update_guard
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = cli.mutation_lock
@@ -371,12 +371,114 @@ class ScheduledJobsTests(unittest.TestCase):
                 self.assertEqual(results["health"], 0 if ending == "success" else 1)
                 self.assertEqual(results["maintenance"], {"success": 0, "failed": 1, "interrupted": 130}[ending])
 
+    def test_independent_dns_waits_for_health_lock_even_when_health_fails(self):
+        state = dns_publication.DNSState("vault.example.com", "8.8.8.8", "8.8.8.8", True, "record")
+        original = cli.main
+        for health_code in (0, 1):
+            with self.subTest(health_code=health_code):
+                entered, finish, attempted = threading.Event(), threading.Event(), threading.Event()
+                results = {}
+
+                def command(args):
+                    if args == ["status"]:
+                        entered.set()
+                        if not finish.wait(timeout=3):
+                            raise AssertionError("health test timed out")
+                        return health_code
+                    return original(args)
+
+                def lock(path=self.path, **kwargs):
+                    if kwargs.get("wait_seconds") == dns_publication._TIMER_LOCK_WAIT_SECONDS:
+                        attempted.set()
+                    return LOCK(self.path, **kwargs)
+
+                with (mock.patch.object(cli, "mutation_lock", side_effect=lock),
+                      mock.patch.object(cli, "main", side_effect=command),
+                      mock.patch.object(runtime, "status", return_value=("running", [])),
+                      mock.patch.object(dns_publication, "TIMER_STATE_PATH", self.path.parent / "dns-state.json"),
+                      mock.patch.object(dns_publication, "_context",
+                                        return_value=(state.domain, state.public_ipv4, "test-token", "zone")) as context,
+                      mock.patch.object(dns_publication, "inspect_state", return_value=state) as provider):
+                    health = threading.Thread(target=lambda: results.update(health=scheduling.main(["health"])))
+                    dns = threading.Thread(target=lambda: results.update(dns=original(["dns", "update", "--timer"])))
+                    health.start()
+                    try:
+                        self.assertTrue(entered.wait(timeout=2))
+                        dns.start()
+                        self.assertTrue(attempted.wait(timeout=2))
+                        context.assert_not_called()
+                        provider.assert_not_called()
+                    finally:
+                        finish.set()
+                        health.join(timeout=3)
+                        if dns.ident is not None:
+                            dns.join(timeout=3)
+                    self.assertFalse(health.is_alive())
+                    self.assertFalse(dns.is_alive())
+                    self.assertEqual(results, {"health": health_code, "dns": 0})
+                    context.assert_called_once()
+                    provider.assert_called_once()
+                    self.assertIn("PASS: DNS already current:", self.output.getvalue())
+
+    def test_dns_timeout_is_deferred_and_interactive_still_refuses(self):
+        state_path = self.path.parent / "dns-state.json"
+        with (held_elsewhere(self.path),
+              mock.patch.object(cli, "mutation_lock",
+                                side_effect=lambda path=self.path, **kw: LOCK(self.path, **kw)) as lock,
+              mock.patch.object(dns_publication, "TIMER_STATE_PATH", state_path),
+              mock.patch.object(dns_publication, "_TIMER_LOCK_WAIT_SECONDS", 0.02),
+              mock.patch.object(dns_publication, "_context") as context):
+            self.assertEqual(cli.main(["dns", "update", "--timer"]), 0)
+            self.assertIn("SKIP: DNS synchronization deferred", self.output.getvalue())
+            self.assertEqual(lock.call_args.kwargs["wait_seconds"], 0.02)
+            self.assertEqual(cli.main(["dns", "update"]), 1)
+            self.assertEqual(lock.call_args.kwargs["wait_seconds"], 0)
+            context.assert_not_called()
+            self.storage.assert_not_called()
+            self.guard.assert_not_called()
+            self.assertFalse(state_path.exists())
+
+    def test_dns_revalidates_storage_guard_source_and_config_after_wait(self):
+        for boundary in ("storage", "guard", "release", "config"):
+            with self.subTest(boundary=boundary), held_elsewhere(self.path) as holder:
+                self.storage.side_effect = None
+                self.guard.return_value = None
+                self.release.side_effect = None
+                self.config.side_effect = None
+
+                def invalidate_then_release():
+                    if boundary == "storage":
+                        self.storage.side_effect = storage.StorageError("changed mount")
+                    elif boundary == "guard":
+                        self.guard.return_value = {"recovery_required": True}
+                    elif boundary == "release":
+                        self.release.side_effect = scheduling.SchedulingError("selection changed")
+                    else:
+                        self.config.side_effect = runtime.RuntimeConfigError("invalid config")
+                    release(holder)
+
+                with (mock.patch.object(cli, "mutation_lock",
+                                        side_effect=lambda path=self.path, **kw: LOCK(self.path, **kw)),
+                      mock.patch.object(dns_publication, "TIMER_STATE_PATH", self.path.parent / "dns-state.json"),
+                      mock.patch.object(dns_publication, "_context") as context):
+                    timer = threading.Timer(0.12, invalidate_then_release)
+                    timer.start()
+                    try:
+                        self.assertEqual(cli.main(["dns", "update", "--timer"]), 1)
+                    finally:
+                        timer.join(timeout=2)
+                    context.assert_not_called()
+
     def test_unchanged_systemd_failure_routes_and_wait_budgets(self):
         for job, execution in (("health", 120), ("maintenance", 180), ("backup", 7200)):
             unit = (ROOT / f"systemd/vaultwarden-oci-{job}.service").read_text()
             directives = dict(line.split("=", 1) for line in unit.splitlines() if "=" in line and not line.startswith("#"))
             self.assertEqual(directives["OnFailure"], "vaultwarden-oci-notify@%n.service")
             self.assertGreaterEqual(int(directives["TimeoutStartSec"]), scheduling.LOCK_WAIT_SECONDS[job] + execution)
+        dns_unit = (ROOT / "systemd/vaultwarden-oci-dns.service").read_text()
+        directives = dict(line.split("=", 1) for line in dns_unit.splitlines() if "=" in line and not line.startswith("#"))
+        self.assertEqual(directives["OnFailure"], "vaultwarden-oci-notify@%n.service")
+        self.assertGreaterEqual(int(directives["TimeoutStartSec"]), dns_publication._TIMER_LOCK_WAIT_SECONDS + 90)
 
 
 if __name__ == "__main__":

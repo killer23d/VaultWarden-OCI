@@ -477,8 +477,11 @@ automatic retry of a failed upload. Health observes the completed mutation
 boundary, including origin refresh and backup/update quiescence. A real paused,
 stopped or unhealthy runtime, failed firewall policy, interrupted refresh or
 expired wait remains a failure with the existing notification hook. Interactive
-mutations retain immediate lock refusal. DNS retains its separate exit-zero
-deferral contract; deferred DNS is not completed provider work.
+mutations retain immediate lock refusal. DNS is ordered after local health when
+both are queued, without requiring health success. Scheduled DNS waits at most
+60 seconds for the existing lock and rechecks the same foundations after
+acquisition. Its separate exit-zero lock-deferral contract remains in effect
+when that bound expires; deferred DNS is not completed provider work.
 
 **Execution evidence:** active timers and persistent target enablement are
 separate from service completion. The read model reconciles bounded journal

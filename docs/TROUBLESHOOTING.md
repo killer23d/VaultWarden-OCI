@@ -254,7 +254,7 @@ The managed one-shot services are:
 - `vaultwarden-oci-maintenance.service` — Cloudflare origin refresh followed by doctor;
 - `vaultwarden-oci-update-check.service` — project update availability check.
 
-For `vaultwarden-oci-dns.service`, a single transient external HTTPS failure is retried and then deferred; it should not generate OnFailure until three consecutive timer intervals fail transiently. A hard DNS invariant failure still alerts immediately. If the DNS service fails while `vaultwarden-oci-health.service` remains successful, inspect the DNS journal rather than treating the event as a Vaultwarden/Caddy outage.
+For `vaultwarden-oci-dns.service`, a single transient external HTTPS failure is retried and then deferred; it should not generate OnFailure until three consecutive timer intervals fail transiently. A hard DNS invariant failure still alerts immediately. If the DNS service fails while `vaultwarden-oci-health.service` remains successful, inspect the DNS journal rather than treating the event as a Vaultwarden/Caddy outage. DNS runs after a queued health service and waits at most 60 seconds for unrelated mutations. A lock deferral after that bound is not provider success; inspect active backup, maintenance or update work before retrying. Do not reset failures or bypass the lock.
 
 **Correction:** repair the underlying appliance check; do not merely reset a failed unit and call the appliance healthy.
 

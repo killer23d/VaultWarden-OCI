@@ -1710,3 +1710,49 @@ ARM64 acceptance is mandatory and remains NOT RUN. Overall UX-05 acceptance is
 HOLD until the separately identified/authorized native groups pass and the exact
 reviewed head receives explicit integration approval. No merge, release or
 next-stage work follows automatically.
+
+### 2026-12-07 native acceptance HOLD and corrective candidate
+
+The installed rc.21 candidate at `34042a07dd3d981911d25ce766353eff12e1e0fa`
+passed A0/A1 on VM10 (62 immutable files, 13 units, 12 installed no-change
+checks). The A0/A1 group receipt SHA-256 is
+`e51a55c0a800ea44b3e98c79be7f228b1ca3c5de0dd155cf8da2eec7e7fa376e`.
+A2–A4 proved current exact Route Fail Open readback, suspension/activation,
+configuration-drift refusal, restore isolation, actual backup lock wait,
+overlapping health/maintenance service execution and independent Box
+ciphertext readback. The A2–A4 group receipt SHA-256 is
+`da6d8d1da2616330e1eb97428dbc7d06f3cbfa5875b3fa4098e649597c632877`;
+the isolated backup readback receipt SHA-256 is
+`f5db84754699cf41bbb737fa24910dcaa9075cb077b5d6053525106cb138fc36`.
+These are operator-returned receipt digests, not a new independent read of the
+raw host files. Preserve the successful backup and prior receipts.
+
+**New native blocker:** the 21:35, 21:40 and 21:45 UTC natural health timer
+invocations completed while the independent DNS unit reported lock deferral.
+The subsequent diagnostic also showed the 21:50 cycle deferred. The native
+journal established the exact lock-contention message; the DNS GET-only
+observation still matched the configured proxied A record, and runtime was
+healthy. The health owner now takes the same lock that the DNS owner tried to
+acquire immediately, and the units had no relative ordering. Do not treat
+exit-zero DNS deferral as success or suppress it by manually starting DNS.
+
+The corrective candidate advances only the project identity to rc.22. DNS is
+ordered after health when both jobs are queued, with no success dependency or
+extra scheduler. The existing DNS timer path has a finite 60-second lock wait,
+retains the existing 90-second execution budget and reuses the scheduled
+post-acquisition storage/guard/source/config gate. Interactive DNS retains
+immediate refusal; contention beyond the wait remains visibly deferred, and
+provider transient debounce and hard-failure behavior remain unchanged.
+Regression coverage exercises concurrent health/DNS, including a failed health
+result, exhausted wait, immediate interactive refusal and post-wait drift.
+The existing nine CI jobs and upstream/action/provider pins remain; the
+quality job also exercises the exact accepted base and the already installed
+rc.21 predecessor through the existing isolated update/rollback harness.
+
+**Corrective validation and native adoption are pending.** Previous rc.21
+results are historical scope-specific evidence, not a PASS for the corrected
+head. A fresh exact-head CI result and separate rc.21-to-corrective-candidate
+adoption approval are required. Recheck immutable bytes, current health/DNS
+natural dispatch and suspension/resumption; preserve the earlier independent
+backup evidence rather than repeating it unnecessarily. No merge, publication,
+reboot or later-stage work is authorized by this correction record.

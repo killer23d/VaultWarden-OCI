@@ -19,6 +19,8 @@ _HTTP_ATTEMPTS = 3
 _HTTP_TIMEOUT_SECONDS = 8
 _HTTP_RETRY_DELAYS = (1, 2)
 _TRANSIENT_FAILURE_THRESHOLD = 3
+# Only scheduled DNS waits for cooperating mutations.
+_TIMER_LOCK_WAIT_SECONDS = 60
 TIMER_STATE_PATH = runtime.STATE / "state/dns-sync.json"
 _PUBLIC_IPV4_ENDPOINTS = (
     "https://www.cloudflare.com/cdn-cgi/trace",
@@ -318,9 +320,17 @@ def update(
     expected_before: DNSState | None = None,
     fetcher: TextFetcher = _http_text,
     requester: Requester = _read_url,
+    scheduled: bool = False,
 ) -> DNSUpdateResult:
     """Synchronize only the content of the existing proxied A record."""
-    with cli.mutation_lock(runtime.LOCK):
+    with cli.mutation_lock(runtime.LOCK, wait_seconds=_TIMER_LOCK_WAIT_SECONDS if scheduled else 0):
+        if scheduled:
+            # A queued invocation can outlive a change to storage, recovery
+            # guard, configuration or selected immutable release. Reuse the
+            # existing scheduled gate before any external request.
+            from . import scheduling
+
+            scheduling._preflight()
         domain, public_ipv4, token, zone_id = _context(fetcher=fetcher)
         before = inspect_state(
             domain=domain,
@@ -412,7 +422,8 @@ def update_for_timer(
 ) -> DNSTimerResult:
     """Run timer DNS sync with consecutive transient-failure debouncing."""
     state_path = TIMER_STATE_PATH if state_path is None else state_path
-    updater = update if updater is None else updater
+    if updater is None:
+        updater = lambda: update(scheduled=True)
     try:
         result = updater()
     except cli.LockBusyError:

@@ -351,10 +351,11 @@ class CliTimerTests(unittest.TestCase):
                 dns_publication,
                 "update",
                 side_effect=cli.LockBusyError("busy"),
-            ),
+            ) as updater,
             redirect_stdout(output),
         ):
             code = cli.main(["dns", "update", "--timer"])
+        updater.assert_called_once_with(scheduled=True)
         self.assertEqual(code, 0)
         self.assertIn("SKIP:", output.getvalue())
 
