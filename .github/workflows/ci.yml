@@ -88,6 +88,29 @@ jobs:
             PYTHONPATH=/tmp/vwoci-previous python3 tests/acceptance_previous_update.py install-previous /tmp/vwoci-previous "$current_success_host"
             PYTHONPATH=/tmp/vwoci-previous python3 tests/acceptance_previous_update_success.py "$PWD" "$current_success_host"
           fi
+      - name: Corrective candidate predecessor transitions
+        run: |
+          candidate_version="$(python3 -c 'import tomllib; print(tomllib.load(open("versions.toml", "rb"))["vaultwarden_oci"]["version"])')"
+          if [ "$candidate_version" != "0.1.0-rc.22" ]; then
+            echo "SKIP: exact corrective release transition is not applicable"
+            exit 0
+          fi
+          # The accepted base and installed rejected candidate are distinct
+          # exact sources. Keep both update/rollback paths independently gated.
+          for previous_ref in 6ecbc7cb421d05cb4caee117e26a9fdf105a4550 34042a07dd3d981911d25ce766353eff12e1e0fa; do
+            (
+              work="$(mktemp -d /tmp/vwoci-correction.XXXXXX)"
+              trap 'git worktree remove --force "$work/predecessor" >/dev/null 2>&1 || true; chmod -R u+w "$work" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+              git worktree add --detach "$work/predecessor" "$previous_ref"
+              mkdir "$work/success" "$work/rollback"
+              PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update.py install-previous "$work/predecessor" "$work/rollback"
+              PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update.py fail-forward-update "$PWD" "$work/rollback" "$work/state.json"
+              installed_version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["candidate"])' "$work/state.json")"
+              PYTHONPATH="$work/rollback/opt/vaultwarden-oci/releases/$installed_version" python3 tests/acceptance_previous_update.py rollback-with-candidate "$work/rollback" "$work/state.json"
+              PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update.py install-previous "$work/predecessor" "$work/success"
+              PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update_success.py "$PWD" "$work/success"
+            )
+          done
       - name: Unit and bounded integration suite
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: CLI help is authoritative

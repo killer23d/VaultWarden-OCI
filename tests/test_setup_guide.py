@@ -201,6 +201,7 @@ class SetupGuideTests(unittest.TestCase):
             mock.patch.object(setup_guide.runtime, "load_config", return_value=config),
             mock.patch.object(setup_guide.secrets, "validate_encrypted", return_value={"cloudflare_remediation_token": "fixture"}),
             mock.patch.object(setup_guide, "_fingerprint", return_value=("config", "ciphertext")),
+            mock.patch.object(setup_guide.automation, "configuration_identity", return_value="reviewed"),
             mock.patch.object(setup_guide, "_workspaces", return_value=()),
             mock.patch.object(dns, "update", side_effect=publication),
             mock.patch.object(dns, "status", side_effect=lambda: current),
@@ -217,7 +218,7 @@ class SetupGuideTests(unittest.TestCase):
             ("config", "validate", "--file", str(setup_guide.install.CONFIG_PATH)),
             ("secrets", "validate"),
             ("notification", "test", "--smtp"), ("start",), ("publish",), ("backup",),
-            ("systemctl", "enable", "--now", operations.AUTOMATION_TARGET),
+            ("automation", "enable", "--yes", "--expected-config-sha256", "reviewed"),
             ("timers",), ("readiness",),
         ])
 
@@ -228,7 +229,7 @@ class SetupGuideTests(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertNotIn(("publish",), events)
                 self.assertNotIn(("backup",), events)
-                self.assertFalse(any(event[0] == "systemctl" for event in events))
+                self.assertFalse(any(event[0] == "automation" for event in events))
 
     def test_backup_failure_or_activation_decline_never_activates(self):
         for kwargs in ({"backup": False}, {"enable": ""}):
@@ -236,7 +237,7 @@ class SetupGuideTests(unittest.TestCase):
                 code, events = self._exercise(**kwargs)
                 self.assertEqual(code, 2)
                 self.assertIn(("backup",), events)
-                self.assertFalse(any(event[0] == "systemctl" for event in events))
+                self.assertFalse(any(event[0] == "automation" for event in events))
 
     def test_dns_owner_refuses_changed_plan_before_patch(self):
         dns = setup_guide.dns_publication

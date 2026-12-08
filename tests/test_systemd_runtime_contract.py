@@ -122,7 +122,7 @@ class SystemdRuntimeContractTests(unittest.TestCase):
         health = service_directives(health_path)
         self.assertEqual(
             health.get("ExecStart"),
-            ["/opt/vaultwarden-oci/current/vwctl status"],
+            ["/opt/vaultwarden-oci/current/vwctl scheduled health"],
         )
         health_unit = health_path.read_text(encoding="utf-8")
         self.assertIn("Wants=vaultwarden-oci-dns.service\n", health_unit)
@@ -135,6 +135,11 @@ class SystemdRuntimeContractTests(unittest.TestCase):
         )
         dns_unit = dns_path.read_text(encoding="utf-8")
         self.assertIn("OnFailure=vaultwarden-oci-notify@%n.service\n", dns_unit)
+        self.assertIn("After=network-online.target vaultwarden-oci.service vaultwarden-oci-health.service\n", dns_unit)
+        # Ordering is not a requirement or a coupled result.
+        for line in dns_unit.splitlines():
+            if line.startswith(("Wants=", "Requires=", "Requisite=", "BindsTo=", "PartOf=")):
+                self.assertNotIn("vaultwarden-oci-health.service", line)
         self.assertIn(
             "ReadWritePaths=/var/lib/vaultwarden-oci /run/vaultwarden-oci\n",
             dns_unit,
@@ -146,10 +151,7 @@ class SystemdRuntimeContractTests(unittest.TestCase):
         directives = service_directives(unit_path)
         self.assertEqual(
             directives.get("ExecStart"),
-            [
-                "/opt/vaultwarden-oci/current/vwctl edge refresh",
-                "/opt/vaultwarden-oci/current/vwctl doctor",
-            ],
+            ["/opt/vaultwarden-oci/current/vwctl scheduled maintenance"],
         )
         unit = unit_path.read_text(encoding="utf-8")
         self.assertIn("Wants=network-online.target\n", unit)

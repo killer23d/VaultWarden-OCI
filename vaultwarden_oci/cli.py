@@ -5,11 +5,14 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import math
 import os
 import platform
 import re
 import subprocess
 import sys
+import threading
+import time
 import tomllib
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -73,6 +76,27 @@ class UnsupportedHost(ValueError):
 
 class LockBusyError(RuntimeError):
     pass
+
+
+# Only an explicitly opted-in outer owner can share its acquired flock with
+# nested owners in this same process/thread. Interactive locks remain exclusive
+# even against another operation in the same Python process.
+_MUTATION_LOCKS: dict[tuple[int, int, str], tuple[int, bool]] = {}
+
+
+def _close_inherited_locks() -> None:
+    # Closing a fork child's copy does not unlock the parent's open-file
+    # description. Never issue LOCK_UN here, and never let a child inherit the
+    # in-memory permission to bypass flock.
+    for fd in {entry[0] for entry in _MUTATION_LOCKS.values()}:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    _MUTATION_LOCKS.clear()
+
+
+os.register_at_fork(after_in_child=_close_inherited_locks)
 
 
 @dataclass(frozen=True)
@@ -237,24 +261,62 @@ def run_command(argv: Sequence[str], *, env: Mapping[str, str] | None = None, cw
 
 
 @contextmanager
-def mutation_lock(path: Path = GLOBAL_LOCK_PATH) -> Iterator[None]:
+def mutation_lock(
+    path: Path = GLOBAL_LOCK_PATH, *, wait_seconds: float = 0, allow_nested: bool = False,
+) -> Iterator[None]:
+    """Acquire the existing exclusive lock; normal interactive calls never wait.
+
+    The bounded wait is selected only by the scheduled owner. Waiting occurs
+    before it reads policy or starts a mutation, not by retrying a partially
+    executed operation. Scheduled orchestration explicitly opts into nested
+    reuse when taking the outer lock; normal callers retain strict exclusion.
+    """
+    if not math.isfinite(wait_seconds) or wait_seconds < 0:
+        raise ValueError("mutation lock wait must be a finite non-negative number")
+    owner = (os.getpid(), threading.get_ident(), str(path.resolve()))
+    inherited = _MUTATION_LOCKS.get(owner)
+    if inherited is not None:
+        fd, nested_allowed = inherited
+        if not nested_allowed:
+            raise LockBusyError(f"another mutating vwctl operation holds {path}")
+        current, held = path.lstat(), os.fstat(fd)
+        if (current.st_dev, current.st_ino) != (held.st_dev, held.st_ino):
+            raise RuntimeError("mutation lock path changed while its owner was active")
+        yield
+        return
     try:
-        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
-        handle = os.fdopen(fd, "r+", encoding="utf-8")
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     except OSError as exc:
         raise RuntimeError(f"cannot open mutation lock {path}: {exc}") from exc
     acquired = False
     try:
-        try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            acquired = True
-        except BlockingIOError as exc:
-            raise LockBusyError(f"another mutating vwctl operation holds {path}") from exc
+        deadline = time.monotonic() + wait_seconds
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+                current, held = path.lstat(), os.fstat(fd)
+                if (current.st_dev, current.st_ino) != (held.st_dev, held.st_ino):
+                    raise RuntimeError("mutation lock path changed before ownership was established")
+                _MUTATION_LOCKS[owner] = (fd, allow_nested)
+                break
+            except BlockingIOError as exc:
+                if not wait_seconds:
+                    raise LockBusyError(f"another mutating vwctl operation holds {path}") from exc
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise LockBusyError(
+                        f"timed out after {wait_seconds:g}s waiting for mutation lock {path}; "
+                        "the scheduled operation was not started"
+                    ) from exc
+                time.sleep(min(0.1, remaining))
         yield
     finally:
-        if acquired:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-        handle.close()
+        if os.getpid() == owner[0]:
+            if acquired:
+                _MUTATION_LOCKS.pop(owner, None)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
 
 
 def read_os_release(path: Path = OS_RELEASE_PATH) -> dict[str, str]:
@@ -398,8 +460,8 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("menu", help="open the interactive administrator console")
     guide = commands.add_parser("guide", help="choose an available guided operation")
     guide.add_argument(
-        "workflow", nargs="?", choices=("restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention"),
-        help="continue setup or guide backup policy, verification, restore, retention, or credential export",
+        "workflow", nargs="?", choices=("restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention", "security", "automation", "notifications"),
+        help="guide setup, recovery, security, automation or notification configuration",
     )
 
     config = commands.add_parser("config", help="validate or safely edit operator configuration")
@@ -466,6 +528,9 @@ def _parser() -> argparse.ArgumentParser:
         help="explicitly stop Worker and verify Cloudflare cleanup before normalizing upstream SIGTERM exit",
     )
     crowdsec_commands.add_parser("boot-reconcile", help=argparse.SUPPRESS)
+    for action in ("boot-enable", "boot-disable"):
+        boot = crowdsec_commands.add_parser(action, help="explicitly opt into or disable future one-shot Worker boot reconciliation")
+        boot.add_argument("--yes", action="store_true", help="confirm future boot behavior; never starts or stops the current Worker")
     crowdsec_commands.add_parser("confirm-fail-open", help="operator-confirm the current Worker Route is set to Fail Open")
     crowdsec_commands.add_parser("status", help="show CrowdSec engine and Cloudflare remediation health")
     crowdsec_commands.add_parser("decisions", help="list active CrowdSec decisions")
@@ -483,9 +548,19 @@ def _parser() -> argparse.ArgumentParser:
     notification_commands = notification_cmd.add_subparsers(dest="notification_command", required=True)
     notification_test = notification_commands.add_parser("test")
     notification_test.add_argument("--smtp", action="store_true", help="test direct authenticated SMTP only")
+    notification_test.add_argument("--expected-config-sha256", help=argparse.SUPPRESS)
 
     timers = commands.add_parser("timers", help="show required systemd timer and triggered-service health")
     timers.add_argument("--json", action="store_true")
+    automation = commands.add_parser("automation", help="explicitly activate or suspend existing systemd schedules")
+    automation_commands = automation.add_subparsers(dest="automation_command", required=True)
+    automation_status = automation_commands.add_parser("status", help="read target, timer and service execution evidence")
+    automation_status.add_argument("--json", action="store_true")
+    for action in ("enable", "suspend"):
+        change = automation_commands.add_parser(action)
+        change.add_argument("--yes", action="store_true", help="confirm the scheduling change after reviewing its impact")
+        if action == "enable":
+            change.add_argument("--expected-config-sha256", help=argparse.SUPPRESS)
     bundle = commands.add_parser("support-bundle", help="create bounded sanitized support diagnostics")
     bundle.add_argument("--output", type=Path)
 
@@ -509,7 +584,29 @@ def _versions() -> int:
     return 0
 
 
-def _notification_test(*, smtp_only: bool) -> int:
+def _notification_test(*, smtp_only: bool, expected_identity: str | None = None) -> int:
+    if expected_identity is None:
+        return _send_notification_test(smtp_only=smtp_only)
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_identity):
+        print("FAIL: notification consent identity is invalid; no test sent", file=sys.stderr)
+        return 2
+    from . import automation
+
+    try:
+        # Configuration/SOPS editors use the same lock. Keep the reviewed
+        # recipient, provider and credentials stable through exactly one send;
+        # all human consent and mailbox prompts remain outside this owner.
+        with mutation_lock():
+            if automation.configuration_identity() != expected_identity:
+                print("HOLD: notification configuration changed since consent; no test sent", file=sys.stderr)
+                return 2
+            return _send_notification_test(smtp_only=smtp_only)
+    except (LockBusyError, OSError) as exc:
+        print(f"FAIL: notification consent could not be verified: {exc}", file=sys.stderr)
+        return 1
+
+
+def _send_notification_test(*, smtp_only: bool) -> int:
     from . import notification, runtime, secrets
 
     try:
@@ -650,6 +747,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "timers":
         from . import operations
         return operations.timers_command(machine=args.json)
+    if args.command == "automation":
+        from . import automation, operations
+        if args.automation_command == "status":
+            return operations.automation_command(machine=args.json)
+        if not args.yes:
+            print("HOLD: use vwctl guide automation to review impact, or explicitly confirm with --yes. No change requested.")
+            return 2
+        try:
+            if args.automation_command == "enable":
+                automation.enable(expected_identity=args.expected_config_sha256)
+            else:
+                automation.suspend()
+            return 0
+        except (EOFError, KeyboardInterrupt):
+            print("HOLD: interrupted; inspect target, timers and jobs. Completed changes may remain applied.")
+            return 2
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+            print(f"FAIL: automation state not established: {exc}", file=sys.stderr)
+            return 1
     if args.command == "support-bundle":
         from . import operations
         try:
@@ -659,7 +775,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"FAIL: {exc}", file=sys.stderr)
             return 1
     if args.command == "notification":
-        return _notification_test(smtp_only=args.smtp)
+        return _notification_test(smtp_only=args.smtp, expected_identity=args.expected_config_sha256)
     if args.command == "logs":
         if not 1 <= args.tail <= 10000:
             print("FAIL: --tail must be between 1 and 10000", file=sys.stderr)
@@ -721,13 +837,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         from . import edge
         try:
             if args.edge_command == "refresh":
-                policy = edge.refresh_origin_policy()
+                with mutation_lock():
+                    policy = edge.refresh_origin_policy()
                 print(
                     f"PASS: Cloudflare edge policy source={policy.source} "
                     f"ipv4={len(policy.ipv4)} ipv6={len(policy.ipv6)}"
                 )
                 return 0
-        except edge.EdgeError as exc:
+        except (edge.EdgeError, LockBusyError, OSError, RuntimeError) as exc:
             print(f"FAIL: {exc}", file=sys.stderr)
             return 1
     if args.command == "dns":
@@ -839,6 +956,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"started={'yes' if result.started else 'no'}; "
                     f"updated={'yes' if result.cloudflare_route_updated else 'no'}"
                 )
+                return 0
+            if args.crowdsec_command in {"boot-enable", "boot-disable"}:
+                from . import crowdsec_boot
+
+                if not args.yes:
+                    print("HOLD: review vwctl guide security or explicitly confirm future boot behavior with --yes. No change requested.")
+                    return 2
+                result = crowdsec_boot.configure(enabled=args.crowdsec_command == "boot-enable")
+                print(f"PASS: optional future Worker boot reconciliation {'enabled' if result.enabled else 'disabled'}; current Worker was not restarted or stopped.")
                 return 0
             if args.crowdsec_command == "confirm-fail-open":
                 edge.confirm_fail_open()

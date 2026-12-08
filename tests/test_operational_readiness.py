@@ -276,7 +276,7 @@ class OperationalReadinessTests(unittest.TestCase):
     def test_automation_persistence_and_independent_jobs(self):
         payload = self.payload()
         payload["automation"]["target"] = {"enabled": "enabled-runtime"}
-        jobs = {name: {"state": "success_recorded"} for name in operations._REQUIRED_JOBS}
+        jobs = {name: {"state": "success_recorded", "freshness": "current"} for name in operations._REQUIRED_JOBS}
         evidence = operations._automation_evidence(payload, jobs)
         self.assertEqual(evidence["boot_persistence"], "runtime_only")
         self.assertEqual(evidence["execution"], "success_recorded")

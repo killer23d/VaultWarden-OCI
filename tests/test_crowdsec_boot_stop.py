@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import tempfile
+import contextlib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,6 +16,7 @@ from vaultwarden_oci import (
     edge,
     install,
     storage,
+    update_guard,
 )
 
 INV = "1" * 32
@@ -142,6 +144,157 @@ class BootOwnerTests(unittest.TestCase):
             (["crowdsec", "confirm-fail-open"], "confirm-fail-open"),
         ]:
             self.assertEqual(parser.parse_args(argv).crowdsec_command, action)
+
+
+class BootConfigurationTests(unittest.TestCase):
+    def setUp(self):
+        self.enabled = "disabled"
+        self.boot_active = "inactive"
+        self.boot_result = "success"
+        self.worker_active = "active"
+        self.worker_restart = "no"
+        self.worker_enabled = "disabled"
+        self.calls = []
+
+        def runner(args, **_kwargs):
+            args = tuple(args)
+            self.calls.append(args)
+            if args[:3] == ("systemctl", "show", crowdsec_boot.BOOT_SERVICE):
+                return reply(args, output=(
+                    f"LoadState=loaded\nActiveState={self.boot_active}\n"
+                    f"Result={self.boot_result}\nUnitFileState={self.enabled}\n"
+                ))
+            if args[:3] == ("systemctl", "show", edge.BOUNCER_SERVICE):
+                return reply(args, output=(
+                    f"LoadState=loaded\nActiveState={self.worker_active}\nMainPID=123\n"
+                    f"Restart={self.worker_restart}\nUnitFileState={self.worker_enabled}\n"
+                ))
+            if args == ("systemctl", "enable", crowdsec_boot.BOOT_SERVICE):
+                self.enabled = "enabled"
+            if args in {("systemctl", "disable", crowdsec_boot.BOOT_SERVICE),
+                        ("systemctl", "disable", "--runtime", crowdsec_boot.BOOT_SERVICE)}:
+                self.enabled = "disabled"
+            return reply(args)
+
+        self.runner = runner
+        patches = [
+            mock.patch.object(crowdsec_boot.os, "geteuid", return_value=0),
+            mock.patch.object(cli, "mutation_lock", side_effect=lambda: contextlib.nullcontext()),
+            mock.patch.object(storage, "verify"),
+            mock.patch.object(update_guard, "load", return_value=None),
+            mock.patch.object(edge, "_active", return_value=True),
+            mock.patch.object(edge, "_service_invocation_id", return_value=INV),
+            mock.patch.object(edge, "_fail_open_confirmed", return_value=True),
+            mock.patch.object(crowdsec_worker_policy, "runtime_policy_healthy", return_value=True),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.route = mock.patch.object(cloudflare_route_mode, "read_owned_route_id", return_value=ROUTE).start()
+        self.stable = mock.patch.object(cloudflare_route_mode, "wait_owned_route_stable").start()
+        self.addCleanup(mock.patch.stopall)
+
+    def assert_no_enable(self):
+        self.assertNotIn(("systemctl", "enable", crowdsec_boot.BOOT_SERVICE), self.calls)
+
+    def test_opt_in_checks_current_route_and_enables_future_boot_only(self):
+        result = crowdsec_boot.configure(enabled=True, expected_invocation=INV, runner=self.runner)
+        self.assertTrue(result.enabled)
+        self.assertTrue(result.changed)
+        self.assertEqual(result.invocation_id, INV)
+        self.route.assert_called_once_with(require_fail_open=True)
+        self.stable.assert_called_once_with(ROUTE)
+        self.assertIn(("systemctl", "enable", crowdsec_boot.BOOT_SERVICE), self.calls)
+        self.assertFalse(any(word in {"--now", "start", "restart", "reset-failed"} for args in self.calls for word in args))
+
+    def test_already_enabled_does_not_reenable_or_start(self):
+        self.enabled = "enabled"
+        result = crowdsec_boot.configure(enabled=True, runner=self.runner)
+        self.assertFalse(result.changed)
+        self.assert_no_enable()
+
+    def test_failed_boot_result_is_not_cleared_or_silently_rearmed(self):
+        self.boot_active, self.boot_result = "failed", "exit-code"
+        with self.assertRaisesRegex(edge.EdgeError, "failed"):
+            crowdsec_boot.configure(enabled=True, runner=self.runner)
+        self.route.assert_not_called()
+        self.assert_no_enable()
+        self.assertFalse(any("reset-failed" in args for args in self.calls))
+
+    def test_failed_or_unattested_worker_prevents_opt_in(self):
+        self.worker_active = "failed"
+        with self.assertRaises(edge.EdgeError):
+            crowdsec_boot.configure(enabled=True, runner=self.runner)
+        self.worker_active = "active"
+        with mock.patch.object(crowdsec_worker_policy, "runtime_policy_healthy", return_value=False):
+            with self.assertRaises(edge.EdgeError):
+                crowdsec_boot.configure(enabled=True, runner=self.runner)
+        self.route.assert_not_called()
+        self.assert_no_enable()
+
+    def test_missing_storage_or_recovery_guard_blocks_provider_and_enable(self):
+        with mock.patch.object(storage, "verify", side_effect=storage.StorageError("wrong volume")):
+            with self.assertRaises(storage.StorageError):
+                crowdsec_boot.configure(enabled=True, runner=self.runner)
+        with mock.patch.object(update_guard, "load", return_value={"recovery_required": True}):
+            with self.assertRaisesRegex(edge.EdgeError, "recovery"):
+                crowdsec_boot.configure(enabled=True, runner=self.runner)
+        self.route.assert_not_called()
+        self.assert_no_enable()
+
+    def test_inactive_engine_or_firewall_blocks_opt_in(self):
+        for inactive in (edge.CROWDSEC_SERVICE, edge.FIREWALL_BOUNCER_SERVICE):
+            with self.subTest(unit=inactive), mock.patch.object(edge, "_active", side_effect=lambda unit, runner: unit != inactive):
+                with self.assertRaisesRegex(edge.EdgeError, "must be active"):
+                    crowdsec_boot.configure(enabled=True, runner=self.runner)
+        self.route.assert_not_called()
+        self.assert_no_enable()
+
+    def test_package_worker_must_remain_disabled_without_restart_policy(self):
+        for enabled, restart in (("enabled", "no"), ("disabled", "always")):
+            with self.subTest(enabled=enabled, restart=restart):
+                self.worker_enabled, self.worker_restart = enabled, restart
+                with self.assertRaisesRegex(edge.EdgeError, "Restart=no"):
+                    crowdsec_boot.configure(enabled=True, runner=self.runner)
+        self.assert_no_enable()
+
+    def test_unconfirmed_or_reviewed_invocation_drift_blocks_before_provider(self):
+        with mock.patch.object(edge, "_fail_open_confirmed", return_value=False):
+            with self.assertRaisesRegex(edge.EdgeError, "recorded Fail Open"):
+                crowdsec_boot.configure(enabled=True, runner=self.runner)
+        with self.assertRaisesRegex(edge.EdgeError, "changed since review"):
+            crowdsec_boot.configure(enabled=True, expected_invocation="9" * 32, runner=self.runner)
+        self.route.assert_not_called()
+        self.assert_no_enable()
+
+    def test_invocation_drift_during_route_readback_blocks_enable(self):
+        with mock.patch.object(edge, "_service_invocation_id", side_effect=[INV, "3" * 32]):
+            with self.assertRaisesRegex(edge.EdgeError, "changed since review"):
+                crowdsec_boot.configure(enabled=True, runner=self.runner)
+        self.assert_no_enable()
+
+    def test_provider_ambiguity_wrong_script_or_unsupported_field_cannot_enable(self):
+        for reason in ("missing Route", "ambiguous Route", "wrong script", "unsupported field"):
+            with self.subTest(reason=reason):
+                self.route.side_effect = edge.EdgeError(reason)
+                with self.assertRaisesRegex(edge.EdgeError, reason):
+                    crowdsec_boot.configure(enabled=True, runner=self.runner)
+        self.assert_no_enable()
+
+    def test_disable_preserves_failed_unit_and_worker_without_provider_or_storage(self):
+        self.enabled, self.boot_active, self.boot_result = "enabled", "failed", "exit-code"
+        with mock.patch.object(storage, "verify", side_effect=AssertionError("disable must remain available")):
+            result = crowdsec_boot.configure(enabled=False, runner=self.runner)
+        self.assertFalse(result.enabled)
+        self.assertEqual((self.boot_active, self.boot_result), ("failed", "exit-code"))
+        self.route.assert_not_called()
+        self.assertFalse(any(word in {"--now", "stop", "reset-failed", "restart"} for args in self.calls for word in args))
+
+    def test_runtime_opt_in_can_be_disabled_without_changing_persistent_intent(self):
+        self.enabled = "enabled-runtime"
+        result = crowdsec_boot.configure(enabled=False, runner=self.runner)
+        self.assertEqual(result.unit_file_state, "disabled")
+        self.assertIn(("systemctl", "disable", "--runtime", crowdsec_boot.BOOT_SERVICE), self.calls)
 
 
 class ControlledShutdownTests(unittest.TestCase):

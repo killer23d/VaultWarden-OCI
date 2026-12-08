@@ -28,6 +28,23 @@ The CrowdSec nftables firewall bouncer may consume broader CrowdSec/community/li
 
 ## Automatic Cloudflare DNS safety
 
+`sudo vwctl guide security` first shows local diagnostics, current Worker
+invocation/attestation and the limits of recorded Fail Open evidence. A clean
+inactive Worker can be deliberately re-armed; a failed or active-but-unattested
+Worker is blocked for diagnosis. Manual confirmation remains an administrator
+observation; the optional API path independently reads the exact managed Route.
+Both guided paths bind consent and the final confirmation to the reviewed
+invocation, refusing a change during verification.
+
+Future one-shot reboot reconciliation is a separate explicit opt-in through
+`vwctl crowdsec boot-enable --yes`. It validates current prerequisites and
+GET-only exact Route evidence before enabling the existing unit, without
+starting it immediately. `boot-disable --yes` disables future runs without
+stopping the Worker or clearing its failures. The package Worker remains
+boot-disabled with `Restart=no`; unsupported provider behavior requires manual
+recovery. Last-boot success is historical evidence, never a promise of future
+Route availability. See [Operations](OPERATIONS.md#timers-and-automation).
+
 DNS synchronization reuses the encrypted Cloudflare certificate/DNS token and configured vault hostname. It can update **only one existing Proxied IPv4 A record**, after checking that no explicit AAAA exists; it cannot create a record, disable proxying or manage IPv6. The initial DNS write belongs **after** healthy application startup. Timed DNS failures are independent of local health and transient external failures are debounced.
 
 ## `/admin`

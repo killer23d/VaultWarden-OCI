@@ -106,7 +106,7 @@ def _validate_route(route: object, *, pattern: str, route_id: str | None = None)
     return route
 
 
-def ensure_fail_open(*, paths=None, runner=None) -> RouteProof:
+def ensure_fail_open(*, paths=None, runner=None, expected_invocation: str | None = None) -> RouteProof:
     """Only change the exact current bouncer Route, and confirm via fresh GET.
 
     This call is idempotent for already-Fail-Open Routes, yet never marks a
@@ -123,6 +123,8 @@ def ensure_fail_open(*, paths=None, runner=None) -> RouteProof:
     invocation = edge._service_invocation_id(runner)
     if invocation is None or not crowdsec_worker_policy.runtime_policy_healthy(paths, runner):
         _fail("Current Worker invocation lacks a valid local-only decision-source attestation")
+    if expected_invocation is not None and invocation != expected_invocation:
+        _fail("Worker invocation changed since review; Route reconciliation refused")
 
     config = runtime.load_config()
     domain = config.domain
@@ -204,6 +206,7 @@ def ensure_fail_open(*, paths=None, runner=None) -> RouteProof:
     edge.confirm_fail_open(
         paths=paths, runner=runner,
         verified_route={"id": route_id, "pattern": pattern, "script": BOUNCER_SCRIPT},
+        expected_invocation=invocation,
     )
     return RouteProof(
         route_id=route_id,
