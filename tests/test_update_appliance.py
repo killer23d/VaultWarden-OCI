@@ -282,6 +282,7 @@ class SchedulerAndHostTests(unittest.TestCase):
 
             with (
                 mock.patch.object(update_appliance.os, "geteuid", return_value=0),
+                mock.patch.object(update_appliance, "host_upgrade_identity", return_value=("/release", "config")),
                 mock.patch.object(update_appliance.storage, "verify"),
                 mock.patch.object(update_appliance.runtime, "load_config", return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58)),
                 mock.patch.object(update_appliance.recovery, "create_recovery", return_value=verified),

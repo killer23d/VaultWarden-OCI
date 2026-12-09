@@ -51,6 +51,10 @@ VaultWarden-OCI installs [Vaultwarden](https://github.com/dani-garcia/vaultwarde
 | Review security and Worker reboot recovery | `sudo vwctl guide security` |
 | Activate, resume or suspend scheduling | `sudo vwctl guide automation` |
 | Configure and test email routes with separate consent | `sudo vwctl guide notifications` |
+| Review and apply an application update | `sudo vwctl guide update` |
+| Recover a guarded application update | `sudo vwctl guide update-recovery` |
+| Review and separately apply Ubuntu package maintenance | `sudo vwctl guide host-maintenance` |
+| Review before and after an administrator-chosen reboot | `sudo vwctl guide reboot` |
 | Overall status | `sudo vwctl status` |
 | Find failed checks | `sudo vwctl doctor --json` |
 | Check Cloudflare DNS | `sudo vwctl dns status` |

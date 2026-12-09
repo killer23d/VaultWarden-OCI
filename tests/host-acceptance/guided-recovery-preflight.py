@@ -8,6 +8,12 @@ contact backup providers. The installed status command performs its existing
 local diagnostics. Only a private comparison tree under /run is written and
 removed by the existing immutable-console verifier. Save the sanitized stdout
 receipt from the invoking shell if evidence is required.
+
+The default retains the original local-only, zero-retention baseline assertion.
+--observe-saved-policy instead inventories the existing validated policy without
+approving it, contacting its remote, or changing it. The checksum-pinned
+instrument may come from a newer reviewed checkout than --source, which always
+identifies the exact currently installed release.
 """
 from __future__ import annotations
 
@@ -146,6 +152,69 @@ def summarize_status(payload: object, returncode: int, required_checks: Sequence
     }
 
 
+def saved_policy(config: Any, *, observe: bool) -> dict[str, object]:
+    """Observe validated non-secret policy without testing or changing a remote."""
+    remote = config.offsite_remote
+    local_days, remote_days = config.local_retention_days, config.remote_retention_days
+    if (remote is not None and (not isinstance(remote, str) or not remote or len(remote) > 4096
+                               or any(ord(char) < 32 or ord(char) == 127 for char in remote))
+            or any(type(value) is not int or not 0 <= value <= 36500 for value in (local_days, remote_days))):
+        raise Hold("saved backup policy observation is malformed")
+    if not observe and (remote is not None or (local_days, remote_days) != (0, 0)):
+        raise Hold("backup policy differs from the accepted local-only, zero-retention baseline")
+    result: dict[str, object] = {
+        "mode": "offsite-enabled" if remote is not None else "local-only",
+        "local_retention_days": local_days, "remote_retention_days": remote_days,
+    }
+    if observe:
+        result.update(remote=remote, assessment="observed_not_approved", remote_access="not_tested")
+    return result
+
+
+def operational_evidence(payload: object) -> dict[str, object]:
+    """Retain bounded evidence labels, never arbitrary diagnostic messages."""
+    operational = object_value(object_value(payload).get("operational"))
+    def choice(row: dict, key: str, allowed: set[str]) -> str:
+        value = row.get(key)
+        if not isinstance(value, str) or value not in allowed:
+            raise Hold("operational evidence is missing or malformed")
+        return value
+    job_states = {"success_recorded", "failed", "blocked", "not_recorded", "running_or_active",
+                  "not_installed", "unknown", "incomplete", "deferred"}
+    def job(row: object) -> dict[str, object]:
+        row = object_value(row)
+        result = {
+            "state": choice(row, "state", job_states),
+            "boot_scope": choice(row, "boot_scope", {"current_boot", "previous_boot", "not_established"}),
+            "freshness": choice(row, "freshness", {"current", "stale", "unknown"}),
+            "source_relevance": choice(row, "source_relevance", {"current_release", "different_release", "not_established"}),
+            "dispatch": choice(row, "dispatch", {"timer_reported", "not_established"}),
+        }
+        invocation = row.get("invocation_id")
+        if invocation is not None and (not isinstance(invocation, str) or re.fullmatch(r"[0-9a-f]{32}", invocation) is None):
+            raise Hold("operational invocation evidence is malformed")
+        result["invocation_id"] = invocation
+        return result
+    jobs = object_value(operational.get("jobs"))
+    required = sorted({name.removesuffix(".timer") + ".service" for name in TIMERS}
+                      | {"vaultwarden-oci-dns.service"})
+    crowdsec = object_value(operational.get("crowdsec"))
+    boot = object_value(crowdsec.get("boot_reconciliation"))
+    boot_summary = job(boot)
+    boot_summary["enabled"] = choice(boot, "enabled", {"enabled", "enabled-runtime", "disabled", "static", "masked", "masked-runtime", "unknown"})
+    worker = object_value(crowdsec.get("worker"))
+    observed = worker.get("invocation_observed")
+    if observed is not None and type(observed) is not bool:
+        raise Hold("Worker invocation observation is malformed")
+    return {
+        "state": choice(operational, "state", {"OPERATIONAL", "ATTENTION", "CRITICAL", "RECOVERY REQUIRED", "SETUP INCOMPLETE", "MAINTENANCE / STOPPED"}),
+        "jobs": {name: job(jobs.get(name)) for name in required},
+        "worker_boot_reconciliation": boot_summary,
+        "worker": {"invocation_observed": observed, "fail_open_confirmation": choice(worker, "fail_open_confirmation", {"recorded_for_observed_invocation", "not_established"})},
+        "provider_readback": "not_performed",
+    }
+
+
 def protected_files(paths: Sequence[Path]) -> None:
     for path in paths:
         info = path.lstat()
@@ -196,6 +265,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--expected-units", required=True, type=int)
     parser.add_argument("--storage-uuid", required=True)
     parser.add_argument("--domain", required=True)
+    parser.add_argument("--observe-saved-policy", action="store_true",
+                        help="inventory the current saved backup policy and operational evidence without approving or changing it")
     args = parser.parse_args(argv)
     receipt: dict[str, Any] = {
         "schema_version": 1, "scope": "read-only installed recovery baseline", "verdict": "HOLD",
@@ -236,7 +307,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         receipt["dedicated_storage"] = "PASS"
         guard = install.STATE_DIR / "update-recovery-required.json"
         if guard.exists() or guard.is_symlink():
+            receipt["recovery_guard"] = "present"
             raise Hold("an update-recovery guard is present; preserve it and review recovery instructions")
+        receipt["recovery_guard"] = "absent"
         protected = [install.CONFIG_PATH, install.SECRETS_PATH, install.AGE_KEY_PATH, storage.HOST_IDENTITY_FILE]
         protected_files(protected)
         before = helper.snapshot([*installed_paths, *protected])
@@ -244,9 +317,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             config = runtime.load_config()
             if config.domain != args.domain:
                 raise Hold("configured hostname differs from the approved disposable site")
-            if config.offsite_remote is not None or (config.local_retention_days, config.remote_retention_days) != (0, 0):
-                raise Hold("backup policy differs from the accepted local-only, zero-retention baseline")
-            receipt["backup_policy"] = {"mode": "local-only", "local_retention_days": 0, "remote_retention_days": 0}
+            receipt["backup_policy"] = saved_policy(config, observe=args.observe_saved_policy)
             receipt["local_encrypted_archives"] = metadata_inventory(install.STATE_ROOT / "backups", "*.vwrec")
             receipt["local_encrypted_kits"] = metadata_inventory(Path("/root/vaultwarden-recovery"), "vaultwarden-recovery-kit-*.zip")
             if not receipt["local_encrypted_archives"]["count"] or not receipt["local_encrypted_kits"]["count"]:
@@ -254,8 +325,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             require_no_plaintext_workspaces(install.RUNTIME_ROOT)
             receipt["known_plaintext_custody_workspaces"] = "absent"
             result = helper.read_command([str(install.VWCTL_LINK), "status", "--json"], timeout=120)
-            observation = summarize_status(json.loads(result.stdout), result.returncode, operations._REQUIRED_FOUNDATIONS)
+            payload = json.loads(result.stdout)
+            observation = summarize_status(payload, result.returncode, operations._REQUIRED_FOUNDATIONS)
             receipt.update(observation)
+            if args.observe_saved_policy:
+                receipt["operational_evidence"] = operational_evidence(payload)
+                boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip().replace("-", "")
+                if re.fullmatch(r"[0-9a-f]{32}", boot_id) is None:
+                    raise Hold("current boot identity is unavailable")
+                receipt["boot_id"] = boot_id
             if observation["doctor_fail_ids"] or observation["required_checks_missing"]:
                 raise Hold("installed doctor or required security/custody foundations need review")
             if observation["automation_overall"] != "PASS" or observation["automation_enabled"] != "enabled":

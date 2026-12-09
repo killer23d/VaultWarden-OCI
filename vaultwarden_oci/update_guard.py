@@ -3,15 +3,54 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import stat
 from pathlib import Path
+from typing import Mapping
 
 from . import durability
 
 RECOVERY_REQUIRED_STATE = Path("/var/lib/vaultwarden-oci/state/update-recovery-required.json")
+_MAX_GUARD_BYTES = 16 * 1024
 
 
 class UpdateGuardError(RuntimeError):
     pass
+
+
+def recovery_binding(state: Mapping[str, object]) -> dict[str, str]:
+    """Validate the complete recorded transaction before offering recovery."""
+    from . import install
+
+    if (
+        type(state.get("schema_version")) is not int
+        or state["schema_version"] != 1
+        or state.get("recovery_required") is not True
+    ):
+        raise UpdateGuardError("update recovery guard has invalid content")
+    names = ("candidate_release", "previous_release", "recovery_artifact", "recovery_sha256")
+    if any(not isinstance(state.get(name), str) or not state[name] for name in names):
+        raise UpdateGuardError("update recovery guard has incomplete transaction metadata")
+    binding = {name: str(state[name]) for name in names}
+    try:
+        install.validate_release_name(binding["candidate_release"])
+        install.validate_release_name(binding["previous_release"])
+    except install.InstallError as exc:
+        raise UpdateGuardError("update recovery guard has an invalid release identity") from exc
+    if binding["candidate_release"] == binding["previous_release"]:
+        raise UpdateGuardError("update recovery guard must identify two distinct releases")
+    artifact = binding["recovery_artifact"]
+    path = Path(artifact)
+    if (
+        not path.is_absolute()
+        or ".." in path.parts
+        or path.suffix != ".vwrec"
+        or any(ord(char) < 32 or ord(char) == 127 for char in artifact)
+    ):
+        raise UpdateGuardError("update recovery guard has an invalid recovery artifact path")
+    if re.fullmatch(r"[0-9a-f]{64}", binding["recovery_sha256"]) is None:
+        raise UpdateGuardError("update recovery guard has an invalid recovery SHA-256")
+    return binding
 
 
 def engage(
@@ -97,10 +136,28 @@ def load(path: Path = RECOVERY_REQUIRED_STATE) -> dict[str, object] | None:
         raise
     except OSError as exc:
         raise UpdateGuardError(f"cannot inspect update recovery guard: {exc}") from exc
-    if path.is_symlink() or not path.is_file() or info.st_uid != _expected_owner(path):
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid != _expected_owner(path)
+        or info.st_mode & 0o022
+        or info.st_size > _MAX_GUARD_BYTES
+    ):
         raise UpdateGuardError(f"unsafe update recovery guard path: {path}")
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as handle:
+            opened = os.fstat(handle.fileno())
+            if (
+                (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino)
+                or not stat.S_ISREG(opened.st_mode)
+                or opened.st_uid != _expected_owner(path)
+                or opened.st_mode & 0o022
+            ):
+                raise UpdateGuardError("update recovery guard changed while being inspected")
+            raw = handle.read(_MAX_GUARD_BYTES + 1)
+        if len(raw) > _MAX_GUARD_BYTES:
+            raise UpdateGuardError("update recovery guard is unexpectedly large")
+        value = json.loads(raw.decode("utf-8"))
     except PermissionError:
         if os.geteuid() != 0 and path == RECOVERY_REQUIRED_STATE:
             return {

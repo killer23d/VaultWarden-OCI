@@ -635,6 +635,23 @@ sudo vwctl status
 sudo vwctl doctor --json
 ```
 
+Also exercise `sudo vwctl guide update` from a real terminal: local history and
+fresh discovery must remain distinct; no stable candidate, discovery failure,
+default-No, EOF and cancellation must not be reported as applied. The displayed
+exact prepared candidate must be the one given to the update owner after consent.
+Changing the selected source or reviewed prerequisites must refuse stale work.
+
+On separately authorized disposable data, exercise a genuine guarded update
+failure and `sudo vwctl guide update-recovery`. Verify exact guard/archive/hash/
+release binding before preparation and at the mutation lock, wrong-key and
+cancel refusal before live replacement, failed recovery retaining protection,
+and successful coherent data/code/unit recovery with predecessor health before
+guard removal. If the supported failure path quarantines `current`, use the
+recorded installed candidate's `vwctl update recover`; do not create synthetic
+live guards or repoint symlinks to make the test possible. The explicit rollback
+CLI remains supported. Record an unavailable live path as NOT RUN, retaining its
+software test evidence separately.
+
 **PASS for the ordinary stable path:** the project candidate is discovered/staged with exact immutable values before downtime where practical; a verified pre-update `.vwrec` exists before candidate-owned persistent-state mutation; activation health-gates; safely rollbackable pre-mutation failure restores the previous release coherently; and a post-possible-data-mutation failure refuses fake old-code-only rollback and identifies the verified recovery point as the downgrade boundary.
 
 When the release deliberately supports a predecessor compatibility transition, exercise that transition from the exact documented predecessor rather than synthesizing arbitrary intermediate hops. Record each boundary separately:
@@ -670,6 +687,15 @@ In addition to exact upstream refs/digests, prove source-aware immutable identit
 
 ## 11. Update-check timer, edge maintenance, host upgrade, and reboot-required handling
 
+Use `sudo vwctl guide host-maintenance` to exercise separate index-refresh and
+package-install consent on the approved disposable host. `host-upgrade check`
+refreshes apt indexes and is not a read-only menu observation. Cancellation
+before `REFRESH` must not touch them; package consent is separately bound to the
+reviewed selected source/configuration. The simulated apt plan is not a frozen
+OS package transaction. A changed guard, storage or reviewed source must block
+package work, and a failure after apt begins must report possible partial host
+state instead of claiming application recovery undid it.
+
 ```bash
 sudo systemctl enable --now vaultwarden-oci.target
 sudo systemctl start vaultwarden-oci-maintenance.service
@@ -683,6 +709,15 @@ sudo vwctl host-upgrade apply
 Exercise the five-minute health service's **independent** DNS synchronization path. Check pre-start `dns update --dry-run` (no write), post-start `dns update` with verified read-back, and clean `dns status`. Require exactly one proxied A record for the validated public IPv4 and no explicit AAAA ownership; prove a temporary DNS failure does not fail local health. Record the Cloudflare last-known-good age immediately before and after the maintenance invocation. The maintenance unit must refresh the origin policy through `vwctl edge refresh` before running doctor, and the installed maintenance timer must be daily so a continuously running host does not age past the 72-hour last-known-good validity window merely because no operator restarted or manually refreshed it.
 
 **PASS:** the maintenance service reports `success`, the Cloudflare CIDR and iptables checks pass with a newly refreshed policy, all four appliance timers remain healthy, automatic project **check/notification** works without unattended application apply, host package workflow remains separate except for an explicitly documented/tested supported-predecessor compatibility dependency transition from section 9, reboot-required state is surfaced when applicable, and no supported path auto-reboots.
+
+Exercise `sudo vwctl guide reboot` before and after a separately approved normal
+reboot. Retain the prior boot ID off-host and prove a different current boot ID;
+the guide itself never reboots. Verify current runtime/security, boot-persistent
+automation and new invocation-bound Worker evidence without treating local
+recorded Fail Open as fresh Cloudflare API proof. Previous-boot or source-unbound
+job history must retain its limits, and manual service completion must not be
+reported as natural timer dispatch. Missing current-boot completion stays HOLD;
+do not repeat a preserved backup solely to refresh a screen.
 
 ## 12. CrowdSec split remediation and representative notification path
 

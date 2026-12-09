@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
 import stat
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -153,6 +155,168 @@ class RecoveryGuardTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             update_guard.clear(path)
             self.assertFalse(path.exists())
+
+    def test_unsafe_or_oversized_guard_is_not_trusted(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.json"
+            target.write_text(json.dumps({"schema_version": 1, "recovery_required": True}))
+            link = root / "guard.json"
+            link.symlink_to(target)
+            self.assertEqual(update_guard.status_snapshot(link)["state"], "unknown")
+            target.chmod(0o666)
+            self.assertEqual(update_guard.status_snapshot(target)["state"], "unknown")
+            target.chmod(0o600)
+            target.write_bytes(b" " * (20 * 1024))
+            self.assertEqual(update_guard.status_snapshot(target)["state"], "unknown")
+
+
+class RecordedRecoveryBindingTests(unittest.TestCase):
+    @contextlib.contextmanager
+    def _recorded_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            root = temp / "host"
+            layout = install.Layout(root)
+            releases = layout.path(install.RELEASES_DIR)
+            (releases / "1.0.0").mkdir(parents=True)
+            candidate = releases / "2.0.0"
+            candidate.mkdir()
+            manifest = replace(frozen(), architecture=update_versions.architecture_name())
+            (candidate / "versions.toml").write_text(update_versions.frozen_versions_toml(manifest))
+            layout.path(install.CURRENT_LINK).symlink_to("recovery-required")
+            item = failure(temp, root=root)
+            guard = layout.path(update_guard.RECOVERY_REQUIRED_STATE)
+            update_guard.engage(
+                candidate_release=item.plan.target_release,
+                previous_release=item.plan.current_release,
+                recovery_artifact=str(item.verified.artifact),
+                recovery_sha256=item.verified.sha256,
+                path=guard,
+            )
+            yield temp, layout, item, guard
+
+    def test_guided_reconstruction_uses_actual_guard_and_quarantined_selection(self) -> None:
+        with self._recorded_recovery() as (_temp, layout, item, guard):
+            before = guard.read_bytes()
+            rebuilt = update_appliance.guarded_failure(root=layout.root)
+            self.assertEqual(rebuilt.plan.current_release, item.plan.current_release)
+            self.assertEqual(rebuilt.plan.target_release, item.plan.target_release)
+            self.assertEqual(rebuilt.verified.artifact, item.verified.artifact)
+            self.assertEqual(rebuilt.verified.sha256, item.verified.sha256)
+            self.assertTrue(rebuilt.recovery_guard_required)
+            self.assertEqual(guard.read_bytes(), before)
+            self.assertEqual(os.readlink(layout.path(install.CURRENT_LINK)), "recovery-required")
+
+    def test_explicit_reconstruction_refuses_every_conflicting_binding_before_artifact_access(self) -> None:
+        for field, foreign in (
+            ("candidate_release", "3.0.0"),
+            ("previous_release", "0.9.0"),
+            ("recovery_artifact", "/different/recovery.vwrec"),
+            ("recovery_sha256", "a" * 64),
+        ):
+            with self.subTest(field=field), self._recorded_recovery() as (_temp, layout, item, guard):
+                state = json.loads(guard.read_text())
+                state[field] = foreign
+                guard.write_text(json.dumps(state))
+                before = guard.read_bytes()
+                with mock.patch.object(update_appliance, "_durable_recovery_artifact") as touch:
+                    with self.assertRaisesRegex(update_versions.UpdateError, "does not match"):
+                        update_appliance.reconstruct_failure(
+                            item.verified.artifact, item.verified.sha256,
+                            item.plan.current_release, item.plan.target_release,
+                            root=layout.root,
+                        )
+                touch.assert_not_called()
+                self.assertEqual(guard.read_bytes(), before)
+
+    def test_guided_reconstruction_refuses_missing_or_malformed_binding(self) -> None:
+        invalid = (
+            ("schema_version", True),
+            ("candidate_release", "../../another"),
+            ("previous_release", "2.0.0"),
+            ("recovery_artifact", "relative.vwrec"),
+            ("recovery_artifact", "/tmp/first\nsecond.vwrec"),
+            ("recovery_sha256", None),
+            ("recovery_sha256", "not-a-digest"),
+        )
+        for field, value in invalid:
+            with self.subTest(field=field, value=value), self._recorded_recovery() as (_temp, layout, _item, guard):
+                state = json.loads(guard.read_text())
+                state[field] = value
+                guard.write_text(json.dumps(state))
+                with self.assertRaises(update_versions.UpdateError):
+                    update_appliance.guarded_failure(root=layout.root)
+        with self._recorded_recovery() as (_temp, layout, _item, guard):
+            guard.unlink()
+            with self.assertRaisesRegex(update_versions.UpdateError, "no recorded"):
+                update_appliance.guarded_failure(root=layout.root)
+
+    def test_guided_recovery_cannot_proceed_after_its_guard_disappears(self) -> None:
+        with self._recorded_recovery() as (temp, layout, _item, guard):
+            rebuilt = update_appliance.guarded_failure(root=layout.root)
+            guard.unlink()
+            with (
+                mock.patch.object(update_appliance.storage, "verify"),
+                mock.patch.object(update_appliance.update_recovery, "prepare_restore") as prepare,
+            ):
+                with self.assertRaisesRegex(update_versions.UpdateError, "no longer present"):
+                    update_appliance.coherent_rollback(rebuilt, temp / "offline.age")
+            prepare.assert_not_called()
+            self.assertFalse(guard.exists())
+
+    def test_guard_or_artifact_drift_during_preparation_cannot_mutate_live_state(self) -> None:
+        for drift in ("replacement", "removed", "artifact", "release"):
+            with self.subTest(drift=drift), self._recorded_recovery() as (temp, layout, _item, guard):
+                rebuilt = update_appliance.guarded_failure(root=layout.root)
+                promoted = mock.Mock()
+                changed_guard = None
+
+                @contextlib.contextmanager
+                def prepared_restore(*_args, **_kwargs):
+                    nonlocal changed_guard
+                    if drift == "replacement":
+                        state = json.loads(guard.read_text())
+                        state["candidate_release"] = "3.0.0"
+                        guard.write_text(json.dumps(state))
+                    elif drift == "removed":
+                        guard.unlink()
+                    elif drift == "artifact":
+                        rebuilt.verified.artifact.write_bytes(b"changed ciphertext")
+                    else:
+                        candidate = layout.path(install.RELEASES_DIR) / rebuilt.plan.target_release
+                        candidate.rename(candidate.with_name("another"))
+                        candidate.symlink_to("another")
+                    changed_guard = guard.read_bytes() if guard.exists() else None
+                    yield mock.Mock(promote_locked=promoted)
+
+                with (
+                    mock.patch.object(update_appliance.storage, "verify"),
+                    mock.patch.object(update_appliance.update_recovery, "prepare_restore", prepared_restore),
+                    mock.patch.object(update_appliance, "_stop_candidate_locked") as stop,
+                ):
+                    with self.assertRaises(update_versions.UpdateError):
+                        update_appliance.coherent_rollback(rebuilt, temp / "offline.age")
+                promoted.assert_not_called()
+                stop.assert_not_called()
+                self.assertEqual(os.readlink(layout.path(install.CURRENT_LINK)), "recovery-required")
+                self.assertEqual(guard.read_bytes() if guard.exists() else None, changed_guard)
+
+    def test_preparation_refusal_does_not_stop_systemd_on_a_real_root_layout(self) -> None:
+        with self._recorded_recovery() as (temp, layout, item, guard):
+            real_root_layout = mock.Mock(root=Path("/"), path=layout.path)
+            with (
+                mock.patch.object(update_appliance.storage, "verify"),
+                mock.patch.object(update_appliance.install, "Layout", return_value=real_root_layout),
+                mock.patch.object(update_appliance.install, "ensure_lock_path", return_value=temp / "lock"),
+                mock.patch.object(update_appliance.update_recovery, "prepare_restore", side_effect=recovery.RecoveryError("wrong identity")),
+                mock.patch.object(update_appliance, "_settle_systemd_stopped") as settle,
+            ):
+                before = guard.read_bytes()
+                with self.assertRaisesRegex(recovery.RecoveryError, "wrong identity"):
+                    update_appliance.coherent_rollback(item, temp / "offline.age")
+            settle.assert_not_called()
+            self.assertEqual(guard.read_bytes(), before)
 
 
 class SystemdStopTruthTests(unittest.TestCase):

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from vaultwarden_oci import cli, install, recovery, update, update_appliance, update_versions
+from vaultwarden_oci import automation, cli, install, recovery, update, update_appliance, update_versions
 
 
 def digest(char: str) -> str:
@@ -72,14 +72,11 @@ class GuardPublicationOrderingTests(unittest.TestCase):
             def exact_source(*_args, **_kwargs):
                 yield exact
 
-            guard_state = {
-                "schema_version": 1,
-                "recovery_required": True,
-                "candidate_release": "2.0.0",
-                "previous_release": "1.0.0",
-                "recovery_artifact": str(artifact),
-                "recovery_sha256": verified.sha256,
-            }
+            real_engage = update_appliance.update_guard.engage
+
+            def engage(**kwargs):
+                real_engage(**kwargs)
+                events.append("guard")
 
             def record(_frozen, path: Path) -> None:
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -105,7 +102,7 @@ class GuardPublicationOrderingTests(unittest.TestCase):
                 mock.patch.object(
                     update_appliance.update_guard,
                     "engage",
-                    side_effect=lambda **_kwargs: events.append("guard"),
+                    side_effect=engage,
                 ),
                 mock.patch.object(
                     update_appliance.update_unit_migration,
@@ -121,8 +118,6 @@ class GuardPublicationOrderingTests(unittest.TestCase):
                 mock.patch.object(update, "_gate_activated"),
                 mock.patch.object(update_appliance, "_start_update_timer"),
                 mock.patch.object(update_appliance, "record_frozen", side_effect=record),
-                mock.patch.object(update_appliance.update_guard, "load", return_value=guard_state),
-                mock.patch.object(update_appliance.update_guard, "clear"),
             ):
                 update_appliance.apply_prepared(
                     prepared,
@@ -134,6 +129,79 @@ class GuardPublicationOrderingTests(unittest.TestCase):
             self.assertLess(events.index("guard"), events.index("units"))
             self.assertLess(events.index("units"), events.index("switch"))
             self.assertLess(events.index("switch"), events.index("activate"))
+
+    def test_guard_or_configuration_drift_refuses_apply_before_staging_or_replacement(self) -> None:
+        for when in ("entry", "during-recovery", "config-during-recovery"):
+            with self.subTest(when=when), tempfile.TemporaryDirectory() as directory:
+                temp = Path(directory)
+                layout = install.Layout(temp / "host")
+                previous = layout.path(install.RELEASES_DIR) / "1.0.0"
+                previous.mkdir(parents=True)
+                current = layout.path(install.CURRENT_LINK)
+                current.symlink_to("releases/1.0.0")
+                source = temp / "source"
+                source.mkdir()
+                config, encrypted = temp / "config.toml", temp / "secrets.sops.yaml"
+                config.write_text("reviewed configuration\n")
+                encrypted.write_text("encrypted fixture\n")
+                prepared = update_appliance.PreparedPlan(
+                    update.UpdatePlan(source, layout.root, Path("releases/1.0.0"), "1.0.0", "2.0.0", frozen()),
+                    None, False,
+                )
+                artifact = temp / "pre.vwrec"
+                artifact.write_bytes(b"verified pre-update recovery")
+                verified = recovery.VerifiedRecovery(
+                    artifact, hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                    artifact.stat().st_size, "2026-12-09T00:00:00Z",
+                )
+                guard = layout.path(update_appliance.update_guard.RECOVERY_REQUIRED_STATE)
+                recorded = None
+
+                def publish_foreign_guard():
+                    nonlocal recorded
+                    update_appliance.update_guard.engage(
+                        candidate_release="3.0.0", previous_release="1.0.0",
+                        recovery_artifact=str(artifact), recovery_sha256=verified.sha256,
+                        path=guard,
+                    )
+                    recorded = guard.read_bytes()
+
+                def create_recovery(*_args, **_kwargs):
+                    if when == "config-during-recovery":
+                        config.write_text("configuration changed during recovery\n")
+                    else:
+                        publish_foreign_guard()
+                    return verified
+
+                @contextlib.contextmanager
+                def exact_source(*_args, **_kwargs):
+                    yield source
+
+                if when == "entry":
+                    publish_foreign_guard()
+                with (
+                    mock.patch.object(install, "_frozen_source", exact_source),
+                    mock.patch.object(update, "_validate_source"),
+                    mock.patch.object(update_appliance, "_preflight", return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58)),
+                    mock.patch.object(update, "_gate_current"),
+                    mock.patch.object(install, "stage_release") as stage,
+                    mock.patch.object(update_appliance, "_engage_transaction_guard") as engage,
+                    mock.patch.object(update_appliance, "_switch_current") as switch,
+                    mock.patch.object(install, "CONFIG_PATH", config),
+                    mock.patch.object(install, "SECRETS_PATH", encrypted),
+                ):
+                    expected = automation.configuration_identity()
+                    error = "changed since update review" if when == "config-during-recovery" else "refusing to replace"
+                    with self.assertRaisesRegex(update_versions.UpdateError, error):
+                        update_appliance.apply_prepared(
+                            prepared, runner=command, activator=lambda *_args: self.fail("must not activate"),
+                            recovery_creator=create_recovery, expected_configuration=expected,
+                        )
+                stage.assert_not_called()
+                engage.assert_not_called()
+                switch.assert_not_called()
+                self.assertEqual(guard.read_bytes() if guard.exists() else None, recorded)
+                self.assertEqual(current.readlink(), Path("releases/1.0.0"))
 
 
 if __name__ == "__main__":

@@ -382,4 +382,40 @@ remote_retention_days = 90
 
 Application update verifies a pre-update `.vwrec`. A candidate that fails before possible persistent-state mutation may permit coherent binary rollback. Once candidate runtime may have changed persistent data, the verified pre-update recovery point—not an old binary symlink—is the downgrade boundary. Ubuntu apt/kernel state is outside `.vwrec` recovery.
 
+When an update has left a valid recovery-required guard, start the guided path:
+
+```bash
+sudo vwctl guide update-recovery
+```
+
+This workflow is bound to the guard's exact previous release, candidate release,
+archive and SHA-256. It reuses the protected offline-identity chooser described
+above, including secure paste, an explicitly selected identity file, or an
+encrypted recovery-kit ZIP. Private identity material extracted or pasted by
+the chooser remains in protected volatile staging and is cleaned up when the
+flow ends. The operational key cannot substitute for the matching offline key.
+
+Review the selected transaction before consenting. Wrong-key, corrupt-archive,
+changed-guard and cancellation paths do not permit live promotion. The existing
+coherent rollback owner restores application data, code selection and matching
+systemd units under its mutation lock. It retains recovery protection until
+predecessor health succeeds. Failed recovery can leave `current` quarantined;
+preserve the guard, artifact and printed recovery command.
+
+If the ordinary launcher cannot run because `current` is quarantined, invoke
+the exact installed candidate recorded in that command:
+
+```bash
+sudo /opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl update recover
+```
+
+Use the recorded value in place of the placeholder; do not select another
+candidate or execute a source checkout. This terminal-only path requires a valid
+active guard and verifies its source. The explicit `update rollback` command
+remains supported with its required recorded artifact, checksum, release and
+identity arguments, including historical recorded transactions without a guard.
+An existing guard must agree with those arguments; neither path overwrites a
+conflicting guard or authorizes manual symlink edits. Check grammar safely with
+`vwctl update rollback --help`.
+
 If backup, rclone publication, verification, identity selection, restore, or update recovery does not behave as described, use [Troubleshooting](TROUBLESHOOTING.md). Preserve the original recovery artifact and custody material while diagnosing the failure.

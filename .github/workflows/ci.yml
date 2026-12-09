@@ -57,13 +57,14 @@ jobs:
           PYTHONPATH=/tmp/vwoci-transition-predecessor python3 /tmp/vwoci-transition-candidate/tests/acceptance_previous_update.py install-previous /tmp/vwoci-transition-predecessor "$transition_handoff_host"
           PYTHONPATH=/tmp/vwoci-transition-candidate python3 /tmp/vwoci-transition-candidate/tests/acceptance_predecessor_controller_handoff.py /tmp/vwoci-transition-candidate "$transition_handoff_host"
 
-          # Separately prove the actual current PR base can update to this
-          # candidate when the PR contains a new project release. Documentation-
+          # Separately prove the exact accepted rc.22 predecessor can update to
+          # this candidate. The preserved baseline branch is not the current
+          # supported predecessor. Advance this pin only with acceptance of a
+          # new predecessor, never by guessing from a moving branch. Documentation-
           # only and other non-release changes intentionally retain the same
           # versions.toml project version and therefore have no distinct release
           # transition for this acceptance harness to exercise.
-          previous_ref="$(git merge-base HEAD origin/v2)"
-          if [ "$previous_ref" = "$(git rev-parse HEAD)" ]; then previous_ref="$(git rev-parse HEAD^)"; fi
+          previous_ref=cf446b5138f0b5e7a606f296b67360f713b92e69
           git worktree add --detach /tmp/vwoci-previous "$previous_ref"
 
           previous_version="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["vaultwarden_oci"]["version"])' /tmp/vwoci-previous/versions.toml)"
@@ -88,27 +89,27 @@ jobs:
             PYTHONPATH=/tmp/vwoci-previous python3 tests/acceptance_previous_update.py install-previous /tmp/vwoci-previous "$current_success_host"
             PYTHONPATH=/tmp/vwoci-previous python3 tests/acceptance_previous_update_success.py "$PWD" "$current_success_host"
           fi
-      - name: Corrective candidate predecessor transitions
+      - name: Historical corrective release predecessor transitions
         run: |
-          candidate_version="$(python3 -c 'import tomllib; print(tomllib.load(open("versions.toml", "rb"))["vaultwarden_oci"]["version"])')"
-          if [ "$candidate_version" != "0.1.0-rc.22" ]; then
-            echo "SKIP: exact corrective release transition is not applicable"
-            exit 0
-          fi
-          # The accepted base and installed rejected candidate are distinct
-          # exact sources. Keep both update/rollback paths independently gated.
+          # Preserve the accepted rc.20/rc.21 -> rc.22 correction as its exact
+          # historical transition, separately from rc.22 -> the current source.
+          # A later project version must neither skip this evidence nor silently
+          # broaden the old predecessor promise to the new candidate.
+          correction_source="$(mktemp -d /tmp/vwoci-corrective-source.XXXXXX)"
+          trap 'git worktree remove --force "$correction_source" >/dev/null 2>&1 || true' EXIT
+          git worktree add --detach "$correction_source" cf446b5138f0b5e7a606f296b67360f713b92e69
           for previous_ref in 6ecbc7cb421d05cb4caee117e26a9fdf105a4550 34042a07dd3d981911d25ce766353eff12e1e0fa; do
             (
               work="$(mktemp -d /tmp/vwoci-correction.XXXXXX)"
               trap 'git worktree remove --force "$work/predecessor" >/dev/null 2>&1 || true; chmod -R u+w "$work" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
               git worktree add --detach "$work/predecessor" "$previous_ref"
               mkdir "$work/success" "$work/rollback"
-              PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update.py install-previous "$work/predecessor" "$work/rollback"
-              PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update.py fail-forward-update "$PWD" "$work/rollback" "$work/state.json"
+              PYTHONPATH="$work/predecessor" python3 "$correction_source/tests/acceptance_previous_update.py" install-previous "$work/predecessor" "$work/rollback"
+              PYTHONPATH="$work/predecessor" python3 "$correction_source/tests/acceptance_previous_update.py" fail-forward-update "$correction_source" "$work/rollback" "$work/state.json"
               installed_version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["candidate"])' "$work/state.json")"
-              PYTHONPATH="$work/rollback/opt/vaultwarden-oci/releases/$installed_version" python3 tests/acceptance_previous_update.py rollback-with-candidate "$work/rollback" "$work/state.json"
-              PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update.py install-previous "$work/predecessor" "$work/success"
-              PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update_success.py "$PWD" "$work/success"
+              PYTHONPATH="$work/rollback/opt/vaultwarden-oci/releases/$installed_version" python3 "$correction_source/tests/acceptance_previous_update.py" rollback-with-candidate "$work/rollback" "$work/state.json"
+              PYTHONPATH="$work/predecessor" python3 "$correction_source/tests/acceptance_previous_update.py" install-previous "$work/predecessor" "$work/success"
+              PYTHONPATH="$work/predecessor" python3 "$correction_source/tests/acceptance_previous_update_success.py" "$correction_source" "$work/success"
             )
           done
       - name: Unit and bounded integration suite

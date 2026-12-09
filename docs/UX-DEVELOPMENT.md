@@ -1756,3 +1756,165 @@ adoption approval are required. Recheck immutable bytes, current health/DNS
 natural dispatch and suspension/resumption; preserve the earlier independent
 backup evidence rather than repeating it unnecessarily. No merge, publication,
 reboot or later-stage work is authorized by this correction record.
+
+## UX-05 accepted integration reconciliation — December 9, 2026 (America/Vancouver)
+
+**Verdict: ACCEPTED — OPTION_B_SCOPE_LIMITED.** The candidate and corrective
+HOLD checkpoints above remain historical evidence. The administrator accepted
+the completed scoped native ARM64 work and authorized exact-head
+squash-equivalent integration of [PR #448](https://github.com/killer23d/VaultWarden-OCI/pull/448).
+The resulting accepted integration is
+`cf446b5138f0b5e7a606f296b67360f713b92e69`, with sole parent
+`6ecbc7cb421d05cb4caee117e26a9fdf105a4550` and tree
+`a6c90ce13b28fef5240a5f3747311a9a58d5eb0b`. Its tree is identical to reviewed
+head `43352bca705965e166dc4f4541880a3d8d9187d7`; the installed identity is
+`0.1.0-rc.22`. The PR is closed as the integration record. The original
+`ux/05-automation-security` branch and rc.21 ancestry remain preserved.
+
+The accepted evidence comprises 871/871 regression tests, candidate push and
+PR CI 18/18, and exact integration CI 9/9 (27/27 total jobs):
+[candidate push](https://github.com/killer23d/VaultWarden-OCI/actions/runs/47929532861),
+[candidate PR](https://github.com/killer23d/VaultWarden-OCI/actions/runs/47929541932),
+and [integration](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48147685988).
+The isolated rc.20-to-rc.22 and rc.21-to-rc.22 update/rollback harnesses passed;
+these simulated host/runtime effects and do not constitute native transitions.
+[Final native acceptance](https://github.com/killer23d/VaultWarden-OCI/pull/448#issuecomment-7499317324)
+and [final integration verification](https://github.com/killer23d/VaultWarden-OCI/pull/448#issuecomment-7529387888)
+record the full acceptance boundary. The operator-returned final native summary
+SHA-256 is
+`527098b4265ec13c22e96d7d567d56aa03ba05b8e5c5bcd5828c3b33dc858f61`.
+
+All five deferred findings were addressed within that accepted scope:
+
+- F01: bounded health/maintenance coordination passed actual overlapping
+  execution. The precise cause of the older firewall-health failure remains
+  unproven; the result does not retroactively establish it.
+- F02: actual scheduled backup contention, encrypted offsite publication and
+  independent ciphertext readback passed. Bounded timeout and failed-publication
+  behavior retain automated evidence.
+- F03: invocation-bound journal reconciliation, DNS deferral, historical backup
+  preservation, suspension, previous-boot evidence and final genuine journal
+  replay passed. Historical success is not current-source execution,
+  current-policy verification or proof of natural timer dispatch.
+- F04: supported update/backup coordination passed. Unrecovered downtime or
+  degraded runtime remains a real failure.
+- F05: explicit Worker stop/re-arm, boot enable/disable, normal reboot, new
+  invocation attestation and independent exact Route Fail Open proof passed,
+  with natural post-reboot health/DNS completion. The package Worker remains
+  disabled with `Restart=no`.
+
+The rc.21 DNS scheduling regression was corrected and natively validated in
+rc.22: queued DNS follows health without depending on health success, waits at
+most 60 seconds for the existing lock, rechecks storage/guard/source/config,
+and retains its original 90-second execution allowance. Interactive acquisition
+still refuses immediately. Native adoption, bounded deferral, short-contention
+recovery, two natural health/DNS cycles, normal reboot and final reconciliation
+passed. Exit-zero deferral remains incomplete provider work. The first final
+acceptance instrument held on a checksum transcription error; only that verifier
+was corrected, and the preserved-evidence retry passed. It was not an appliance
+defect.
+
+### Accepted native limits retained as NOT RUN
+
+The administrator accepted these seven rc.22 native coverage limitations under
+Option B; none is an outstanding UX-05 implementation defect or a native PASS:
+
+1. Unexpected power loss with boot reconciliation enabled.
+2. Live missing/wrong dedicated storage or recovery guard.
+3. Live failed/unattested Worker or dependency failure.
+4. Live ambiguous/missing/foreign/unsupported Cloudflare Route.
+5. Live hard health or refresh failure and actual failure-alert dispatch.
+6. Native rc.22 backup lock expiry or failed upload.
+7. Live optional operational HTTPS notification delivery/failure.
+
+Relevant automated negative tests passed; historical native evidence remains
+separately scoped. Normal reboot, direct authenticated SMTP and independent
+mailbox receipt passed. Optional operational HTTPS notifications remained
+unconfigured. Do not repeat destructive negative tests merely to remove these
+accepted limits. A later changed behavior still needs its own relevant evidence
+and separate live authorization.
+
+The last accepted VM10 observation was Ubuntu 26.04 ARM64, exact rc.22, 62
+immutable files, 13 managed units, four timers, healthy Caddy/Vaultwarden,
+dedicated storage, doctor/automation/readiness PASS, persistent automation,
+verified optional Worker boot reconciliation, 27 local recovery archives and one
+original kit. Historical isolated Box ciphertext was independently verified;
+local and remote retention remained zero. These are historical operator-returned
+observations, not a new private-host inspection or a claim that VM10 is unchanged.
+
+## UX-06 guided updates, host maintenance and coherent recovery — candidate
+
+**Authorized scope:** after a one-pass review of the entry plan, implement on
+`ux/06-maintenance-update-recovery` from exact accepted integration
+`cf446b5138f0b5e7a606f296b67360f713b92e69`, prepare `0.1.0-rc.23`, run focused
+and complete regression plus exact-head CI, and open a PR against `v3` only.
+Native host mutation, mail/provider changes, destructive negative tests and
+reboot require separate scope. Merge, tag/release, deployment and later-stage
+work remain unauthorized. The earlier provisional roadmap is historical; this
+is the administrator-authorized title and scope.
+
+Entry verification confirmed the accepted tree and sole parent above, preserved
+baseline `03c3437b2191b052534718d94e2ce96f129c62aa`, unchanged `main` at
+`16dc4c82a57234f8de8b54aa709a8ef32831f4e6`, default `main`, and completed
+integration CI. The review corrected a transcription error in the proposed
+Cloudflare module hash; the manifest pin remains
+`f53b62aa13cb7ad79c8b47aacc3f2f03989b67e5`. No upstream component, addon,
+provider, image or workflow-action pin refresh is authorized.
+
+### Bounded findings and implementation decisions
+
+| Finding | Required behavior and existing owner |
+| --- | --- |
+| UX06-F01: update workflow lacks a complete guided path | Expose prerequisites, fresh discovery, exact plan, consent, owner progress and final outcome through `update_cli` and the dashboard. Reuse the one prepared transaction; do not separately resolve again after consent. Manual checks never invent scheduled execution evidence. |
+| UX06-F02: recovery-required guidance is buried | Offer a clear guarded recovery path bound to the recorded candidate, predecessor, archive and hash. Revalidate before preparation and under the existing mutation lock; a stale/conflicting guard cannot be overwritten. Preserve the direct installed-candidate entrypoint when `current` is quarantined and keep ordinary dashboard source checks strict. |
+| UX06-F03: update recovery lacks the secure identity chooser | Reuse `recovery_ux.acquire_offline_identity` and the existing coherent rollback owner. Wrong identity, cancellation and validation failures precede live promotion. Keep offline private material transient; explicit rollback CLI remains supported. |
+| UX06-F04: host maintenance and reboot need guided verification | Keep apt-index refresh and package apply explicit and separate from application updates. Recheck guard/storage/source at mutation boundaries. Provide pre/post reboot guidance using existing status/readiness and current-boot evidence; never reboot or silently re-arm the Worker. `.vwrec` never claims apt/kernel rollback. |
+| UX06-F05: current-predecessor CI resolves the historical baseline | Bind the current transition to accepted rc.22, using the existing install/success/failure/coherent-rollback harness. Preserve exact historical dev.16-to-dev.17 and rc.20/rc.21-to-rc.22 transitions separately. |
+| UX06-F06: in-tree UX-05 record ends at corrective HOLD | Append the accepted Option B reconciliation above without erasing prior HOLD/PASS evidence or promoting any of its seven native limits. |
+
+The dev.16-to-dev.17 controller/prerequisite handoff remains a deliberately
+historical transition. There is no newly invented rc.22 controller handoff,
+package prerequisite or intermediate public release hop. Release bytes change
+under rc.23; immutable rc.22 content is not patched.
+
+### Grouped native plan — NOT RUN, separate authorization required
+
+Reuse the existing immutable-console verifier and applicable preflight helpers,
+with exact candidate/script checksums and independently retained receipts. The
+older guided-recovery preflight assumes local-only zero-retention policy; check
+that applicability against the freshly observed saved policy before reusing it.
+Prepare short paste-safe launchers after the reviewed candidate is frozen.
+The exact host, installed source, dedicated storage and preserved artifacts must
+be bound before any operation. VM10 is a possible baseline only after a fresh
+read-only inventory; disruptive recovery tests need separately approved
+disposable data. No source tests, manual service starts or historical receipts
+can be promoted to native timer or current-source evidence.
+
+| Group | Evidence sought | Approval and preservation boundary |
+| --- | --- | --- |
+| A0 baseline | Exact installed rc.22 source/launcher/manifest/units, dedicated storage, guard state, runtime/security, automation, saved policy and artifact inventories. | Read-only; no remote write, mail, backup or custody extraction. |
+| A1 supported adoption | Exact rc.22-to-rc.23 owner transaction, required verified pre-update recovery, immutable activation and health. | Separate update/brief-outage authorization; preserve original kit, vault and historical archives/remotes. |
+| A2 guided checks and consent | Current/no-candidate/stale evidence, default-no/EOF/cancel, exact plan and selected-source drift refusal. | Discovery has explicit network scope; cancellation is never reported as applied. |
+| A3 compatibility applicability | Confirm no new prerequisite/controller transition applies to rc.22-to-rc.23. | Historical handoff is covered by its exact software fixture; native A3 is NOT APPLICABLE unless a real supported requirement is identified. |
+| A4 guarded recovery | Bound guard, secure identity refusal/cancel, quarantine entrypoint, unsuccessful recovery retaining protection and successful coherent data/code/unit rollback. | Separate disposable failure/restore authorization; do not fabricate a guard or repoint `current` to bypass the supported owner. |
+| A5 host maintenance | Explicit apt-index refresh and package consent, drift/guard refusal, accurate package and reboot-required outcome. | Package changes are forward-only host state; no implicit reboot or `.vwrec` OS rollback claim. |
+| A6 reboot review | Pre-reboot readiness, separately approved normal reboot, new boot identity and current-invocation/runtime/security/automation evidence. | No automatic reboot or Worker re-arm; preserve natural dispatch versus manual completion distinctions. |
+| A7 final reconciliation | Exact files/units/pins, protected data/custody/artifacts, runtime/doctor/security/readiness and truthful current-source execution scope. | Record each PASS/FAIL/HOLD/NOT RUN independently; no new AMD64 live requirement or deployment approval. |
+
+### Software validation record
+
+| Validation | Actual result and limits |
+| --- | --- |
+| Exact accepted current predecessor | PASS: installed rc.22 with its own installer, injected isolated post-start failure, restored rc.22 data/code/units through installed rc.23 coherent rollback, and separately completed successful rc.22-to-rc.23 forward update with candidate preparation before recovery and health gates. Host/runtime/provider effects are simulated; this is not native ARM64 adoption. |
+| Historical compatibility transitions | PASS: existing exact dev.16-to-dev.17 Worker, forward-only host dependency, rollback/retry and controller-handoff harness; fixed rc.20/rc.21-to-accepted-rc.22 correction harness. No new rc.22 handoff was invented. |
+| Release-byte binding | The final current-predecessor cycle bound 63 release files before/after; sorted relative-path/SHA-256/mode JSON hash `c16c5609f647512040fe24addb865bdcc1cffa9f1d768fc7f7bd362f32b849c4`, unchanged. There remain 13 managed units and four timers. |
+| Native instrument safety | PASS 13/13 preflight tests. The existing verifier accepts actual saved policy only with explicit observation mode, retains its original default assertion, withholds malformed/private diagnostics, and preserves freshness/boot/source/dispatch limits. No native command was executed. |
+| Static and preserved boundaries | PASS workflow shell syntax, existing release-neutral/content/link audit, exact upstream manifest preservation, same nine jobs/action pins and unchanged non-quality jobs, and `git diff --check`. |
+| Complete regression and public surfaces | PASS 920/920 on Python 3.12.16 (16.847 seconds), compilation, shell parsing, public help and whitespace checks. Earlier 910-test checkpoint remains valid for its earlier source only. |
+| Exact-head CI | Immutable-head push/PR CI receipts belong in the PR after the reviewed candidate is published. Local regression and historical workflow replay do not substitute for final-head CI. |
+| Native UX-06 acceptance | NOT RUN. Current-source host adoption, recovery failure/rollback, package operations and reboot need separately approved host scope. No mail or provider mutation was performed. |
+
+Overall UX-06 acceptance remains HOLD until the separately approved native scope
+and integration review are complete. The final PR receipt identifies the actual
+tested head and completed software validation; no merge or publication follows
+automatically.

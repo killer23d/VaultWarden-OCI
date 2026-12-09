@@ -23,7 +23,25 @@ remains in `tests/test_*.py`, targeted integration tests and CI.
 | `production-new-host-preflight.py` | New blank-data Ubuntu 26.04 ARM64 candidate, exact reviewed source commit | Read-only version/source/host/boot-disk/blank-volume inventory and private evidence; no format or installation consent |
 | `production-readiness-inventory.py` | Explicitly selected already-installed appliance host | Read-only installed version, storage/custody, doctor/timers/status and private evidence; do not use for a blank VM |
 | `dashboard-console.py` | Explicitly selected installed appliance with its exact reviewed source | Verify immutable release and units, then bounded exit/default-no terminal paths; no operation approval |
-| `guided-recovery-preflight.py` | Explicitly selected installed ARM64 appliance with a clean exact installed-source checkout | Reuse the checksum-verified immutable verifier, inspect current protected baseline and print a sanitized read-only receipt; no candidate adoption, remote access, identity extraction, scheduling change or restore |
+| `guided-recovery-preflight.py` | Explicitly selected installed ARM64 appliance with a clean exact installed-source checkout | Reuse the checksum-verified immutable verifier, inspect current protected baseline and print a sanitized read-only receipt; `--observe-saved-policy` inventories an existing policy without approving/changing it; no candidate adoption, remote access, identity extraction, scheduling change or restore |
+
+The recovery preflight's default retains its original local-only, zero-retention
+baseline assertion. `--observe-saved-policy` instead records the actual validated
+non-secret destination and retention with `observed_not_approved` and
+`remote_access=not_tested`. It also retains bounded current-boot, source,
+freshness, invocation and dispatch labels from installed status; historical
+success and local Worker confirmation are never promoted to fresh provider
+readback. The same exact host, installed source/version, file/unit counts,
+domain, dedicated storage, guard and protected-file checks still apply.
+
+The instrument and installed-source checkout have different roles. A newer
+reviewed instrument may inspect an older installed release: verify the
+instrument's SHA-256 and its checksum-pinned `dashboard-console.py` companion,
+then pass the older release's exact clean checkout through `--source` and its
+commit through `--expected-sha`. Do not pass the instrument's candidate commit
+as the installed expectation before adoption. Record the command exit code and
+receipt checksum separately; PASS here is a bounded baseline inventory, not
+update/recovery acceptance or permission to mutate the host.
 
 Permanent source-level and integration acceptance for the software
 lives in `tests/test_*.py`, `tests/acceptance_*.py`,

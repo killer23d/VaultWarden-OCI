@@ -556,6 +556,12 @@ sudo vwctl status
 sudo vwctl doctor --json
 ```
 
+For an interactive explanation and a separately approved current discovery,
+open `sudo vwctl guide update`. A stale scheduled result is historical; it must
+not be reported as a current check. No public stable project release means no
+stable candidate, while discovery/validation failure is a failed check. Neither
+outcome authorizes automatic use of a prerelease or source checkout.
+
 **Interpretation:** an update may intentionally stop at a prerequisite/handoff boundary and print an `ACTION`. That is not permission to bypass the boundary.
 
 **Correction:** follow the exact action from the installed updater. If it requires a CrowdSec Worker recreation, confirm the new Fail Open routes for that invocation and rerun the **same installed** `sudo vwctl update apply`. If a supported update-controller handoff is active, leave the launcher/handoff state intact.
@@ -575,7 +581,28 @@ sudo vwctl doctor --json
 
 Read the updater's recorded recovery message. After possible candidate persistent-state mutation, a binary-only rollback is intentionally not treated as data rollback.
 
-**Correction:** use the **exact `vwctl update rollback ...` command and recorded artifact/SHA/release values printed by the updater**, supplying the matching offline identity. Do not improvise paths or repoint symlinks.
+**Correction:** when the ordinary launcher works, use
+`sudo vwctl guide update-recovery`. It reads the valid active guard and offers
+the existing secure offline-identity chooser. Review its exact archive, SHA-256,
+predecessor and candidate before approving coherent recovery.
+
+If `current` is quarantined and the ordinary launcher cannot run, use the exact
+installed candidate path printed in the recovery message:
+
+```bash
+sudo /opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl update recover
+```
+
+Substitute only the recorded candidate. This command requires an interactive
+terminal, the valid active guard and the matching installed source. A conflicting
+or changed guard, wrong identity or corrupt archive requires investigation;
+do not remove the guard, repoint symlinks, edit immutable files or guess another
+release. Keep the original artifact and custody material.
+
+The original **exact `vwctl update rollback ...` command and recorded
+artifact/SHA/release values printed by the updater** also remain supported when
+supplying the matching offline identity. An existing guard must match that
+recorded transaction.
 
 The command grammar is available without mutation:
 
@@ -584,6 +611,26 @@ vwctl update rollback --help
 ```
 
 **Verify:** the updater proves the coherent predecessor/recovery state and predecessor health. If a permitted compatibility host dependency was installed before the later application failure, it is forward-only host state and is not removed by `.vwrec` rollback.
+
+## Host maintenance or reboot verification is incomplete
+
+Open `sudo vwctl guide host-maintenance` for separate apt-index refresh and
+package-install decisions. Opening a menu does not authorize either action.
+A recovery guard, wrong storage or changed selected source blocks maintenance;
+resolve the named prerequisite and review again. If apt fails or the command is
+interrupted after package work starts, inspect the Ubuntu package diagnostics
+and current appliance health. The pre-maintenance `.vwrec` protects application
+state; it does not undo package or kernel changes.
+
+Use `sudo vwctl guide reboot` to review the reboot-required flag, persistent
+scheduling, storage and current security before an independently chosen reboot.
+Keep its pre-reboot boot ID. After reconnecting, the same guide distinguishes
+current-boot observations from historical completion. Without a different boot
+ID, a reboot is not proven. Missing current-boot job completion or required
+Worker evidence keeps the review on HOLD even when old receipts passed.
+Source binding and natural timer dispatch remain separately displayed limits;
+a scoped local PASS does not establish them when they are unverified. The guide
+never reboots or repairs Worker/provider state on its own.
 
 ## Reboot leaves CrowdSec Worker unarmed
 
