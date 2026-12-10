@@ -112,6 +112,26 @@ jobs:
               PYTHONPATH="$work/predecessor" python3 "$correction_source/tests/acceptance_previous_update_success.py" "$correction_source" "$work/success"
             )
           done
+      - name: UX-06 corrective predecessor transition
+        run: |
+          # Only the rc.24 correction adds this specific unaccepted rc.23
+          # predecessor. The accepted rc.22 gate above is retained unchanged.
+          # Freeze this exact historical pair when accepting the correction.
+          candidate_version="$(python3 -c 'import tomllib; print(tomllib.load(open("versions.toml", "rb"))["vaultwarden_oci"]["version"])')"
+          if [ "$candidate_version" != "0.1.0-rc.24" ]; then
+            echo "SKIP: not the UX-06 corrective candidate"
+            exit 0
+          fi
+          work="$(mktemp -d /tmp/vwoci-update-correction.XXXXXX)"
+          trap 'git worktree remove --force "$work/predecessor" >/dev/null 2>&1 || true; chmod -R u+w "$work" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          git worktree add --detach "$work/predecessor" 053dbe1aa8a7556c842717672525fe4949356337
+          mkdir "$work/success" "$work/rollback"
+          PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update.py install-previous "$work/predecessor" "$work/rollback"
+          PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update.py fail-forward-update "$PWD" "$work/rollback" "$work/state.json"
+          installed_version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["candidate"])' "$work/state.json")"
+          PYTHONPATH="$work/rollback/opt/vaultwarden-oci/releases/$installed_version" python3 tests/acceptance_previous_update.py rollback-with-candidate "$work/rollback" "$work/state.json"
+          PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update.py install-previous "$work/predecessor" "$work/success"
+          PYTHONPATH="$work/predecessor" python3 tests/acceptance_previous_update_success.py "$PWD" "$work/success"
       - name: Unit and bounded integration suite
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: CLI help is authoritative

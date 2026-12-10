@@ -1918,3 +1918,41 @@ Overall UX-06 acceptance remains HOLD until the separately approved native scope
 and integration review are complete. The final PR receipt identifies the actual
 tested head and completed software validation; no merge or publication follows
 automatically.
+
+### UX-06 native rc.23 witness and canonical manifest correction — HOLD
+
+Operator-pasted VM10 native Ubuntu 26.04 ARM64 results (2026-12-10 UTC),
+exact rc.23 head `053dbe1aa8a7556c842717672525fe4949356337`:
+
+| Group | Result |
+| --- | --- |
+| A0 baseline | PASS: rc.22, 62 files, 13 units, four healthy timers, doctor PASS, dedicated ext4, no guard. Baseline SHA-256 `72f1984374ec6a2b2f95b397be87057727573fdadf8b94f543fa6feca94d78f0`. |
+| A1 adoption | PASS: installed rc.22 owner exited 0 for the exact rc.23 plan; 63 files, 13 units, healthy runtime, doctor and automation PASS, guard absent. One verified owner-created local .vwrec; existing 30 encrypted archives and one kit preserved, saved isolated offsite policy and zero retention unchanged. Post receipt SHA-256 `46ce5e289a102bad73b6f0ff7d8b8a70441d9681827413f69d65e416f1603036`. |
+| Batch 1 | HOLD after successful adoption, because same-source check returned nonzero and the wrapper attempted to decode empty stdout. Summary SHA-256 `12f114eb56aa50f6f1678f8851a1af4eb3e61f84b85329adaafd56f519cd350a`. Do not reinterpret as failed activation or repeat rc.23 adoption. |
+| A2 | FAIL: native repeat and original same-version immutable-content refusal, with only versions.toml differing and installed bytes exactly matching the canonical ARM64 frozen source manifest. Diagnosis SHA-256 `85f955e142bb6c3ca0d90ca1109be3a6bf79a8a27f7033c0f792d7d119ecac50`. PASS default-no, non-TTY refusal, stable catalog read-only/no published stable release, guided no-candidate, scheduled history unchanged. A stable release at the same installed version was not available for a native public-catalog test. |
+| A3 | NOT APPLICABLE: direct rc.22-to-rc.23 has no required compatibility handoff. |
+| A4 | PASS no-guard refusal; active-guard, wrong identity, quarantine and coherent rollback native exercises NOT RUN. No synthetic guard created. |
+| A5/A6 | PASS local maintenance review, refresh cancellation, pre-reboot review and unchanged-boot refusal; package apply and actual reboot NOT RUN. |
+| Batch 2 | HOLD; immutable bytes, units, protected files, all 31 archives, kit, and scheduled update history preserved. Summary SHA-256 `7e2efb6a111d42ba852d7ce8fd42f93afb884732580b0de512f425df964a3903`. Independent access to the private native receipt files, fresh offsite/provider readback and full current-source job evidence NOT RUN. |
+
+**Corrective finding:** the same-release planner compared a source manifest
+with both supported architecture digests directly to the updater's legitimate
+canonical single-architecture manifest. The correction permits the exact
+existing canonical serialization for the selected architecture, retaining
+the exact source-manifest case and strict comparison of every other
+release-owned path/byte. It does not ignore the manifest, accept arbitrary
+semantic equivalence, permit a changed selected-architecture digest, or
+assert that a frozen host contains other architectures' digest evidence.
+The source still requires both architectures' validated pins. No installed
+rc.23 content is patched. Corrective identity is `0.1.0-rc.24`; component
+and action pins remain unchanged. Focused tests cover exact source, both
+canonical architectures, stable and explicit source no-candidate paths, and
+code/path/digest/architecture/noncanonical-manifest refusals. Exact accepted
+rc.22-to-correction and actual rc.23-to-correction isolated CI transitions
+remain required. Local full checkout unavailable (GitHub DNS resolution);
+exact-head CI is required and its result is not yet claimed.
+
+Native rc.24 adoption, repeated A2 on the selected corrective release and
+remaining acceptance tests require separately reviewed live scope. A0/A1
+receipts remain rc.23 evidence, not proof that rc.24 is installed or accepted.
+Overall UX-06 HOLD. No integration or publication authorized.
