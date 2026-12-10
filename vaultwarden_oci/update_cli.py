@@ -4,12 +4,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 from typing import Sequence
 
 from . import cli, install, operator_output, storage, update, update_appliance, update_guard
 from .update_versions import UpdateError, resolve_pinned_file
+
+RELEASE_ROOT = Path(__file__).resolve().parents[1]
 
 _STORAGE_REQUIRED = {"start", "restart", "backup", "restore", "recovery", "edge", "dns", "crowdsec", "notify", "notification"}
 _STORAGE_DOCTOR_ID = "storage.dedicated"
@@ -48,7 +51,7 @@ class UI:
 def _update_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="vwctl update", description="Safe immutable project update")
     commands = parser.add_subparsers(dest="update_command", required=True)
-    for name in ("check", "apply"):
+    for name in ("check", "apply", "guide"):
         command = commands.add_parser(name)
         command.add_argument("--source", type=Path, help=argparse.SUPPRESS)
         command.add_argument(
@@ -56,6 +59,9 @@ def _update_parser() -> argparse.ArgumentParser:
             action="store_true",
             help="use one frozen snapshot of currently available upstream component/addon versions",
         )
+        if name == "guide":
+            command.set_defaults(json=False, yes=False, rollback_identity=None)
+            continue
         command.add_argument("--json", action="store_true", help="machine-readable uncolored output")
         if name == "check":
             command.add_argument("--timer", action="store_true", help=argparse.SUPPRESS)
@@ -81,6 +87,9 @@ def _update_parser() -> argparse.ArgumentParser:
     rollback.add_argument("--identity", type=Path, required=True)
     rollback.add_argument("--yes", action="store_true")
     rollback.add_argument("--json", action="store_true")
+    commands.add_parser(
+        "recover", help="review the active recovery guard and choose a secure offline identity interactively",
+    ).set_defaults(json=False)
     return parser
 
 
@@ -133,18 +142,24 @@ def _guard_state() -> dict[str, object] | None:
 
 
 def _guard_recovery_command(state: dict[str, object]) -> str | None:
-    candidate = state.get("candidate_release")
-    previous = state.get("previous_release")
-    artifact = state.get("recovery_artifact")
-    sha256 = state.get("recovery_sha256")
-    if not all(isinstance(value, str) and value for value in (candidate, previous, artifact, sha256)):
+    try:
+        binding = update_guard.recovery_binding(state)
+    except update_guard.UpdateGuardError:
         return None
-    return (
-        f"/opt/vaultwarden-oci/releases/{candidate}/vwctl update rollback "
-        f"--recovery-artifact {artifact} --recovery-sha256 {sha256} "
-        f"--previous-release {previous} --candidate-release {candidate} "
-        "--identity /path/to/offline-age-identity.txt --yes"
-    )
+    return shlex.join([
+        str(install.RELEASES_DIR / binding["candidate_release"] / "vwctl"), "update", "rollback",
+        "--recovery-artifact", binding["recovery_artifact"], "--recovery-sha256", binding["recovery_sha256"],
+        "--previous-release", binding["previous_release"], "--candidate-release", binding["candidate_release"],
+        "--identity", "/path/to/offline-age-identity.txt", "--yes",
+    ])
+
+
+def _guard_guide_command(state: dict[str, object]) -> str | None:
+    try:
+        binding = update_guard.recovery_binding(state)
+    except update_guard.UpdateGuardError:
+        return None
+    return shlex.join([str(install.RELEASES_DIR / binding["candidate_release"] / "vwctl"), "update", "recover"])
 
 
 def _guard_error(*, machine: bool) -> bool:
@@ -152,6 +167,7 @@ def _guard_error(*, machine: bool) -> bool:
     if state is None:
         return False
     command = _guard_recovery_command(state)
+    guide_command = _guard_guide_command(state)
     message = "coherent update recovery is required before this mutation is allowed"
     if machine:
         payload: dict[str, object] = {
@@ -161,10 +177,12 @@ def _guard_error(*, machine: bool) -> bool:
         }
         if command is not None:
             payload["recovery_command"] = command
+            payload["guided_recovery_command"] = guide_command
         print(json.dumps(payload, sort_keys=True), file=sys.stderr)
     else:
         print(f"FAIL: {message}", file=sys.stderr)
         if command is not None:
+            print(f"ACTION: guided recovery: sudo {guide_command}", file=sys.stderr)
             print(f"ACTION: {command}", file=sys.stderr)
         else:
             print("ACTION: use the recorded failed-update recovery instructions before starting or restoring application state", file=sys.stderr)
@@ -253,6 +271,118 @@ def _confirm(prompt: str, *, yes: bool) -> bool:
         return False
 
 
+def _human_terminal() -> None:
+    if os.geteuid() != 0:
+        raise UpdateError("guided update operations require root; use sudo vwctl")
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise UpdateError("guided update operations require an interactive terminal; use the explicit update CLI for automation")
+
+
+def _guided_source(*, candidate: str | None = None) -> None:
+    """Keep ordinary guides selected; permit only the recorded recovery controller."""
+    if RELEASE_ROOT.parent != install.RELEASES_DIR:
+        raise UpdateError("use the installed immutable vwctl for guided update operations")
+    if candidate is not None:
+        # Quarantine deliberately has no current/vwctl. This exception belongs
+        # only to update recover, after the active guard has been validated.
+        if RELEASE_ROOT != install.RELEASES_DIR / candidate:
+            raise UpdateError("use the recorded candidate's vwctl update recover; this source does not own the recovery guard")
+        return
+    _, _, selected = update._current(install.Layout(Path("/")))
+    if selected != RELEASE_ROOT:
+        raise UpdateError("selected release changed; reopen the installed vwctl before reviewing an update")
+    if not install.VWCTL_LINK.is_symlink() or Path(os.readlink(install.VWCTL_LINK)) != install.CURRENT_LINK / "vwctl":
+        raise UpdateError("the installed launcher is not canonical; finish its recorded controller handoff using the same explicit update apply command")
+
+
+def _guided_update_review(ui: UI) -> bool:
+    from . import update_status
+
+    _human_terminal()
+    _guided_source()
+    if not _require_storage() or _guard_error(machine=False):
+        return False
+    observed = update_status.snapshot()
+    ui.info("Purpose: review one exact application update, its recovery boundary and the interruption to access.")
+    ui.info(f"Selected project release: {observed['installed']}")
+    ui.info(f"Scheduled check: {observed['check_state']}; age seconds: {observed['check_age_seconds']}")
+    if observed["check_state"] == "current":
+        ui.info(str(observed.get("availability_reason") or (
+            f"candidate recorded at that check: {observed['candidate']}" if observed["available"]
+            else "no update recorded at that check"
+        )))
+    else:
+        ui.warn("Scheduled history does not establish current update availability. A fresh lookup may still find no stable project release.")
+    ui.info("Discovery reads the release catalog and stages temporary source. It does not update the scheduled-check receipt or apply an update.")
+    ui.info("After review, separate consent permits pre-staging, one verified pre-update recovery point and a brief runtime interruption.")
+    ui.info("Keep the offline recovery identity or its encrypted credential kit available. Ubuntu packages and reboot remain separate operations.")
+    try:
+        approved = input("Type REVIEW to discover and review an exact candidate (anything else cancels): ").strip() == "REVIEW"
+    except EOFError:
+        approved = False
+    if not approved:
+        ui.action("update review cancelled; no candidate lookup or application change was requested")
+        return False
+    _guided_source()
+    return True
+
+
+def _recover_interactively(failure: update_appliance.PersistentStateFailure, ui: UI) -> int:
+    from . import recovery_ux, runtime
+
+    ui.warn("Coherent rollback replaces application data/config with the recorded pre-update recovery point and selects the previous immutable release.")
+    ui.info(f"Previous release: {failure.plan.current_release}; failed candidate: {failure.plan.target_release}")
+    ui.info(f"Recovery point: {failure.verified.artifact}; SHA-256: {failure.verified.sha256}")
+    ui.warn("Later application changes will be lost. Ubuntu packages and kernel state are outside this rollback.")
+    ui.info("The offline identity chooser verifies decryption before final ROLLBACK consent. Original encrypted recovery points and kits are preserved.")
+    config = runtime.load_config()
+    with recovery_ux.acquire_offline_identity(config.offline_recovery_recipient) as identity:
+        if identity is None:
+            ui.action("coherent rollback cancelled before mutation; the recovery guard remains in place")
+            return 2
+        # Key/ZIP entry can take minutes. Recheck the mount before even the
+        # temporary plaintext verification workspace touches the data path.
+        storage.verify()
+        verified = recovery_ux.verify_local(failure.verified.artifact, identity, record=False)
+        if (verified.artifact, verified.sha256, verified.size) != (
+            failure.verified.artifact, failure.verified.sha256, failure.verified.size
+        ):
+            raise UpdateError("recorded recovery point changed during offline verification; no rollback requested")
+        ui.ok("offline identity decrypted the exact recovery point and its encrypted secrets; no live state has been replaced")
+        word = f"ROLLBACK {failure.plan.current_release}"
+        try:
+            approved = input(f"Type {word} to restore this application state and release (anything else cancels): ").strip() == word
+        except EOFError:
+            approved = False
+        if not approved:
+            ui.action("coherent rollback cancelled after verification; the recovery guard remains in place")
+            return 2
+        # The transaction owner revalidates the exact guard, artifact and
+        # selection before staging and again inside its existing mutation lock.
+        update_appliance.coherent_rollback(failure, identity)
+    ui.ok("pre-update application state and previous immutable release restored; previous stack is healthy")
+    ui.action("reopen sudo vwctl menu; review readiness and automation. Historical jobs do not prove execution on the restored source")
+    return 0
+
+
+def _guided_recover(ui: UI) -> int:
+    from . import recovery, recovery_ux, runtime, sevenzip_secure
+
+    _human_terminal()
+    if not _require_storage():
+        return 1
+    failure = update_appliance.guarded_failure()
+    _guided_source(candidate=failure.plan.target_release)
+    try:
+        return _recover_interactively(failure, ui)
+    except EOFError:
+        ui.action("coherent recovery cancelled during identity entry; inspect the recorded guard before retrying")
+        return 2
+    except (recovery.RecoveryError, recovery_ux.RecoveryUXError, runtime.RuntimeConfigError,
+            sevenzip_secure.SevenZipError) as exc:
+        raise UpdateError(str(exc)) from exc
+
+
 def _persistent_payload(
     failure: update_appliance.PersistentStateFailure,
     *,
@@ -337,7 +467,7 @@ def _handle_persistent_failure(
         except Exception as exc:
             print(f"FAIL: coherent rollback failed: {exc}", file=sys.stderr)
             return 1
-    if not sys.stdin.isatty():
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
         print(
             "ACTION: no data restore was attempted noninteractively; candidate services remain stopped/failed safe for troubleshooting.",
             file=sys.stderr,
@@ -353,15 +483,7 @@ def _handle_persistent_failure(
         ui.action("services remain safely stopped/failed safe; no destructive data restore was attempted")
         return 1
     try:
-        identity_text = input("Path to the matching offline Age identity: ").strip()
-    except EOFError:
-        identity_text = ""
-    if not identity_text:
-        ui.action("no identity supplied; services remain stopped and the verified recovery artifact is unchanged")
-        return 1
-    try:
-        update_appliance.coherent_rollback(failure, Path(identity_text))
-        ui.ok("coherent rollback restored pre-update application state and previous immutable code; previous stack is healthy")
+        _recover_interactively(failure, ui)
     except Exception as exc:
         print(f"FAIL: coherent rollback failed: {exc}", file=sys.stderr)
     return 1
@@ -446,7 +568,16 @@ def _update_command(argv: Sequence[str]) -> int:
     args = _update_parser().parse_args(argv)
     ui = UI(color=False if args.json else None)
     current_for_error = "unknown"
+    guided = args.update_command == "guide"
     try:
+        if args.update_command == "recover":
+            return _guided_recover(ui)
+        if guided:
+            if not _guided_update_review(ui):
+                return 2
+            # Keep discovery, plan, consent and apply in this single scope.
+            # A second call to update apply would resolve another candidate.
+            args.update_command = "apply"
         if args.update_command == "rollback":
             return _rollback_command(args, ui)
         if not _require_storage(machine=args.json):
@@ -457,6 +588,10 @@ def _update_command(argv: Sequence[str]) -> int:
             current_for_error = update._current(install.Layout(Path("/")))[1]
         except Exception:
             pass
+        expected_configuration = None
+        if guided:
+            from . import automation
+            expected_configuration = automation.configuration_identity()
         with update_appliance.candidate_source(args.source) as (source, project_release):
             prepared = update_appliance.prepare_plan(
                 source,
@@ -480,6 +615,15 @@ def _update_command(argv: Sequence[str]) -> int:
                 return 0
             if not prepared.available:
                 return 0
+            if guided:
+                _guided_source()
+                if automation.configuration_identity() != expected_configuration:
+                    raise UpdateError("configuration or credentials changed while preparing the plan; review the new state before applying")
+                ui.info("Exact image references for this reviewed plan:")
+                for pin in (prepared.plan.frozen.vaultwarden_image, prepared.plan.frozen.caddy_builder_image,
+                            prepared.plan.frozen.caddy_runtime_image):
+                    print(f"  {pin.reference}")
+                ui.info("If an existing owner reports a prerequisite, stop and follow that action. A cancelled or failed attempt is not an applied update.")
             if args.json and not args.yes:
                 print(
                     json.dumps(
@@ -495,8 +639,15 @@ def _update_command(argv: Sequence[str]) -> int:
             ):
                 ui.action("update cancelled before mutation")
                 return 2
+            if guided:
+                _guided_source()
+                if automation.configuration_identity() != expected_configuration:
+                    raise UpdateError("configuration or credentials changed since consent; review the new state before applying")
+                ui.info("Preparing exact content and verified recovery; the transaction owner will health-check the selected release before reporting success.")
             try:
-                release = update_appliance.apply_prepared(prepared)
+                release = update_appliance.apply_prepared(
+                    prepared, **({"expected_configuration": expected_configuration} if guided else {}),
+                )
             except update_appliance.PersistentStateFailure as failure:
                 return _handle_persistent_failure(
                     failure,
@@ -513,10 +664,12 @@ def _update_command(argv: Sequence[str]) -> int:
                 )
             else:
                 ui.ok(f"activated and health-gated immutable release {release}")
+                if guided:
+                    ui.action("reopen sudo vwctl menu, then review readiness and automation; completed historical jobs do not establish execution on the new source")
             return 0
     except update_appliance.NoStableProjectRelease as exc:
         return _no_stable_release_result(args, current_for_error, ui, str(exc))
-    except (UpdateError, install.InstallError, cli.LockBusyError, storage.StorageError, OSError) as exc:
+    except (UpdateError, update_guard.UpdateGuardError, install.InstallError, cli.LockBusyError, storage.StorageError, OSError) as exc:
         if args.update_command == "check" and getattr(args, "timer", False):
             try:
                 update_appliance.record_check(
@@ -568,6 +721,7 @@ def _host_upgrade_command(argv: Sequence[str]) -> int:
                 file=sys.stderr,
             )
             return 2
+        expected_identity = update_appliance.host_upgrade_identity()
         if not args.json:
             ui.warn("Ubuntu host packages will be upgraded separately from VaultWarden-OCI application code.")
             ui.warn(
@@ -576,7 +730,7 @@ def _host_upgrade_command(argv: Sequence[str]) -> int:
             ui.info("No reboot will be performed automatically.")
             if not _confirm("Apply conservative Ubuntu package upgrades now? [y/N]: ", yes=args.yes):
                 return 2
-        verified, reboot = update_appliance.host_upgrade_apply()
+        verified, reboot = update_appliance.host_upgrade_apply(expected_identity=expected_identity)
         payload = {
             "schema_version": 1,
             "result": "applied",
@@ -655,8 +809,10 @@ def _print_top_help() -> int:
     )
     print(
         "\nSafe project updates:\n"
+        "  update guide                  interactively review one exact plan before applying\n"
         "  update check                  discover newest stable project release without mutation\n"
         "  update apply                  pre-stage exact runtime, verify recovery, then activate\n"
+        "  update recover                guided recovery bound to the active recorded guard\n"
         "  update rollback               coherent recorded .vwrec + previous-release recovery\n"
         "  update ... --use-latest       freeze currently available upstream component/addon refs"
     )

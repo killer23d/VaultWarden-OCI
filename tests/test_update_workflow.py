@@ -13,6 +13,7 @@ from vaultwarden_oci import (
     cli,
     install,
     update,
+    update_appliance,
     update_cli,
     update_unit_migration,
     update_versions,
@@ -319,6 +320,71 @@ class UpdateTransactionTests(unittest.TestCase):
         self.assertEqual(plan.current_release, BASELINE_VERSION)
         self.assertEqual(plan.target_release, CANDIDATE_VERSION)
         self.assertFalse(plan.already_active)
+
+    def test_same_release_exact_source_is_no_candidate(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            source = self._source(temp, "candidate", CANDIDATE_VERSION)
+            root = self._installed(temp, source, CANDIDATE_VERSION)
+            runner, _ = self._runner(root)
+            prepared = update_appliance.prepare_plan(source, root=root, machine="arm64", runner=runner)
+            self.assertTrue(prepared.plan.already_active)
+            self.assertFalse(prepared.available)
+
+    def test_same_release_canonical_frozen_manifest_is_no_candidate(self) -> None:
+        version = "1.2.3"
+        for machine in ("aarch64", "x86_64"):
+            with self.subTest(machine=machine), tempfile.TemporaryDirectory() as directory:
+                temp = Path(directory)
+                source = self._source(temp, "candidate", version)
+                root = self._installed(temp, source, version)
+                installed = install.Layout(root).path(install.RELEASES_DIR) / version
+                manifest = installed / "versions.toml"
+                frozen = update_versions.resolve_pinned(source, machine=machine)
+                canonical = update_versions.frozen_versions_toml(frozen)
+                manifest.write_text(canonical, encoding="utf-8")
+                runner, _ = self._runner(root)
+                stable = update_appliance.ProjectRelease("v" + version, "https://example.invalid/source", "2026-12-10")
+                for release in (None, stable):
+                    with self.subTest(stable=release is not None):
+                        prepared = update_appliance.prepare_plan(
+                            source, root=root, machine=machine, runner=runner, project_release=release,
+                        )
+                        self.assertTrue(prepared.plan.already_active)
+                        self.assertFalse(prepared.available)
+                self.assertEqual(manifest.read_text(encoding="utf-8"), canonical)
+                self.assertNotEqual(manifest.read_bytes(), (source / "versions.toml").read_bytes())
+
+    def test_same_release_frozen_manifest_does_not_mask_drift(self) -> None:
+        for drift in ("code", "missing_path", "extra_path", "installed_digest", "source_digest",
+                      "wrong_architecture", "noncanonical_manifest"):
+            with self.subTest(drift=drift), tempfile.TemporaryDirectory() as directory:
+                temp = Path(directory)
+                source = self._source(temp, "candidate", CANDIDATE_VERSION)
+                root = self._installed(temp, source, CANDIDATE_VERSION)
+                installed = install.Layout(root).path(install.RELEASES_DIR) / CANDIDATE_VERSION
+                manifest = installed / "versions.toml"
+                frozen = update_versions.resolve_pinned(source, machine="arm64")
+                canonical = update_versions.frozen_versions_toml(frozen)
+                manifest.write_text(canonical, encoding="utf-8")
+                if drift == "code":
+                    (installed / "vaultwarden_oci/notification.py").write_text("# changed\n", encoding="utf-8")
+                elif drift == "missing_path":
+                    (installed / "vaultwarden_oci/notification.py").unlink()
+                elif drift == "extra_path":
+                    (installed / "vaultwarden_oci/unexpected.py").write_text("# extra\n", encoding="utf-8")
+                elif drift == "installed_digest":
+                    manifest.write_text(canonical.replace(digest("b"), digest("9")), encoding="utf-8")
+                elif drift == "source_digest":
+                    (source / "versions.toml").write_text(versions_text(CANDIDATE_VERSION, arm64="9"), encoding="utf-8")
+                elif drift == "wrong_architecture":
+                    other = update_versions.resolve_pinned(source, machine="amd64")
+                    manifest.write_text(update_versions.frozen_versions_toml(other), encoding="utf-8")
+                else:
+                    manifest.write_text(canonical + "# changed bytes\n", encoding="utf-8")
+                runner, _ = self._runner(root)
+                with self.assertRaisesRegex(update.UpdateError, "bump vaultwarden_oci.version"):
+                    update.plan_update(source, root=root, machine="arm64", runner=runner)
 
     def test_same_release_name_with_different_content_requires_version_bump(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

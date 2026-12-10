@@ -378,6 +378,7 @@ class TimerAndHostSerializationTests(unittest.TestCase):
 
             with (
                 mock.patch.object(update_appliance.os, "geteuid", return_value=0),
+                mock.patch.object(update_appliance, "host_upgrade_identity", return_value=("/release", "config")),
                 mock.patch.object(update_appliance.storage, "verify"),
                 mock.patch.object(update_appliance.runtime, "load_config", return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58)),
                 mock.patch.object(update_appliance.recovery, "create_recovery", side_effect=create_recovery),
@@ -409,6 +410,7 @@ class TimerAndHostSerializationTests(unittest.TestCase):
 
         with (
             mock.patch.object(update_appliance.os, "geteuid", return_value=0),
+            mock.patch.object(update_appliance, "host_upgrade_identity", return_value=("/release", "config")),
             mock.patch.object(update_appliance, "_host_lock", return_value=Path("/tmp/test-lock")),
             mock.patch.object(update_appliance.cli, "mutation_lock", held_lock),
             mock.patch.object(update_appliance.Path, "exists", return_value=False),

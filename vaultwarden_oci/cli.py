@@ -460,8 +460,8 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("menu", help="open the interactive administrator console")
     guide = commands.add_parser("guide", help="choose an available guided operation")
     guide.add_argument(
-        "workflow", nargs="?", choices=("restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention", "security", "automation", "notifications"),
-        help="guide setup, recovery, security, automation or notification configuration",
+        "workflow", nargs="?", choices=("restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention", "security", "automation", "notifications", "update", "update-recovery", "host-maintenance", "reboot"),
+        help="guide setup, recovery, security, automation, updates or host maintenance",
     )
 
     config = commands.add_parser("config", help="validate or safely edit operator configuration")

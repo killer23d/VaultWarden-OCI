@@ -15,7 +15,10 @@ sudo vwctl menu
 ```
 
 The console remains available for diagnosis when setup is incomplete or a recovery
-guard blocks an operation. Each operation still uses its existing storage,
+guard blocks an operation and a release remains selected. If recovery quarantines
+`current`, use the exact installed-candidate recovery command printed by the
+updater, as described under [Application updates](#application-updates). Each
+operation still uses its existing storage,
 permission, recovery, and confirmation checks. Root is required for interactive
 operation; help remains available without root.
 
@@ -39,7 +42,7 @@ results, and logs available in the menus.
 | Backup and disaster recovery | Create, list, verify, or restore application recovery points; manage saved offsite publishing and the separate credential kit. |
 | Security and connectivity | Diagnose origin, DNS, and CrowdSec protection; perform explicitly selected supported changes. |
 | Automation and alerts | Inspect actual execution; deliberately activate/resume or suspend schedules, review Worker boot opt-in, configure alerts and explicitly test delivery. |
-| Updates and maintenance | Check or apply the recommended application update and separately maintain Ubuntu packages. |
+| Updates and maintenance | Review and apply a guided application update, recover a guarded update, separately maintain Ubuntu packages, and review reboot readiness. |
 | Configuration | Edit and validate the existing TOML and encrypted SOPS authorities. |
 | Diagnose a problem | Inspect checks, container logs, selected system journals, versions, and sanitized support diagnostics. |
 | Advanced operations | Find supported expert operations without making them routine defaults. |
@@ -79,6 +82,10 @@ sudo vwctl guide setup
 sudo vwctl guide security
 sudo vwctl guide automation
 sudo vwctl guide notifications
+sudo vwctl guide update
+sudo vwctl guide update-recovery
+sudo vwctl guide host-maintenance
+sudo vwctl guide reboot
 ```
 
 These entries explain purpose, prerequisites, impact, and verification before
@@ -96,6 +103,10 @@ calling existing guided owners:
 | `security` | Existing CrowdSec, Worker policy, Route and boot-reconciliation owners | Review local evidence first. Deliberately start a clean inactive Worker or verify its current invocation; failed or unattested Workers require diagnosis. Manual confirmation, experimental API assistance and future boot opt-in are separate decisions. |
 | `automation` | `vwctl automation enable/suspend` over existing systemd units | Review saved backup/retention policy and recurring DNS impact. `ENABLE` activates persistent scheduling; `SUSPEND` stops new dispatch and waits for in-flight jobs without killing them. |
 | `notifications` | Validated config/SOPS editors and existing notification tests | Review current configuration and historical receipts. Editing, sending and mailbox acknowledgement are separate choices; `SEND` is bound to the reviewed configuration. |
+| `update` | Existing stable release discovery, exact prepared plan and application update transaction | Review freshness and prerequisites, deliberately discover a candidate, then separately approve the displayed exact plan. A manual check does not establish timer execution; cancel or no candidate never means applied. |
+| `update-recovery` | Recorded recovery guard, shared offline identity chooser and coherent rollback owner | Review the exact predecessor/candidate and recovery archive/hash. Provide the matching identity only through the protected chooser and explicitly authorize recovery. Quarantine uses the recorded candidate's direct `update recover` entrypoint. |
+| `host-maintenance` | Existing `host-upgrade` owner | Type `REFRESH` to refresh apt indexes and simulate upgrade; separately type `HOST-UPGRADE` to approve package work. Application recovery does not roll back Ubuntu packages; no automatic reboot follows. |
+| `reboot` | Existing status, readiness, systemd and boot evidence | Review prerequisites before a separately chosen reboot and current-boot evidence afterward. A previous-boot receipt is not proof of a new boot's execution or Worker protection. |
 
 Opening a guide does not authorize its changes. The original CLI forms and their
 noninteractive arguments remain available. The first-run guide is not a general
@@ -504,7 +515,28 @@ readiness pass.
 
 ## Application updates
 
-Normal update is explicit and recovery-gated:
+The guided application update reviews current evidence, prerequisites, the exact
+candidate and the intended impact before asking for consent:
+
+```bash
+sudo vwctl guide update
+```
+
+`sudo vwctl update guide` opens the same authoritative human workflow. Opening
+the guide does not apply an update. It keeps the single discovered, prepared
+candidate through the consent boundary; the approved plan is not resolved a
+second time against a potentially changed upstream release. Cancellation,
+no-change, blocked prerequisites, failure and completed activation are distinct
+outcomes. If the installed release changes during review, reopen the guide from
+the newly selected release.
+
+An old scheduled check can be stale or belong to an earlier installed version.
+The guide labels that history and a new manual discovery separately. A missing
+public stable project release means there is no stable candidate; a network or
+malformed-catalog failure does not mean the appliance is current. A manual
+check never replaces evidence of scheduled execution.
+
+The original explicit CLI remains available:
 
 ```bash
 sudo vwctl update check
@@ -512,6 +544,36 @@ sudo vwctl update apply
 ```
 
 The updater discovers/stages exact immutable content before downtime where practical, verifies a pre-update `.vwrec`, activates the immutable release, and health-gates it. A recovery snapshot briefly pauses/unpauses the running containers for consistency; the updater allows only a bounded Docker-health recovery window afterward. Unrelated failures still fail closed immediately. If candidate runtime activation may have changed persistent state, it refuses to pretend a binary-only rollback restored data; the verified pre-update recovery point is the downgrade boundary.
+
+For a failed update with a valid recovery-required guard, use:
+
+```bash
+sudo vwctl guide update-recovery
+```
+
+The guide reads the recorded predecessor, candidate, recovery artifact and
+SHA-256, validates those bindings, and uses the existing secure offline-identity
+chooser. It rechecks the transaction before preparation and while holding the
+mutation lock. A conflicting or changed guard must be investigated, not
+overwritten. A wrong key, cancellation or failed verification does not authorize
+live replacement. Successful recovery restores application data, release
+selection and matching units, proves predecessor health, and only then removes
+the matching guard.
+
+If `current` is quarantined, the ordinary launcher and console may be
+unavailable. Use the **exact installed candidate path recorded by the updater**:
+
+```bash
+sudo /opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl update recover
+```
+
+Replace the placeholder only with that recorded candidate; do not choose an
+arbitrary release. This terminal-only recovery entrypoint validates its installed
+source and the active guard. It does not make an unrelated source checkout safe
+to run or provide a manual symlink/guard-clearing shortcut; the existing coherent
+rollback owner remains responsible for release selection and guard changes. The original
+explicit `update rollback` grammar remains available for a recorded transaction;
+see [Update recovery](RECOVERY.md#update-recovery-boundary).
 
 An update that changes the Cloudflare Worker decision-source contract may deliberately stop **before** creating the recovery point. In that case the candidate re-arms the Worker under the required local-only policy, invalidates the previous invocation's Fail Open confirmation, and prints an `ACTION` telling the operator to set every newly recreated Worker Route to **Fail Open** and run `sudo vwctl crowdsec confirm-fail-open`. After confirming the new invocation, rerun the **same installed `vwctl update apply` command**. Do not substitute a candidate checkout, run `crowdsec setup`, reuse the old Fail Open confirmation, or bypass this stop.
 
@@ -535,11 +597,45 @@ sudo vwctl update apply --use-latest
 Routine host package maintenance is deliberately separate:
 
 ```bash
+sudo vwctl guide host-maintenance
+sudo vwctl guide reboot
+```
+
+The maintenance guide explains that refreshing apt indexes contacts Ubuntu
+repositories and changes their local cache; it requires a deliberate decision
+before that check. Package installation has its own approval and creates the
+required application recovery point before the existing package owner runs.
+Storage, selected release and recovery protection are checked again at the
+mutation boundary; a changed prerequisite requires a fresh review.
+The displayed apt simulation is a preview, not a frozen operating-system package
+transaction; repository indexes can change before the separately approved apply.
+Type `REFRESH` only for the index refresh/simulation and `HOST-UPGRADE` only for
+the package operation. A failed or interrupted package operation may leave
+partially changed Ubuntu state and requires package diagnostics.
+
+The explicit CLI forms remain:
+
+```bash
 sudo vwctl host-upgrade check
 sudo vwctl host-upgrade apply
 ```
 
 The narrow supported-predecessor compatibility dependency described above does not turn application update into a general host-upgrade path. Application recovery does not roll back apt/kernel changes. The appliance never auto-reboots; dashboard/status surface `/var/run/reboot-required` and the administrator chooses when to reboot.
+
+Use the reboot guide before and after an independently chosen reboot. Review
+dedicated storage, recovery protection, runtime/doctor, persistent scheduling
+and the optional Worker boot opt-in. Preserve the pre-reboot boot ID for the
+post-reboot comparison. After reconnecting, verify a different boot ID, current
+runtime/security, the new Worker's invocation and its applicable Fail Open
+evidence, and completed jobs from the current boot. An old success receipt, an
+active timer or a disabled optional boot unit cannot prove a new invocation.
+The guide does not reboot, enable schedules, re-arm the Worker or modify provider
+state. Its local recorded Fail Open evidence is not a new Cloudflare API readback.
+Missing current-boot completion remains HOLD without repeating backups solely
+to produce fresh history. If optional Worker boot reconciliation is disabled,
+review the manual re-arm plan or separately choose the supported opt-in before
+proceeding; the guide does not enable it. Follow the separate security/automation guides when an observed problem
+requires an explicitly authorized change.
 
 **Expected success:** package outcome and reboot requirement are reported truthfully. **On failure:** use normal Ubuntu package diagnostics; do not use `.vwrec` as an apt rollback mechanism.
 

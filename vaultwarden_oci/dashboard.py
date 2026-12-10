@@ -273,7 +273,7 @@ def _exceptions(payload: dict[str, object], problem: str | None) -> None:
         print(STYLE.action(" ACTION: Diagnose a problem -> Doctor; use sudo vwctl status --json for details."))
     elif outcome == "RECOVERY REQUIRED":
         print(STYLE.failure(" FAIL: update recovery is required; ordinary start and update apply remain blocked."))
-        print(STYLE.action(" ACTION: Advanced operations -> Recorded update recovery instructions."))
+        print(STYLE.action(" ACTION: Updates and maintenance -> Guided update recovery. If the launcher is quarantined, use the recorded candidate's vwctl update recover."))
     elif outcome == "SETUP INCOMPLETE":
         print(STYLE.action(" ACTION: Setup and readiness -> Local readiness; complete the reported prerequisites."))
     elif outcome == "CRITICAL":
@@ -656,7 +656,11 @@ def _notification_guide() -> int:
 
 def update_menu() -> None:
     def handle(choice: str) -> None:
-        if choice == "1":
+        if choice == "g": _command_screen("Guided application update", ["guide", "update"])
+        elif choice == "r": _command_screen("Guided update recovery", ["guide", "update-recovery"])
+        elif choice == "h": _command_screen("Guided Ubuntu host maintenance", ["guide", "host-maintenance"])
+        elif choice == "p": _command_screen("Reboot preparation and post-boot verification", ["guide", "reboot"])
+        elif choice == "1":
             print("INFO: a manual check does not replace the scheduled-check history shown on the home screen.")
             _command_screen("Check recommended project update", ["update", "check"])
         elif choice == "2": _command_screen("Apply recommended project update; owner requests consent", ["update", "apply"])
@@ -665,7 +669,9 @@ def update_menu() -> None:
         elif choice == "4":
             print("WARN: host packages are outside application rollback; the operation never auto-reboots.")
             _command_screen("Apply Ubuntu host packages; owner requests consent", ["host-upgrade", "apply"])
-    _menu("Updates and maintenance", (("1", "Check recommended project update"), ("2", "Apply recommended project update"),
+    _menu("Updates and maintenance", (("g", "Guided application update"), ("r", "Guided update recovery"),
+                                      ("h", "Guided Ubuntu host maintenance"), ("p", "Prepare for reboot or verify after reboot"),
+                                      ("1", "Check recommended project update"), ("2", "Apply recommended project update"),
                                       ("3", "Check host packages (refreshes apt indexes)"), ("4", "Apply host packages (never auto-reboot)")), handle)
 
 
@@ -769,10 +775,10 @@ def _release_changed(exc: ReleaseChanged) -> int:
 def guide(argv: Sequence[str] | None = None, *, nested: bool = False) -> int:
     args = list(argv or [])
     if args in (["--help"], ["-h"]):
-        print("Usage: sudo vwctl guide [backup|verify|retention|restore|offsite|recovery-kit|setup|security|automation|notifications]\nGuided access to existing operation owners.")
+        print("Usage: sudo vwctl guide [backup|verify|retention|restore|offsite|recovery-kit|setup|security|automation|notifications|update|update-recovery|host-maintenance|reboot]\nGuided access to existing operation owners.")
         return 0
-    if len(args) > 1 or (args and args[0] not in {"restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention", "security", "automation", "notifications"}):
-        print("FAIL: choose backup, verify, retention, restore, offsite, recovery-kit, setup, security, automation or notifications", file=sys.stderr)
+    if len(args) > 1 or (args and args[0] not in {"restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention", "security", "automation", "notifications", "update", "update-recovery", "host-maintenance", "reboot"}):
+        print("FAIL: choose an operation listed by sudo vwctl guide --help", file=sys.stderr)
         return 2
     if os.geteuid() != 0:
         print("FAIL: guide must run as root; use sudo vwctl guide", file=sys.stderr)
@@ -782,6 +788,15 @@ def guide(argv: Sequence[str] | None = None, *, nested: bool = False) -> int:
         return 1
     try:
         _ensure_selected()
+        if args and args[0] in {"update", "update-recovery", "host-maintenance", "reboot"}:
+            if not _installed_context():
+                print("HOLD: use the installed sudo vwctl guide for updates and host maintenance.")
+                return 2
+            if args[0] in {"update", "update-recovery"}:
+                return _run(["update", "guide" if args[0] == "update" else "recover"]).returncode
+            from . import host_maintenance_guide
+            owner = host_maintenance_guide.main if args[0] == "host-maintenance" else host_maintenance_guide.reboot_main
+            return owner(run=_run, ensure_selected=_ensure_selected)
         if args and args[0] in {"security", "automation", "notifications"}:
             if not _installed_context():
                 print("HOLD: use the installed sudo vwctl guide for security, automation and notifications.")
@@ -807,7 +822,9 @@ def guide(argv: Sequence[str] | None = None, *, nested: bool = False) -> int:
                   ("verify", "Verify backup without restoring"), ("retention", "Review retention and storage"), ("restore", "Restore application data"),
                   ("offsite", "Configure offsite publishing"), ("recovery-kit", "Export credential kit"), ("setup", "Continue first-run setup"),
                   ("security", "Security and Worker reboot recovery"), ("automation", "Activate or suspend scheduling"),
-                  ("notifications", "Configure and test notification routes")),
+                  ("notifications", "Configure and test notification routes"), ("update", "Review and apply an application update"),
+                  ("update-recovery", "Recover a guarded application update"), ("host-maintenance", "Review Ubuntu host maintenance"),
+                  ("reboot", "Prepare for reboot or verify after reboot")),
                   lambda choice: guide([choice], nested=True))
         return 0
     except ReleaseChanged as exc:

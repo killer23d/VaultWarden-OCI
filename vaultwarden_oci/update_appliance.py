@@ -1,6 +1,7 @@
 """Appliance-style project update orchestration built on the immutable updater."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -91,11 +92,13 @@ class PersistentStateFailure(UpdateError):
         plan: update.UpdatePlan,
         verified: recovery.VerifiedRecovery,
         services_stopped: bool,
+        recovery_guard_required: bool = False,
     ) -> None:
         super().__init__(message)
         self.plan = plan
         self.verified = verified
         self.services_stopped = services_stopped
+        self.recovery_guard_required = recovery_guard_required
 
 
 Runner = Callable[..., cli.CommandResult]
@@ -529,6 +532,27 @@ def _guard_path(layout: install.Layout) -> Path:
     return layout.path(update_guard.RECOVERY_REQUIRED_STATE)
 
 
+def _checked_recovery_guard(
+    path: Path,
+    expected: Mapping[str, str],
+    *,
+    required: bool = False,
+) -> dict[str, str] | None:
+    """Refuse a missing required guard or a different recorded transaction."""
+    try:
+        state = update_guard.load(path=path)
+        if state is None:
+            if required:
+                raise UpdateError("the recorded update recovery guard is no longer present")
+            return None
+        binding = update_guard.recovery_binding(state)
+    except update_guard.UpdateGuardError as exc:
+        raise UpdateError(str(exc)) from exc
+    if binding != expected:
+        raise UpdateError("update recovery guard does not match this recovery transaction; refusing to replace it")
+    return binding
+
+
 def _engage_transaction_guard(
     plan: update.UpdatePlan,
     verified: recovery.VerifiedRecovery,
@@ -689,6 +713,7 @@ def apply_prepared(
     activator: CandidateActivator = _activate_candidate_release,
     record_path: Path | None = None,
     recovery_creator: Callable[..., recovery.VerifiedRecovery] = recovery.create_recovery,
+    expected_configuration: str | None = None,
 ) -> Path:
     """Prepare while healthy, then mutate under one short appliance lock boundary."""
     plan = prepared.plan
@@ -700,6 +725,16 @@ def apply_prepared(
         raise UpdateError("non-production update roots are test-only; inject test runner and activator")
     if layout.root == Path("/") and os.geteuid() != 0:
         raise UpdateError("vwctl update apply must run as root")
+
+    def revalidate() -> None:
+        if update_guard.load(path=guard_path) is not None:
+            raise UpdateError("coherent update recovery is required; refusing to replace the existing guard")
+        if expected_configuration is not None:
+            from . import automation
+            if automation.configuration_identity() != expected_configuration:
+                raise UpdateError("configuration or credentials changed since update review; prepare a fresh plan")
+
+    revalidate()
     current_target, current_release, previous_release = update._current(layout)
     if (current_target, current_release) != (plan.current_target, plan.current_release):
         raise UpdateError("current release changed since update check")
@@ -712,6 +747,7 @@ def apply_prepared(
         with tempfile.TemporaryDirectory(prefix="vwoci-update-prepared-") as render_directory:
             render_root = Path(render_directory)
             config = _preflight(exact_source, plan, render_root, runner=runner)
+            revalidate()
             verified = recovery_creator(config.offline_recovery_recipient, runner=runner)
             if not verified.artifact.is_file() or verified.size <= 0:
                 raise UpdateError("verified pre-update recovery did not produce a usable .vwrec artifact")
@@ -727,6 +763,9 @@ def apply_prepared(
                         raise UpdateError("current release changed after pre-update recovery")
                     if plan.root == Path("/"):
                         storage.verify()
+                    # Refuse drift before staging or entering rollback cleanup:
+                    # another transaction's guard must never be overwritten.
+                    revalidate()
                     snapshot: dict[Path, tuple[bytes, int]] | None = None
                     switched = False
                     state_change_possible = False
@@ -888,6 +927,15 @@ def coherent_rollback(
     plan = failure.plan
     layout = install.Layout(plan.root.resolve())
     guard_path = _guard_path(layout)
+    expected_guard = {
+        "candidate_release": plan.target_release,
+        "previous_release": plan.current_release,
+        "recovery_artifact": str(failure.verified.artifact),
+        "recovery_sha256": failure.verified.sha256,
+    }
+    original_guard = _checked_recovery_guard(
+        guard_path, expected_guard, required=failure.recovery_guard_required,
+    )
     _durable_recovery_artifact(failure.verified)
     if recovery._sha256(failure.verified.artifact) != failure.verified.sha256:
         raise UpdateError("pre-update recovery artifact digest no longer matches the recorded verified digest")
@@ -902,6 +950,7 @@ def coherent_rollback(
     original_target = _rollback_selection(layout, plan)
 
     completed = False
+    mutation_started = False
     lock_path = install.ensure_lock_path(layout)
     try:
         with update_recovery.prepare_restore(
@@ -914,6 +963,13 @@ def coherent_rollback(
                     raise UpdateError("current selection changed while coherent rollback was being prepared")
                 if plan.root == Path("/"):
                     storage.verify()
+                if _checked_recovery_guard(guard_path, expected_guard) != original_guard:
+                    raise UpdateError("update recovery guard changed while coherent rollback was being prepared")
+                if any(path.is_symlink() or not path.is_dir() for path in (expected_previous, candidate_path)):
+                    raise UpdateError("immutable recovery release path changed while coherent rollback was being prepared")
+                if recovery._sha256(failure.verified.artifact) != failure.verified.sha256:
+                    raise UpdateError("pre-update recovery artifact changed while coherent rollback was being prepared")
+                mutation_started = True
                 try:
                     _engage_transaction_guard(plan, failure.verified, guard_path)
                 except (Exception, KeyboardInterrupt) as guard_exc:
@@ -1001,6 +1057,7 @@ def coherent_rollback(
                         try:
                             # Covers failures after a clear() unlink reached the
                             # VFS but its durability barrier failed.
+                            _checked_recovery_guard(guard_path, expected_guard)
                             _engage_transaction_guard(plan, failure.verified, guard_path)
                         except Exception as guard_exc:
                             guard_detail = f"recovery guard could not be re-engaged ({guard_exc}); current quarantined"
@@ -1017,7 +1074,7 @@ def coherent_rollback(
                     ) from exc
                 completed = True
     except (Exception, KeyboardInterrupt):
-        if layout.root == Path("/"):
+        if mutation_started and layout.root == Path("/"):
             _settle_systemd_stopped(layout, runner)
         raise
 
@@ -1035,6 +1092,7 @@ def coherent_rollback(
         guard_error: Exception | None = None
         try:
             with cli.mutation_lock(lock_path):
+                _checked_recovery_guard(guard_path, expected_guard)
                 _engage_transaction_guard(plan, failure.verified, guard_path)
         except Exception as reengage_exc:
             guard_error = reengage_exc
@@ -1055,6 +1113,7 @@ def reconstruct_failure(
     candidate_release: str,
     *,
     root: Path = Path("/"),
+    require_guard: bool = False,
 ) -> PersistentStateFailure:
     """Reconstruct an explicit rollback from candidate/previous/quarantined selection."""
     if not _SHA256.fullmatch(sha256):
@@ -1062,6 +1121,15 @@ def reconstruct_failure(
     layout = install.Layout(root.resolve())
     previous = install.validate_release_name(previous_release)
     candidate = install.validate_release_name(candidate_release)
+    expected_guard = {
+        "candidate_release": candidate,
+        "previous_release": previous,
+        "recovery_artifact": str(artifact),
+        "recovery_sha256": sha256,
+    }
+    original_guard = _checked_recovery_guard(
+        _guard_path(layout), expected_guard, required=require_guard,
+    )
     expected_previous = layout.path(install.RELEASES_DIR) / previous
     candidate_dir = layout.path(install.RELEASES_DIR) / candidate
     if not expected_previous.is_dir() or expected_previous.is_symlink():
@@ -1079,6 +1147,8 @@ def reconstruct_failure(
     if recovery._sha256(artifact) != sha256:
         raise UpdateError("recovery artifact does not match the supplied verified SHA-256")
     frozen = resolve_pinned_file(candidate_dir / "versions.toml")
+    if frozen.project_version != candidate:
+        raise UpdateError("recorded candidate release does not match its immutable version manifest")
     plan = update.UpdatePlan(
         source_root=candidate_dir,
         root=layout.root,
@@ -1094,11 +1164,36 @@ def reconstruct_failure(
         size=artifact.stat().st_size,
         created_at="explicit-update-rollback",
     )
+    if _checked_recovery_guard(_guard_path(layout), expected_guard) != original_guard:
+        raise UpdateError("update recovery guard changed while its transaction was being inspected")
     return PersistentStateFailure(
         "explicit coherent rollback requested",
         plan=plan,
         verified=verified,
         services_stopped=False,
+        recovery_guard_required=original_guard is not None,
+    )
+
+
+def guarded_failure(*, root: Path = Path("/")) -> PersistentStateFailure:
+    """Read the exact active guard for human recovery, without inventing bindings."""
+    layout = install.Layout(root.resolve())
+    if layout.root == Path("/"):
+        storage.verify()
+    try:
+        state = update_guard.load(path=_guard_path(layout))
+        if state is None:
+            raise UpdateError("no recorded update recovery guard is present")
+        binding = update_guard.recovery_binding(state)
+    except update_guard.UpdateGuardError as exc:
+        raise UpdateError(str(exc)) from exc
+    return reconstruct_failure(
+        Path(binding["recovery_artifact"]),
+        binding["recovery_sha256"],
+        binding["previous_release"],
+        binding["candidate_release"],
+        root=layout.root,
+        require_guard=True,
     )
 
 
@@ -1196,13 +1291,49 @@ def _host_lock() -> Path:
     return install.ensure_lock_path(install.Layout(Path("/")))
 
 
-def host_upgrade_check(*, runner: Runner = cli.run_command) -> tuple[int, bool, str]:
+def host_upgrade_identity() -> tuple[str, str]:
+    """Bind host-maintenance consent to selected code and exact configuration."""
+    storage.verify()
+    try:
+        if update_guard.load() is not None:
+            raise UpdateError("complete recorded update recovery before host maintenance")
+    except update_guard.UpdateGuardError as exc:
+        raise UpdateError("update recovery guard cannot be verified; host maintenance is blocked") from exc
+    _, _, selected = update._current(install.Layout(Path("/")))
+    running = Path(__file__).resolve().parents[1]
+    if running.parent == install.RELEASES_DIR and running != selected:
+        raise UpdateError("selected release changed; reopen the current vwctl before host maintenance")
+    if running.parent == install.RELEASES_DIR and (
+            not install.VWCTL_LINK.is_symlink()
+            or Path(os.readlink(install.VWCTL_LINK)) != install.CURRENT_LINK / "vwctl"):
+        raise UpdateError("installed vwctl launcher is not canonical; finish the supported update handoff before host maintenance")
+    digest = hashlib.sha256()
+    for path in (install.CONFIG_PATH, install.SECRETS_PATH):
+        raw = path.read_bytes()
+        digest.update(len(raw).to_bytes(8, "big"))
+        digest.update(raw)
+    return str(selected), digest.hexdigest()
+
+
+def _host_upgrade_recheck(expected: tuple[str, str] | None) -> tuple[str, str]:
+    current = host_upgrade_identity()
+    if expected is not None and current != expected:
+        raise UpdateError("selected release, configuration or encrypted credentials changed since review; review host maintenance again")
+    return current
+
+
+def host_upgrade_check(
+    *, runner: Runner = cli.run_command, expected_identity: tuple[str, str] | None = None,
+) -> tuple[int, bool, str]:
     if os.geteuid() != 0:
         raise UpdateError("vwctl host-upgrade check must run as root so Ubuntu indexes can be refreshed")
+    identity = _host_upgrade_recheck(expected_identity)
     with cli.mutation_lock(_host_lock()):
+        _host_upgrade_recheck(identity)
         refreshed = runner(["apt-get", "update"])
         if not refreshed.ok:
             raise UpdateError(f"Ubuntu package index refresh failed: {_detail(refreshed)}")
+        _host_upgrade_recheck(identity)
         simulated = runner(["apt-get", "-s", "upgrade"])
         if not simulated.ok:
             raise UpdateError(f"Ubuntu package simulation failed: {_detail(simulated)}")
@@ -1211,19 +1342,30 @@ def host_upgrade_check(*, runner: Runner = cli.run_command) -> tuple[int, bool, 
     return count, reboot, simulated.stdout
 
 
-def host_upgrade_apply(*, runner: Runner = cli.run_command) -> tuple[recovery.VerifiedRecovery, bool]:
+def host_upgrade_apply(
+    *, runner: Runner = cli.run_command, expected_identity: tuple[str, str] | None = None,
+) -> tuple[recovery.VerifiedRecovery, bool]:
     if os.geteuid() != 0:
         raise UpdateError("vwctl host-upgrade apply must run as root")
-    storage.verify()
+    identity = _host_upgrade_recheck(expected_identity)
     config = runtime.load_config()
+    _host_upgrade_recheck(identity)
     verified = recovery.create_recovery(config.offline_recovery_recipient, runner=runner)
     _durable_recovery_artifact(verified)
     with cli.mutation_lock(_host_lock()):
-        storage.verify()
+        _host_upgrade_recheck(identity)
+        if (verified.artifact.stat().st_size != verified.size
+                or recovery._sha256(verified.artifact) != verified.sha256):
+            raise UpdateError("verified application recovery artifact changed before Ubuntu maintenance; no package change started")
         refreshed = runner(["apt-get", "update"])
         if not refreshed.ok:
             raise UpdateError(f"Ubuntu package index refresh failed: {_detail(refreshed)}")
+        _host_upgrade_recheck(identity)
         applied = runner(["apt-get", "-y", "upgrade"])
         if not applied.ok:
-            raise UpdateError(f"Ubuntu package upgrade failed: {_detail(applied)}")
+            raise UpdateError(
+                f"Ubuntu package upgrade failed: {_detail(applied)}; package changes may be partial. "
+                f"Preserve application recovery {verified.artifact} sha256={verified.sha256}; "
+                ".vwrec does not roll back Ubuntu packages. Inspect apt/dpkg and appliance health before retrying."
+            )
     return verified, Path("/var/run/reboot-required").exists()

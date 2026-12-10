@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import cli, install, runtime_health
-from .update_versions import FrozenVersions, UpdateError, resolve_pinned
+from .update_versions import FrozenVersions, UpdateError, frozen_versions_toml, resolve_pinned
 
 CURRENT_HEALTH_SETTLE_SECONDS = runtime_health.SETTLE_SECONDS
 CURRENT_HEALTH_POLL_SECONDS = runtime_health.POLL_SECONDS
@@ -242,11 +242,19 @@ def plan_update(
     except install.InstallError as exc:
         raise UpdateError(str(exc)) from exc
     if current_release == target_release:
-        if _selected_release_content(current_dir) != _selected_release_content(source_root):
-            raise UpdateError(
-                f"candidate release {target_release} differs from the active immutable release; "
-                "bump vaultwarden_oci.version before updating"
-            )
+        installed_content = _selected_release_content(current_dir)
+        expected_content = _selected_release_content(source_root)
+        if installed_content != expected_content:
+            # A supported update installs the exact architecture-frozen manifest,
+            # not the original multi-architecture source manifest. Allow only
+            # that canonical transformation; every other release-owned byte
+            # and path must still match the reviewed source.
+            expected_content["versions.toml"] = frozen_versions_toml(frozen).encode("utf-8")
+            if installed_content != expected_content:
+                raise UpdateError(
+                    f"candidate release {target_release} differs from the active immutable release; "
+                    "bump vaultwarden_oci.version before updating"
+                )
     return UpdatePlan(
         source_root,
         resolved_root,

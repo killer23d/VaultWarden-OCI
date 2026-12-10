@@ -62,17 +62,6 @@ def verified_recovery(root: Path) -> recovery.VerifiedRecovery:
     )
 
 
-def guard_state(verified: recovery.VerifiedRecovery) -> dict[str, object]:
-    return {
-        "schema_version": 1,
-        "recovery_required": True,
-        "candidate_release": "2.0.0",
-        "previous_release": "1.0.0",
-        "recovery_artifact": str(verified.artifact),
-        "recovery_sha256": verified.sha256,
-    }
-
-
 class CandidateExitClassificationTests(unittest.TestCase):
     def test_only_explicit_prestart_exit_is_safe_for_old_code_rollback(self) -> None:
         release = Path("/candidate")
@@ -191,8 +180,16 @@ class InterruptedApplyTests(unittest.TestCase):
             def runner(argv, **_kwargs):
                 return result(argv, 0)
 
-            def engage(**_kwargs):
+            real_engage = update_appliance.update_guard.engage
+            real_clear = update_appliance.update_guard.clear
+
+            def engage(**kwargs):
+                real_engage(**kwargs)
                 events.append("guard")
+
+            def clear(**kwargs):
+                real_clear(**kwargs)
+                events.append("guard-clear")
 
             def switch(_layout, target):
                 self.assertEqual(target, Path("releases/2.0.0"))
@@ -225,8 +222,7 @@ class InterruptedApplyTests(unittest.TestCase):
                 mock.patch.object(update, "_verify_coherent"),
                 mock.patch.object(update_appliance.update_unit_migration, "install_units", return_value={}),
                 mock.patch.object(update_appliance.update_guard, "engage", side_effect=engage),
-                mock.patch.object(update_appliance.update_guard, "load", return_value=guard_state(verified)),
-                mock.patch.object(update_appliance.update_guard, "clear", side_effect=lambda **_kwargs: events.append("guard-clear")),
+                mock.patch.object(update_appliance.update_guard, "clear", side_effect=clear),
                 mock.patch.object(update_appliance, "_switch_current", side_effect=switch),
                 mock.patch.object(update, "_daemon_reload"),
                 mock.patch.object(update, "_gate_activated", side_effect=lambda *_args: events.append("gates")),
@@ -288,9 +284,8 @@ class InterruptedApplyTests(unittest.TestCase):
                 mock.patch.object(update, "_verify_coherent"),
                 mock.patch.object(update_appliance.update_unit_migration, "install_units", return_value={}),
                 mock.patch.object(update_appliance.update_unit_migration, "restore_units"),
-                mock.patch.object(update_appliance.update_guard, "engage"),
-                mock.patch.object(update_appliance.update_guard, "load", return_value=guard_state(verified)),
-                mock.patch.object(update_appliance.update_guard, "clear") as clear_guard,
+                mock.patch.object(update_appliance.update_guard, "engage", wraps=update_appliance.update_guard.engage),
+                mock.patch.object(update_appliance.update_guard, "clear", wraps=update_appliance.update_guard.clear) as clear_guard,
                 mock.patch.object(update_appliance, "_switch_current", side_effect=switch),
                 mock.patch.object(update, "_daemon_reload"),
                 mock.patch.object(update_appliance, "_prove_previous"),

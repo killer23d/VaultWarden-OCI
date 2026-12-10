@@ -38,6 +38,57 @@ def status():
 
 
 class RecoveryPreflightTests(unittest.TestCase):
+    def test_observing_saved_policy_is_explicit_and_does_not_approve_it(self):
+        config = types.SimpleNamespace(offsite_remote=None, local_retention_days=0, remote_retention_days=0)
+        self.assertEqual(preflight.saved_policy(config, observe=False), {
+            "mode": "local-only", "local_retention_days": 0, "remote_retention_days": 0,
+        })
+        config.offsite_remote = "offsite:approved-existing-folder"
+        config.local_retention_days = 30
+        config.remote_retention_days = 90
+        before = vars(config).copy()
+        with self.assertRaisesRegex(preflight.Hold, "local-only"):
+            preflight.saved_policy(config, observe=False)
+        observed = preflight.saved_policy(config, observe=True)
+        self.assertEqual(observed["remote"], config.offsite_remote)
+        self.assertEqual(observed["assessment"], "observed_not_approved")
+        self.assertEqual(observed["remote_access"], "not_tested")
+        self.assertEqual((observed["local_retention_days"], observed["remote_retention_days"]), (30, 90))
+        self.assertEqual(vars(config), before)
+
+    def test_malformed_policy_is_withheld_even_in_observation_mode(self):
+        for remote, local, offsite in (("private\ntext", 0, 0), ([], 0, 0), (None, True, 0), (None, 0, -1)):
+            config = types.SimpleNamespace(offsite_remote=remote, local_retention_days=local, remote_retention_days=offsite)
+            with self.subTest(remote=remote, local=local, offsite=offsite), self.assertRaises(preflight.Hold):
+                preflight.saved_policy(config, observe=True)
+
+    def test_observed_operational_evidence_preserves_limits_and_omits_messages(self):
+        job = {"state": "success_recorded", "boot_scope": "previous_boot", "freshness": "stale",
+               "source_relevance": "different_release", "dispatch": "not_established",
+               "invocation_id": "a" * 32, "message": "private diagnostic must not escape"}
+        jobs = {name.removesuffix(".timer") + ".service": job.copy() for name in preflight.TIMERS}
+        jobs["vaultwarden-oci-dns.service"] = dict(job, state="deferred")
+        payload = {"operational": {"state": "ATTENTION", "reason": "private reason", "jobs": jobs,
+                   "crowdsec": {"boot_reconciliation": dict(job, enabled="disabled"),
+                                "worker": {"invocation_observed": True,
+                                           "fail_open_confirmation": "recorded_for_observed_invocation"}}}}
+        observed = preflight.operational_evidence(payload)
+        self.assertEqual(observed["state"], "ATTENTION")
+        dns = observed["jobs"]["vaultwarden-oci-dns.service"]
+        self.assertEqual(dns["state"], "deferred")
+        self.assertEqual(dns["boot_scope"], "previous_boot")
+        self.assertEqual(dns["source_relevance"], "different_release")
+        self.assertEqual(dns["dispatch"], "not_established")
+        self.assertEqual(observed["provider_readback"], "not_performed")
+        self.assertNotIn("private", json.dumps(observed))
+        for change in (lambda p: p["operational"]["jobs"].pop("vaultwarden-oci-dns.service"),
+                       lambda p: p["operational"]["crowdsec"]["worker"].update(invocation_observed="yes"),
+                       lambda p: p["operational"]["crowdsec"]["boot_reconciliation"].update(invocation_id="unsafe")):
+            invalid = copy.deepcopy(payload)
+            change(invalid)
+            with self.subTest(change=change), self.assertRaises(preflight.Hold):
+                preflight.operational_evidence(invalid)
+
     def test_moving_source_ref_refused_before_host_access(self):
         output = io.StringIO()
         with mock.patch.object(preflight, "console_helper") as helper, redirect_stdout(output):
