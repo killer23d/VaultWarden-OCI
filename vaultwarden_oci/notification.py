@@ -839,6 +839,7 @@ def deliver(
     api_sender: Callable[[RenderedRequest], AttemptResult] | None = None,
     smtp_sender: Callable[..., AttemptResult] = send_smtp,
     state_path: Path = STATE_PATH,
+    before_persist: Callable[[], None] | None = None,
 ) -> DeliveryResult:
     provider_name = getattr(config, "notification_provider", None)
     to_email = getattr(config, "notification_to_email", None)
@@ -874,6 +875,8 @@ def deliver(
             result = DeliveryResult(event_id, provider.provider_id, "https+smtp", "failure", smtp_result.category, _safe_reason(smtp_result.reason), recorded_at)
     else:
         result = DeliveryResult(event_id, provider.provider_id, "https", "failure", api_result.category, _safe_reason(api_result.reason), recorded_at)
+    if before_persist is not None:
+        before_persist()
     persist_result(result, state_path)
     return result
 

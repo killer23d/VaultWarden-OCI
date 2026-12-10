@@ -31,6 +31,23 @@ Do not use broad Docker cleanup, delete appliance state, bypass the dedicated-st
 
 ## First response: collect the appliance view
 
+For an interactive starting point, run:
+
+```bash
+sudo vwctl guide troubleshoot
+```
+
+The guide lists current exceptions in priority order, including simultaneous
+problems. Each entry explains the evidence, impact, prerequisites and supported
+next action. It uses structured observations and stable diagnostic identifiers;
+an unfamiliar check leads to diagnostics rather than a guessed repair.
+Opening it and cancelling do not authorize changes or notification delivery.
+After you select an issue, it reads the current observations again before
+opening the relevant existing guide or diagnostic. A changed release requires
+a fresh session. Unverified storage restricts follow-up to diagnosis; a recovery
+guard directs you to the recorded recovery workflow. Each existing owner keeps
+its own checks and explicit consent.
+
 These commands are safe first checks on an installed host:
 
 ```bash
@@ -455,10 +472,26 @@ journalctl -u 'vaultwarden-oci-notify@*' --no-pager --lines=100
 | Operational notification route not configured | Add `[notifications]` with `provider` and `to_email` plus encrypted `email_api_token`. SMTP alone does **not** enable failure alerts. |
 | Direct SMTP test fails | Check `[smtp]` host, port, TLS mode and sender, plus encrypted `smtp_username` and `smtp_password`. Direct SMTP always validates TLS. |
 | Provider API rejects the message | Check the provider API token, verified sender/domain, recipient and provider-specific options. Permanent/authentication/TLS errors do not qualify for SMTP fallback. |
-| Service failed but no email arrived | Inspect its journal and the notification service. Without `[notifications]`, the `OnFailure` hook deliberately reports `SKIP`. |
+| Service failed but no email arrived | Inspect its journal and the notification service. Without `[notifications]`, the `OnFailure` hook deliberately reports `SKIP`. A supported repeated exception can be suppressed within 24 hours of its last attempt; a suppressed failed attempt is still failed delivery. |
 | DNS failed while local health passed | Inspect `vaultwarden-oci-dns.service` rather than assuming the application is down. |
 
 Use `sudo vwctl config edit` for non-secret settings and `sudo vwctl secrets edit` for credentials. Validate and rerun the failing test. See [Configuration](CONFIGURATION.md#optional-automatic-failure-alerts). Never bypass TLS validation to make a test pass.
+
+### Backup freshness warning while local health passes
+
+The health timer also performs a local receipt observation. A warning about a
+backup older than 36 hours concerns recovery protection; it does not by itself
+mean Vaultwarden or Caddy is unhealthy. Open `sudo vwctl guide troubleshoot`,
+then inspect the backup journal and saved policy. A failed scheduled attempt
+and an older successful receipt are separate observations. A fresh local copy
+does not establish offsite protection for a newly configured destination.
+
+The alert does not upload or verify anything remotely. Investigate the cause
+before deliberately creating another recovery point. Do not edit timestamps,
+move archives, reset service failure or delete suppression state merely to
+make the display green. After an actual successful recovery point is recorded,
+the next local observation can clear its freshness exception. Mailbox arrival,
+current remote presence and offline decryption remain separate checks.
 
 ## Local backup fails
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import socket
 import sys
 from datetime import datetime
-from typing import Mapping
+from typing import Callable, Mapping
 
 from . import cli, dashboard, operations, notification, runtime, secrets, storage
 
@@ -156,6 +156,7 @@ def _deliver_with_transport_context(
     event: str,
     summary: str,
     checks: tuple[str, ...] = (),
+    before_persist: Callable[[], None] | None = None,
 ) -> notification.DeliveryResult:
     """Keep routing in notification.deliver while making the delivered body truthful."""
     provider_name = getattr(config, "notification_provider", None)
@@ -192,6 +193,7 @@ def _deliver_with_transport_context(
         subject=subject,
         text=body(api_transport),
         smtp_sender=smtp_fallback_sender,
+        before_persist=before_persist,
     )
 
 
@@ -242,42 +244,7 @@ def notification_test(*, smtp_only: bool) -> int:
 
 
 def notify_failure(event: str) -> int:
-    """Send the existing systemd failure notification with useful operator context."""
-    if not cli._EVENT.fullmatch(event):
-        print("FAIL: --event must be a bounded systemd event identifier", file=sys.stderr)
-        return 2
-    try:
-        storage.verify()
-        config = runtime.load_config()
-        if not config.notification_provider:
-            print("SKIP: operational notifications are not configured")
-            return 0
-        values = secrets.load(config.offline_recovery_recipient)
-        host = _host()
-        result = _deliver_with_transport_context(
-            event_id=event,
-            config=config,
-            values=values,
-            subject=f"FAILURE: {event} on {host}",
-            service=event,
-            event="systemd OnFailure",
-            summary=f"VaultWarden-OCI systemd unit {event} entered a failed state.",
-            checks=(
-                f"systemctl status '{event}'",
-                f"journalctl -xeu '{event}'",
-            ),
-        )
-    except (
-        storage.StorageError,
-        runtime.RuntimeConfigError,
-        secrets.SecretsError,
-        notification.NotificationError,
-        OSError,
-    ) as exc:
-        print(f"FAIL: operational notification could not be delivered: {exc}", file=sys.stderr)
-        return 1
-    print(
-        f"{'PASS' if result.outcome == 'success' else 'FAIL'}: operational notification "
-        f"provider={result.provider} transport={result.transport} category={result.category}"
-    )
-    return 0 if result.outcome == "success" else 1
+    """Keep the installed presentation route on the shared alert authority."""
+    from . import alerts
+
+    return alerts.notify(event)

@@ -1956,3 +1956,155 @@ Native rc.24 adoption, repeated A2 on the selected corrective release and
 remaining acceptance tests require separately reviewed live scope. A0/A1
 receipts remain rc.23 evidence, not proof that rc.24 is installed or accepted.
 Overall UX-06 HOLD. No integration or publication authorized.
+
+## UX-06 accepted integration reconciliation — December 10, 2026 (America/Vancouver)
+
+This later receipt records the administrator's completed Option B acceptance
+and exact-tree integration. The original rc.23 FAIL and intermediate HOLDs above
+remain evidence for their original observations; they are not rewritten as PASS.
+
+| Identity / validation | Accepted evidence |
+| --- | --- |
+| Candidate / PR | `0754d474d6ab5596f25fdf0b2d5cd3830a914e50`, [PR #449](https://github.com/killer23d/VaultWarden-OCI/pull/449), closed following authorized squash-equivalent integration. |
+| Integration / sole parent | `16961409bbc284799b3eecdd94a8a99faa520c06` / `cf446b5138f0b5e7a606f296b67360f713b92e69`. |
+| Exact candidate and integration tree | `dd08034d5855c47542e2b17a9918b1582c4010ac`; accepted project `0.1.0-rc.24`. |
+| Regression / candidate CI | 923/923 tests; candidate push [48605596158](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48605596158) and PR [48605616670](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48605616670), 18/18 jobs PASS. |
+| Integration CI | [48652233484](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48652233484), 9/9 jobs PASS; 27/27 total. Rechecked at UX-07 entry against the exact accepted head. |
+| Final native evidence | [Final accelerated-timer witness](https://github.com/killer23d/VaultWarden-OCI/pull/449#issuecomment-7601055258); summary SHA-256 `92d341dfad48671e38348e1c27088b7937a9bb3a980619f35ee4626e09397bf6`, nested final verifier `9949adf80fb22fb047363041bc9e4f66d29372235660db59ecf10ef29c9f3f36`, both exit 0. |
+| Final acceptance / integration authority | [Administrator-authorized integration receipt](https://github.com/killer23d/VaultWarden-OCI/pull/449#issuecomment-7601190847), **ACCEPTED — OPTION_B_SCOPE_LIMITED**. |
+
+Native disposable Ubuntu 26.04 ARM64 VM10 successfully adopted the narrow
+rc.24 canonical-manifest correction. The same-source check then correctly
+reported `already_active=true` and `available=false`. All other immutable bytes
+and paths remained strictly verified. Exact source-manifest bytes and the exact
+selected-architecture canonical serialization are the only accepted forms;
+arbitrary semantic equivalence and ignored digest changes remain forbidden.
+
+Separately approved Ubuntu maintenance changed 13 exact package versions,
+verified the pre-maintenance application recovery point and left a clean dpkg
+audit without automatically rebooting. The first readiness HOLD concerned
+execution evidence, not a failed package upgrade. Natural health/DNS completion
+resolved it. The separately approved normal reboot established a different boot
+identity, successful opt-in Worker reconciliation and local invocation-bound
+Fail Open evidence. The guide truthfully retained HOLD while three daily jobs
+still had previous-boot history.
+
+The administrator then authorized temporary runtime-only timer acceleration
+for update-check, backup and maintenance. All three jobs completed; the original
+schedules were restored and verified. There was no clock change or direct
+service start. This establishes accelerated timer execution and restoration,
+not the original daily cadence. Final local readiness, doctor and automation
+passed with five current-boot completed required jobs, 63 immutable files,
+13 units, four timers, healthy runtime, verified dedicated storage and no
+recovery guard. All 33 preceding archives and the original encrypted kit were
+preserved; one scheduled backup produced archive 34. The saved isolated offsite
+policy and zero retention were preserved. These are operator-returned historical
+observations, not direct access to private receipts or a fresh VM10 inspection.
+
+The administrator explicitly accepted six native/evidence limits, retained as
+**NOT RUN or unestablished**, not native PASS or automatically open defects:
+
+1. Legitimate active-guard recovery, wrong offline identity, cancellation,
+   quarantine entrypoint and actual coherent rollback.
+2. Induced native update/maintenance source, configuration and guard drift,
+   and partial package failure.
+3. Public stable same-version discovery, because no stable release was published.
+4. Original daily post-reboot cadence; accelerated completion and schedule
+   restoration were accepted instead.
+5. DNS and update-check source binding and timer-dispatch attribution.
+6. Independent current provider/remote ciphertext readback and fresh offline
+   decryption.
+
+The UX-05 audit also remains valid: exact candidate
+`43352bca705965e166dc4f4541880a3d8d9187d7`, integration
+`cf446b5138f0b5e7a606f296b67360f713b92e69`, tree
+`a6c90ce13b28fef5240a5f3747311a9a58d5eb0b`, sole parent
+`6ecbc7cb421d05cb4caee117e26a9fdf105a4550`, 871/871 regression tests
+and 27/27 CI jobs. Preserve its seven accepted native limits recorded above,
+the original rc.21 DNS regression, and the validated rc.22 correction:
+independent DNS ordering after health, timer-only bounded 60-second lock wait,
+fresh acquired-lock preflight and the existing 90-second execution allowance.
+No new UX-05 implementation defect was established by this audit.
+
+The preserved baseline branch remains `03c3437b2191b052534718d94e2ce96f129c62aa` and default
+`main` remains `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`.
+The original UX-06 branch and ancestry are retained for corrective-transition
+reproducibility. This acceptance did not authorize a release or production
+deployment.
+
+## UX-07 exception-driven troubleshooting and actionable alerts — candidate
+
+The administrator explicitly authorized this stage after the entry-readiness
+review and a repeat audit. This scope supersedes the provisional historical
+UX-07 roadmap row; it does not repeat the already accepted UX-05 workflow.
+Branch `ux/07-exception-troubleshooting` starts at exact accepted integration
+`16961409bbc284799b3eecdd94a8a99faa520c06`. Changed immutable content
+uses project identity `0.1.0-rc.25`. Upstream components, images, addons,
+provider catalog and CI action pins remain unchanged.
+
+### Repeat audit and bounded findings
+
+| Finding | Scope / implementation decision |
+| --- | --- |
+| UX07-F01 — heuristic next-action routing | Replace broad check-prefix and reason-text keyword routing with a bounded structured issue mapping. Unknown evidence receives diagnostic guidance, not guessed repair. |
+| UX07-F02 — missing troubleshooting guide | Add `vwctl guide troubleshoot`: read-only observation, evidence and impact, prerequisites, default cancellation, current-source/current-issue revalidation and explicit transition to the existing owner. |
+| UX07-F03 — insufficient failure-alert context | Explain affected scope, evidence limitations, operational impact and safe supported next actions without embedding raw journal text or credentials. Keep existing transport ownership. |
+| UX07-F04 — no autonomous backup freshness alert | Reuse the scheduled health path for bounded local receipt observation with the existing 36-hour threshold. Request the existing notification template only after releasing the mutation lock; delivery never changes the health result. No cloud poll, backup, new timer or daemon. |
+| UX07-F05 — repeated continuing exceptions | Add narrowly scoped 24-hour reminder/suppression state with new/escalated exception handling, positive recovery and recurrence, and truthful failed-delivery accounting. It is not a mail queue or a replacement for transport retry policy. |
+| UX07-F06 — simultaneous issues truncated | Present all detected issues in deterministic priority order and preserve each issue's evidence and next action. Storage and recovery restrictions govern all follow-up choices. |
+| UX07-F07 — notification storage safety concern | Repeat audit found the installed exact `notify --event` path already checks dedicated storage in `operator_cosmetics.notify_failure`; alternate parsed forms are storage-gated by `update_cli`. This was not a confirmed rc.24 defect. Preserve that safety and cover the added persistent suppression state and revalidation in regression tests. |
+
+The current-predecessor CI pin advances to accepted rc.24. Exact historical
+dev.16-to-dev.17, rc.20/rc.21-to-rc.22 and rc.22/rc.23-to-rc.24
+transitions remain fixed, using the historical target's own harnesses. A later
+version must neither skip the canonical-manifest correction nor silently
+broaden old public predecessor support to the new release.
+
+### Native acceptance boundary and grouped plan — NOT RUN
+
+No UX-07 native host mutation, actual notification delivery, provider mutation,
+merge, release/tag publication or UX-08 implementation is authorized by the
+software implementation scope. Existing Option B limits stay accepted for
+their historical releases; they do not become new candidate PASS evidence.
+
+| Group | Separately authorized evidence to obtain | Boundary |
+| --- | --- | --- |
+| A0/A1 baseline and adoption | Re-read the actual disposable ARM64 host, exact rc.24 files/units/storage/guard/runtime, saved policy and protected artifacts; then review the exact rc.25 owner plan and adopt if approved. | Do not infer current VM10 state from historical receipts; no manual immutable patching or repeated backups solely to make evidence green. |
+| A2/A3 installed guide | Actual installed/NO_COLOR presentation, simultaneous observed issues, read-only opening/cancellation, guarded follow-up and unchanged files/config/policy. | No synthetic guard, broken mount or damaged runtime on populated VM10. |
+| A4/A5 automatic alerts | On separately approved isolated test state, demonstrate genuine freshness/failure detection, duplicate suppression, continuing reminder, recovery and recurrence, delivery failure and mailbox evidence. | Do not age real recovery receipts, change the clock, move/delete archives or send mail without specific approval. Software fixtures do not establish native delivery. |
+| A6 final reconciliation | Exact candidate source/unit/pin preservation, current runtime/doctor/readiness, protected archives/kit/offsite policy and truthful current-source/timer evidence. | Preserve accepted source/dispatch and external-readback limitations; no forced AMD64 native gate or production claim. |
+
+### Software validation and review record
+
+The repeat audit and independent review corrected several candidate-level
+issues before publication: an unknown Doctor WARN must remain advisory; an
+old successful journal entry must not cancel a new failure event; network
+delivery must not retain the shared suppression lock and discard a different
+concurrent alert; fresh offsite history must not hide missing current local
+destination configuration; and an incomplete aggregate status must retain
+sanitized known negative Doctor evidence. The latter was exposed by complete
+regression and fixed without weakening the existing security-display test.
+
+| Validation | Actual result and evidence boundary |
+| --- | --- |
+| Focused alert boundaries | PASS 111/111 tests across new alert cases and existing scheduling, operational evidence, notify routes and transport tests. Real temporary files and flock cover simultaneous distinct alerts, duplicate reservation, recovery during delivery, severity escalation and safe outcome merging; transports are test doubles. |
+| Focused troubleshooting / presentation | PASS 19/19 new troubleshooting tests, 35/35 operations tests and 23/23 existing dashboard tests. Known failures remain visible with incomplete data; raw messages and unknown identifier text are withheld; navigation stays diagnostic-only when evidence is incomplete. |
+| Complete regression | PASS 965/965 on Python 3.12.16, 17.853 seconds. This is software validation, not live ARM64 acceptance. |
+| Static contracts | PASS Python compilation, shell parsing, authoritative help, release-neutral path/content/complexity and local documentation-link audit, YAML parsing of nine jobs and syntax parsing of all 30 workflow run blocks, and whitespace checks. |
+| Current and historical transitions | Isolated current rc.24-to-rc.25 forward success and candidate-owned coherent rollback; exact dev.16-to-dev.17, rc.20/rc.21-to-rc.22 and rc.22/rc.23-to-rc.24 historical harnesses retained and locally exercised. Host/runtime/provider effects are simulated; final exact-head CI repeats these gates. |
+| Release surface | 65 immutable source files, 13 managed units and four timers. All units and provider catalog bytes unchanged. Parsed manifest comparison permits only the project rc.24-to-rc.25 identity change; upstream component/image/addon pins and workflow action pin unchanged. |
+| Exact-head compatibility/security CI | The draft stage PR records its immutable candidate SHA, push and PR workflow runs, job conclusions and final software-validation receipt. Local results do not substitute for that exact-head CI evidence. |
+| Native / external scope | NOT RUN: rc.25 native installation/adoption, actual mailbox delivery/failure, natural 24-hour continuing-reminder cadence, live disruptive storage/guard/source/configuration negatives and live recovery/provider operations. No merge, release/tag, deployment or subsequent stage is authorized. |
+
+Service-failure suppression is explicitly unit/configuration scoped; it does
+not infer a new root cause inside a continuously failing unit. Backup local and
+offsite exceptions retain separate identities and severity. The 24-hour window
+is measured from the last attempt, including incomplete/failed attempts, with
+an eligible observation/event required for a reminder. Provider retry/fallback
+policy is unchanged. The original notification unit's 90-second timeout remains
+the process ceiling; no tighter aggregate transport-time guarantee is claimed.
+
+The software candidate is prepared for review and separately authorized native
+acceptance. Prior Option B decisions remain historical acceptance of their
+specified releases and evidence limits; UX-07 is not accepted or integrated by
+these software results alone.
