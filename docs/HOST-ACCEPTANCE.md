@@ -753,6 +753,38 @@ Then exercise one real built-in operational HTTPS provider success, one document
 
 **PASS:** all four CrowdSec checks pass; IPv4/IPv6 firewall ownership is exactly host INPUT-only; no CrowdSec rule claims `forward`/`DOCKER-USER`; the Worker is local-source-only, boot-disabled, invocation-attested, and Fail-Open-confirmed; the Cloudflare origin filter still exclusively owns Docker/public 443; successful notification API delivery does not invoke SMTP and truthfully labels the API route; eligible transient fallback is bounded and truthfully labelled; direct SMTP is truthfully labelled and uses strict TLS; and auth/TLS/permanent/ambiguous failures remain visible.
 
+### Exception guidance and automatic-alert acceptance
+
+On an explicitly authorized disposable host, record the exact installed
+candidate and verify `sudo vwctl guide troubleshoot` opens read-only, shows
+all observed issues with evidence/impact/prerequisites, defaults to cancel and
+delegates only after fresh source and prerequisite checks. With NO_COLOR the
+same information must remain readable. Existing owners must still ask for
+their own mutation or send consent.
+
+Use separately approved isolated state and test recipients for actual alert
+exercises. Demonstrate local versus configured-offsite freshness using genuine
+receipt provenance and the existing 36-hour threshold; do not age or replace
+the healthy appliance's receipts to manufacture a stale condition. Observe
+the genuine health-timer request and independent notification invocation,
+without a dashboard login or direct manual notification-service start. Record
+health and notification outcomes separately. A freshness alert must not turn
+healthy application services into a failed health job.
+
+Where authorized, verify a new exception, duplicate suppression, a continuing
+reminder after 24 hours, positive recovery and recurrence, and visible delivery
+failure. Do not change the host clock. An accelerated or simulated time fixture
+is software evidence and must be labelled separately from natural native
+cadence. Confirm actual transport labeling and mailbox receipt independently;
+preserve provider retry/fallback classification. Missing/wrong storage, corrupt
+state, configuration/source drift and failure injection require their own
+disposable scope rather than changes to the populated reference appliance.
+
+Finish by reconciling exact source/units, original schedules, saved backup and
+retention policy, protected artifacts/custody and runtime/doctor/readiness.
+Report each unavailable native path as NOT RUN. Historical accepted limits do
+not automatically become defects or candidate validation.
+
 ## 13. Evidence and cleanup
 
 Collect only secret-free evidence: commit/version, architecture/Ubuntu build, storage identity/mount evidence, exact resolved pins, command/result, doctor JSON, artifact hashes, systemd invocation IDs, nftables hook names, reconciliation-marker digest/state (not secret values), and external verification notes. Do not record generated private identities, recovery-kit passphrases, admin plaintext credentials, SMTP passwords, bouncer API keys, or other plaintext secrets as acceptance evidence. Remove acceptance-only hosts/remote objects explicitly and rotate test credentials as appropriate.

@@ -4,17 +4,29 @@ import io
 import fcntl
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from vaultwarden_oci import automation, cli, install, notification, operator_entrypoint, runtime, storage
+from vaultwarden_oci import alerts, automation, cli, install, notification, operator_entrypoint, runtime, storage
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "email-providers.toml"
 
 
 class NotificationOperationsBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        root = Path(folder.name)
+        stack.enter_context(mock.patch.object(alerts, "STATE_PATH", root / "state" / "alerts.json"))
+        stack.enter_context(mock.patch.object(alerts, "LOCK_PATH", root / "alerts.lock"))
+        stack.enter_context(mock.patch.object(alerts, "_binding", return_value=("source", "a" * 64)))
+        stack.enter_context(mock.patch.object(alerts.operations, "_journal_history", return_value=([], "unavailable")))
+        stack.enter_context(mock.patch.object(storage, "verify"))
+
     def config(self, *, notifications: bool = True) -> runtime.RuntimeConfig:
         return runtime.RuntimeConfig(
             domain="vault.example.invalid",

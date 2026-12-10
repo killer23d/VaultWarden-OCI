@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import Callable, Sequence
 
-from . import install, operator_output
+from . import install, operator_output, troubleshooting
 
 RELEASE_ROOT = Path(__file__).resolve().parents[1]
 VWCTL = RELEASE_ROOT / "vwctl"
@@ -171,7 +171,11 @@ def _status() -> dict[str, object]:
     except (OSError, UnicodeError, TypeError, ValueError, subprocess.TimeoutExpired):
         return {"presentation_error": "status data could not be read; verification is incomplete"}
     problem = _status_problem(payload)
-    return {"presentation_error": problem} if problem else payload
+    if problem:
+        # Retain available negative diagnostic evidence, while withholding all
+        # success/availability claims from an incomplete aggregate snapshot.
+        return {"presentation_error": problem, "doctor": troubleshooting.negative_doctor_evidence(_object(payload))}
+    return payload
 
 
 def _state(text: object) -> str:
@@ -253,53 +257,79 @@ def draw_header(payload: dict[str, object]) -> None:
     print(STYLE.info(DIVIDER))
 
 
-def _action_for(check_id: str) -> str:
-    if check_id.startswith(("config.", "secrets.")):
-        return "Configuration: validate configuration and encrypted secrets."
-    if check_id.startswith(("edge.", "crowdsec.")):
-        return "Security and connectivity: inspect protection and the current Worker invocation."
-    if check_id.startswith("recovery."):
-        return "Backup and disaster recovery: inspect policy and verify a recovery point."
-    if check_id.startswith("notification."):
-        return "Automation and alerts: inspect the configured delivery route."
-    return "Diagnose a problem: run Doctor and inspect the relevant journal."
+def _issue_action(issue: troubleshooting.Issue, payload: dict[str, object]) -> str:
+    if payload.get("presentation_error") or not isinstance(payload.get("operational"), dict):
+        return "Obtain a complete current observation first; use Doctor and journals for read-only diagnostic review."
+    if issue.guide and troubleshooting.allowed_guide(issue, payload) is None:
+        blocker = "dedicated storage" if _object(payload.get("storage")).get("state") not in {"ok", "warning"} else "update recovery"
+        return f"Resolve the {blocker} blocker first; use Doctor and journals for read-only diagnostic review."
+    return issue.next_action
 
 
 def _exceptions(payload: dict[str, object], problem: str | None) -> None:
-    operational = _object(payload.get("operational"))
-    outcome = operational.get("state")
-    if problem:
-        print(STYLE.warning(f" WARN: {problem}"))
-        print(STYLE.action(" ACTION: Diagnose a problem -> Doctor; use sudo vwctl status --json for details."))
-    elif outcome == "RECOVERY REQUIRED":
-        print(STYLE.failure(" FAIL: update recovery is required; ordinary start and update apply remain blocked."))
-        print(STYLE.action(" ACTION: Updates and maintenance -> Guided update recovery. If the launcher is quarantined, use the recorded candidate's vwctl update recover."))
-    elif outcome == "SETUP INCOMPLETE":
-        print(STYLE.action(" ACTION: Setup and readiness -> Local readiness; complete the reported prerequisites."))
-    elif outcome == "CRITICAL":
-        print(STYLE.action(" ACTION: Diagnose a problem -> Doctor; resolve the reported failure before normal operation."))
-    elif outcome == "MAINTENANCE / STOPPED":
-        print(STYLE.warning(" WARN: services are stopped; confirm administrator intent before starting."))
-    checks = _object(payload.get("doctor")).get("checks", [])
-    failed = [row for row in checks if isinstance(row, dict) and row.get("status") == "FAIL"] if isinstance(checks, list) else []
-    for row in failed[:4]:
-        check_id = str(row.get("id", "unknown"))
-        print(STYLE.failure(f" FAIL: {check_id} FAIL — {row.get('message', 'details unavailable')}"))
-        print(STYLE.action(" ACTION: " + _action_for(check_id)))
-    if len(failed) > 4:
-        print(STYLE.warning(f" WARN: {len(failed) - 4} more failed checks; open Doctor for the complete report."))
-    if not problem and outcome == "ATTENTION":
-        # Reasons and state come from the accepted read model. These links only
-        # help the human find the owner; they never change the classification.
-        reason = str(operational.get("reason", ""))
-        links = []
-        for word, label in (("automation", "Automation and alerts"), ("execution", "Automation and alerts"),
-                            ("backup", "Backup and disaster recovery"), ("offsite", "Backup and disaster recovery"),
-                            ("update", "Updates and maintenance"), ("notifications", "Automation and alerts"),
-                            ("CrowdSec", "Security and connectivity"), ("maintenance", "Updates and maintenance")):
-            if word in reason and label not in links:
-                links.append(label)
-        print(STYLE.action(" ACTION: Review " + "; ".join(links or ["Setup and readiness", "Diagnose a problem"]) + "."))
+    observed = {**payload, "presentation_error": problem} if problem else payload
+    issues = troubleshooting.classify(observed)
+    for issue in issues:
+        color = STYLE.failure if issue.severity == "CRITICAL" else STYLE.warning
+        print(color(f" {issue.severity}: {issue.title} [{issue.id}]"))
+        print(" EVIDENCE: " + issue.evidence[0])
+        print(STYLE.action(" ACTION: " + _issue_action(issue, observed)))
+    if issues:
+        print(STYLE.info(" INFO: Open Guided troubleshooting for evidence, impact and prerequisites for every exception."))
+
+
+def _troubleshoot() -> int:
+    """Observe first; a selection navigates to an existing owner, never repairs."""
+    _ensure_selected()
+    payload = _status()
+    issues = troubleshooting.classify(payload)
+    print(STYLE.header(" Guided troubleshooting "))
+    print("INFO: read-only local observation; current external state is not verified.")
+    if not issues:
+        print("INFO: no targeted exception is present in this observation. Public ingress and off-host custody still require separate verification.")
+        return 0
+    for index, issue in enumerate(issues, 1):
+        color = STYLE.failure if issue.severity == "CRITICAL" else STYLE.warning
+        print(color(f"  [{index}] {issue.title} ({issue.severity})"))
+    choice = _prompt("Issue number to inspect (Enter cancels): ")
+    _ensure_selected()
+    if not choice:
+        _cancelled()
+        return 0
+    if not choice.isascii() or not choice.isdecimal() or len(choice) > 6 or not 1 <= int(choice) <= len(issues):
+        print("HOLD: select a displayed issue number; no operation was started.")
+        return 2
+    issue = issues[int(choice) - 1]
+    print(STYLE.header(f" {issue.title} "))
+    for fact in issue.evidence:
+        print(" Evidence: " + fact)
+    print(" Impact: " + issue.impact)
+    print(" Prerequisites: " + issue.prerequisites)
+    print(" Next action: " + _issue_action(issue, payload))
+    route = troubleshooting.allowed_guide(issue, payload)
+    if route is None:
+        print("INFO: this observation permits diagnostic review. No corrective operation is selected.")
+    else:
+        print(f"INFO: continue to the existing {route} guide; it owns any further consent and verification.")
+    if not _confirm("Continue to the existing guide?" if route else "Open the diagnostic menu?"):
+        return 0
+    # Reading status is not consent for a repair. Re-observe after the decision,
+    # and refuse stale navigation if the issue or blocking prerequisites changed.
+    current = _status()
+    _ensure_selected()
+    current_issue = next((row for row in troubleshooting.classify(current) if row.id == issue.id), None)
+    old_guard = _object(_object(payload.get("operational")).get("update_guard")).get("state")
+    new_guard = _object(_object(current.get("operational")).get("update_guard")).get("state")
+    if (current_issue is None or current_issue.severity != issue.severity
+            or troubleshooting.allowed_guide(current_issue, current) != route
+            or _object(payload.get("storage")).get("state") != _object(current.get("storage")).get("state")
+            or old_guard != new_guard):
+        print("HOLD: the issue or its prerequisites changed; reopen troubleshooting to review the current observation.")
+        return 2
+    if route:
+        return guide([route], nested=True)
+    diagnostics_menu()
+    return 0
 
 
 def draw_status(payload: dict[str, object]) -> None:
@@ -487,8 +517,9 @@ def diagnostics_menu() -> None:
             print("INFO: writes a protected, sanitized local support archive; review it before sharing.")
             _command_screen("Sanitized support bundle", ["support-bundle"])
         elif choice == "6": _command_screen("Exact installed versions", ["versions"])
+        elif choice == "7": guide(["troubleshoot"], nested=True)
     _menu("Diagnose a problem", (("1", "Doctor"), ("2", "Vaultwarden logs"), ("3", "Caddy logs"),
-                                ("4", "Choose system journal"), ("5", "Create sanitized support bundle"), ("6", "Exact versions")), handle)
+                                ("4", "Choose system journal"), ("5", "Create sanitized support bundle"), ("6", "Exact versions"), ("7", "Guided troubleshooting")), handle)
 
 
 def recovery_menu() -> None:
@@ -775,9 +806,9 @@ def _release_changed(exc: ReleaseChanged) -> int:
 def guide(argv: Sequence[str] | None = None, *, nested: bool = False) -> int:
     args = list(argv or [])
     if args in (["--help"], ["-h"]):
-        print("Usage: sudo vwctl guide [backup|verify|retention|restore|offsite|recovery-kit|setup|security|automation|notifications|update|update-recovery|host-maintenance|reboot]\nGuided access to existing operation owners.")
+        print("Usage: sudo vwctl guide [backup|verify|retention|restore|offsite|recovery-kit|setup|security|automation|notifications|update|update-recovery|host-maintenance|reboot|troubleshoot]\nGuided access to existing operation owners.")
         return 0
-    if len(args) > 1 or (args and args[0] not in {"restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention", "security", "automation", "notifications", "update", "update-recovery", "host-maintenance", "reboot"}):
+    if len(args) > 1 or (args and args[0] not in {"restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention", "security", "automation", "notifications", "update", "update-recovery", "host-maintenance", "reboot", "troubleshoot"}):
         print("FAIL: choose an operation listed by sudo vwctl guide --help", file=sys.stderr)
         return 2
     if os.geteuid() != 0:
@@ -788,6 +819,8 @@ def guide(argv: Sequence[str] | None = None, *, nested: bool = False) -> int:
         return 1
     try:
         _ensure_selected()
+        if args == ["troubleshoot"]:
+            return _troubleshoot()
         if args and args[0] in {"update", "update-recovery", "host-maintenance", "reboot"}:
             if not _installed_context():
                 print("HOLD: use the installed sudo vwctl guide for updates and host maintenance.")
@@ -824,7 +857,7 @@ def guide(argv: Sequence[str] | None = None, *, nested: bool = False) -> int:
                   ("security", "Security and Worker reboot recovery"), ("automation", "Activate or suspend scheduling"),
                   ("notifications", "Configure and test notification routes"), ("update", "Review and apply an application update"),
                   ("update-recovery", "Recover a guarded application update"), ("host-maintenance", "Review Ubuntu host maintenance"),
-                  ("reboot", "Prepare for reboot or verify after reboot")),
+                  ("reboot", "Prepare for reboot or verify after reboot"), ("troubleshoot", "Review current exceptions and safe next actions")),
                   lambda choice: guide([choice], nested=True))
         return 0
     except ReleaseChanged as exc:
@@ -845,7 +878,7 @@ def draw_main_menu() -> None:
                        ("5/u", "Updates and maintenance"), ("6/c", "Configuration"),
                        ("7/d", "Diagnose a problem"), ("8", "Advanced operations")):
         print(f"  [ {STYLE.action(key)} ] {label}")
-    print(f"\n  [ {STYLE.action('g')} ] Guided operations   [ {STYLE.failure('e/q')} ] Exit")
+    print(f"\n  [ {STYLE.action('t')} ] Guided troubleshooting   [ {STYLE.action('g')} ] Guided operations   [ {STYLE.failure('e/q')} ] Exit")
     print(STYLE.info(" Shortcuts: k credential kit; n email tests. Submenus: b back. Ctrl-C/EOF closes the console."))
 
 
@@ -865,7 +898,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "3": security_menu, "x": security_menu, "4": automation_menu, "a": automation_menu,
         "5": update_menu, "u": update_menu, "6": config_menu, "c": config_menu,
         "7": diagnostics_menu, "d": diagnostics_menu, "8": advanced_menu,
-        "g": lambda: guide([], nested=True), "k": recovery_kit_menu, "n": notification_menu,
+        "g": lambda: guide([], nested=True), "t": lambda: guide(["troubleshoot"], nested=True), "k": recovery_kit_menu, "n": notification_menu,
     }
     notice = ""
     try:

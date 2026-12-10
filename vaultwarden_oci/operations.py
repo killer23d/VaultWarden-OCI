@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -609,13 +610,39 @@ def _job_evidence(payload: dict[str, object]) -> dict[str, object]:
     return jobs
 
 
-def _backup_evidence(
-    config: runtime.RuntimeConfig | None, storage_ok: bool, jobs: dict[str, object],
+def backup_freshness_evidence(
+    config: runtime.RuntimeConfig | None, storage_ok: bool,
+    *, paths: recovery.RecoveryPaths | None = None,
 ) -> dict[str, object]:
+    """Read at most one small local receipt; never run rclone or probe a provider.
+
+    The caller establishes storage before inspecting persistent state. This is
+    also the narrow observation used by scheduled health; it shares the existing
+    36-hour classification and exact saved-destination matching with the UI.
+    """
+    paths = paths or recovery.RecoveryPaths()
     remote = config.offsite_remote if config is not None else None
     policy = "unknown" if config is None else "offsite_enabled" if remote else "local_only"
     unknown = {"state": "unknown", "verified_at": None}
-    receipts = recovery.backup_receipt_evidence(remote) if storage_ok else {"local": unknown, "offsite": unknown}
+    receipts = {"local": unknown, "offsite": unknown}
+    if storage_ok:
+        state: dict[str, object] = {"schema_version": 1, "state_error": True}
+        try:
+            descriptor = os.open(paths.state_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            try:
+                info = os.fstat(descriptor)
+                if stat.S_ISREG(info.st_mode) and info.st_size <= 65536:
+                    raw = os.read(descriptor, 65537)
+                    decoded = json.loads(raw) if len(raw) <= 65536 else None
+                    if isinstance(decoded, dict):
+                        state = decoded
+            finally:
+                os.close(descriptor)
+        except FileNotFoundError:
+            state = {"schema_version": 1}
+        except (OSError, ValueError, UnicodeError, RecursionError):
+            pass
+        receipts = recovery.backup_receipt_evidence(remote, paths, state=state)
     local = _receipt_status(receipts["local"])
     offsite_history = _receipt_status(receipts["offsite"])
     if config is None or not storage_ok:
@@ -630,23 +657,30 @@ def _backup_evidence(
         offsite_state = "never_verified"
     else:
         offsite_state = "unknown"
+    return {
+        "policy": policy, "destination": remote, "local": local,
+        "offsite": {"state": offsite_state, "historical_receipt": offsite_history},
+        "freshness_seconds": _RECOVERY_WARN_AGE,
+        "remote_current_presence": "not_established", "offline_decryption": "not_established",
+    }
+
+
+def _backup_evidence(
+    config: runtime.RuntimeConfig | None, storage_ok: bool, jobs: dict[str, object],
+) -> dict[str, object]:
+    evidence = backup_freshness_evidence(config, storage_ok)
+    remote, policy = evidence["destination"], evidence["policy"]
     destination_state = "not_configured" if policy == "local_only" else "not_established"
     if storage_ok and remote:
         ok, _ = recovery.rclone_local_diagnostics(remote)
         destination_state = "configured_locally" if ok else "not_established"
     job = _object(jobs.get("vaultwarden-oci-backup.service"))
     return {
-        "policy": policy,
-        "destination": remote,
+        **evidence,
         "destination_state": destination_state,
         "destination_connectivity": "not_established",
-        "local": local,
-        "offsite": {"state": offsite_state, "historical_receipt": offsite_history},
         "scheduled_job": job.get("state", "unknown"),
         "scheduled_job_dispatch": job.get("dispatch", "not_established"),
-        "freshness_seconds": _RECOVERY_WARN_AGE,
-        "remote_current_presence": "not_established",
-        "offline_decryption": "not_established",
     }
 
 

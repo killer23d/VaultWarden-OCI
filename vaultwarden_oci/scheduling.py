@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-from . import cli, install, runtime, storage, update_guard
+from . import alerts, cli, install, runtime, storage, update_guard
 
 # Existing unit timeouts include these waits plus their execution budgets.
 # An overlong update/backup remains an explicit inability to observe/execute,
@@ -93,6 +93,7 @@ def main(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
     release: str | None = None
     started = False
+    backup_observation = False
     try:
         if os.geteuid() != 0:
             raise SchedulingError("scheduled jobs require sudo/root")
@@ -102,6 +103,16 @@ def main(argv: Sequence[str]) -> int:
             release = _preflight()
             started = True
             code = _run(args.job)
+            if args.job == "health":
+                try:
+                    backup_observation = alerts.backup_check_needed()
+                except Exception:
+                    print("WARN: bounded backup freshness observation is unavailable; inspect Doctor and the health journal.", file=sys.stderr)
+        if backup_observation:
+            try:
+                alerts.request_backup_check()
+            except Exception:
+                print("WARN: backup alert dispatch is unavailable; health outcome is unchanged.", file=sys.stderr)
         _result(args.job, "completed" if code == 0 else "failed", release)
         return code
     except KeyboardInterrupt:

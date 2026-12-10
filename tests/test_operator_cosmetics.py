@@ -1,14 +1,28 @@
 from __future__ import annotations
 
 import io
+import tempfile
 import unittest
+from contextlib import ExitStack
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from vaultwarden_oci import notification, operator_cosmetics, operator_entrypoint
+from vaultwarden_oci import alerts, notification, operator_cosmetics, operator_entrypoint
 
 
 class OperatorCosmeticsTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        root = Path(folder.name)
+        stack.enter_context(mock.patch.object(alerts, "STATE_PATH", root / "state" / "alerts.json"))
+        stack.enter_context(mock.patch.object(alerts, "LOCK_PATH", root / "alerts.lock"))
+        stack.enter_context(mock.patch.object(alerts, "_binding", return_value=("source", "a" * 64)))
+        stack.enter_context(mock.patch.object(alerts.operations, "_journal_history", return_value=([], "unavailable")))
+
     def _healthy_payload(self) -> dict[str, object]:
         return {
             "runtime": {"overall": "running", "services": []},
@@ -164,7 +178,7 @@ class OperatorCosmeticsTests(unittest.TestCase):
             "SKIP: operational notifications are not configured",
             output.getvalue(),
         )
-        verify_storage.assert_called_once_with()
+        verify_storage.assert_called_once()
         load_config.assert_called_once_with()
         load_secrets.assert_not_called()
         deliver.assert_not_called()
@@ -223,7 +237,7 @@ class OperatorCosmeticsTests(unittest.TestCase):
                 ["notify", "--event", "vaultwarden-oci-health.service"]
             )
         self.assertEqual(code, 1)
-        self.assertIn("provider rejected request", error.getvalue())
+        self.assertIn("operational notification could not be completed", error.getvalue())
         deliver.assert_called_once()
 
     def test_operator_entrypoint_notify_invalid_event_stays_usage_failure(self) -> None:

@@ -460,8 +460,8 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("menu", help="open the interactive administrator console")
     guide = commands.add_parser("guide", help="choose an available guided operation")
     guide.add_argument(
-        "workflow", nargs="?", choices=("restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention", "security", "automation", "notifications", "update", "update-recovery", "host-maintenance", "reboot"),
-        help="guide setup, recovery, security, automation, updates or host maintenance",
+        "workflow", nargs="?", choices=("restore", "offsite", "recovery-kit", "setup", "backup", "verify", "retention", "security", "automation", "notifications", "update", "update-recovery", "host-maintenance", "reboot", "troubleshoot"),
+        help="guide troubleshooting, setup, recovery, security, automation, updates or host maintenance",
     )
 
     config = commands.add_parser("config", help="validate or safely edit operator configuration")
@@ -997,34 +997,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"FAIL: {exc}", file=sys.stderr)
             return 1
     if args.command == "notify":
-        from . import notification, runtime, secrets
-        if not _EVENT.fullmatch(args.event):
-            print("FAIL: --event must be a bounded systemd event identifier", file=sys.stderr)
-            return 2
-        try:
-            config = runtime.load_config()
-            if not config.notification_provider:
-                print("SKIP: operational notifications are not configured")
-                return 0
-            values = secrets.load(config.offline_recovery_recipient)
-            result = notification.deliver(
-                event_id=args.event,
-                config=config,
-                secrets=values,
-                subject=f"[VaultWarden-OCI] systemd failure: {args.event}",
-                text=(
-                    f"VaultWarden-OCI systemd unit {args.event} entered a failed state.\n"
-                    f"Inspect the host journal with: journalctl -u {args.event}"
-                ),
-            )
-        except (runtime.RuntimeConfigError, secrets.SecretsError, notification.NotificationError, OSError) as exc:
-            print(f"FAIL: operational notification could not be delivered: {exc}", file=sys.stderr)
-            return 1
-        print(
-            f"{'PASS' if result.outcome == 'success' else 'FAIL'}: operational notification "
-            f"provider={result.provider} transport={result.transport} category={result.category}"
-        )
-        return 0 if result.outcome == "success" else 1
+        from . import alerts
+
+        return alerts.notify(args.event)
     if args.command == "doctor":
         checks = doctor_checks()
         payload = doctor_payload(checks)

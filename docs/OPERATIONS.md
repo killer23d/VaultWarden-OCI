@@ -72,6 +72,7 @@ retrying; an interrupted command may already have performed part of its work.
 
 ```bash
 sudo vwctl guide
+sudo vwctl guide troubleshoot
 sudo vwctl guide backup
 sudo vwctl guide verify
 sudo vwctl guide retention
@@ -93,6 +94,7 @@ calling existing guided owners:
 
 | Guide | Existing operation | Required decision and next check |
 | --- | --- | --- |
+| `troubleshoot` | Current structured appliance observations and the existing diagnostic/guided owners | Review every detected exception, its evidence, impact and prerequisites. Choose one supported next action; the guide rechecks current observations before opening it. Enter cancels. The selected owner retains its own mutation consent. |
 | `backup` | `vwctl recovery configure`, existing offsite owner and backup pipeline | Choose local-only or an exact offsite destination. Missing root credentials can open the supported `rclone config` workflow with separate consent. `ENABLE` saves publication; a first backup requires its own `BACKUP` confirmation. |
 | `verify` | `vwctl recovery verify` with the shared local/remote picker | Select an archive and provide the matching offline identity or encrypted kit. Records cryptographic verification without replacing live data; this is not a populated-host restore. |
 | `retention` | `vwctl recovery retention` and the authoritative config/retention owners | Inspect measured sizes, labelled projections and exact current deletion candidates. `SAVE` changes policy only; existing successful-backup retention applies later. Zero keeps indefinitely. |
@@ -405,6 +407,60 @@ journalctl -u 'vaultwarden-oci-notify@*' --no-pager --lines=100
 If the operational route is unconfigured, the first test cannot send via a provider and automatic failure hooks skip. A successful direct SMTP test does **not** mean alerts are enabled. CyberPersons 503 qualifies as status-only transient, unlike 429 and 500. Permanent, TLS, authentication and ambiguous provider errors are not silently hidden with fallback.
 
 Vaultwarden-only `smtp.embed_images` and `smtp.accept_invalid_*` do not weaken the appliance's direct-SMTP TLS checks. A Vaultwarden Admin-panel SMTP test returning HTTP 429 plus a JavaScript JSON parse error can be a Caddy rate-limit response rather than SMTP rejection.
+
+### Automatic exceptions and continuing reminders
+
+When operational notifications are configured, the existing scheduled health
+path observes local backup verification receipts using the same 36-hour
+freshness threshold as status. A missing, stale, invalid or failed local
+receipt needs attention. Configured offsite protection is assessed separately,
+and only a receipt for the exact saved destination applies. Deliberate
+local-only policy is not an offsite failure. This observation does not contact
+rclone or a cloud provider, create a backup, decrypt an archive or prove that a
+remote object still exists.
+
+The health owner releases its mutation lock before requesting the existing
+notification service. That service reads the current policy and receipts
+again before deciding what to send. Its notification result does not change
+the local-health exit code or turn stale backup evidence into an application
+outage. A genuine health or DNS failure retains its independent existing
+failure hook. There is no additional timer, daemon or mail queue.
+
+For backup freshness and the supported scheduled-unit failure events, a new
+exception, escalation or changed policy scope can send immediately. Repeated
+observations of the same exception are suppressed for 24 hours from the last
+attempt. The next eligible observation or event after that window can send a
+continuing reminder. A failed attempt also starts the window, preventing an
+unavailable mail route from being retried every five minutes; the failed
+outcome remains a failure, not successful delivery. Each actual attempt still
+uses the existing bounded HTTPS retry and eligible SMTP fallback policy.
+Explicit operator tests keep their original behavior and consent.
+
+Service-failure suppression tracks the unit and current configuration. A
+changing diagnosis within one continuously failing unit remains within that
+unit's episode; use the current troubleshooting view for its individual
+diagnostic findings. Local and offsite backup freshness use separate issue
+identities and severity. Distinct issues can deliver concurrently: the short
+state lock is released before a network attempt, and its completion updates
+only the matching attempt's metadata.
+
+Positively established recovery clears that exception's suppression history;
+a recurrence can therefore send immediately. Missing or unknown evidence
+does not prove recovery. Generic/lifecycle events outside the supported
+suppression set retain their existing delivery behavior. A 24-hour policy is
+not a new scheduler: a unit that produces no further eligible event is not
+promised a new reminder exactly 24 hours later.
+
+Messages identify the affected scope, observed evidence, impact, prerequisites
+and supported next action. They omit raw journal content, credentials and
+recovery object destinations. A transport success remains acceptance by that
+transport, not independent mailbox confirmation. Review the notification
+journal for suppressed attempts, unavailable evidence or delivery failure:
+
+```bash
+journalctl -u 'vaultwarden-oci-notify@*' --no-pager --lines=100
+sudo vwctl guide troubleshoot
+```
 
 ## Backups, offsite copies, and restore
 
