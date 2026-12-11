@@ -2368,3 +2368,47 @@ push/PR CI and separately authorized native acceptance. CI run references,
 implementation SHA and PR reference belong in the subsequent non-self-referential
 receipt and external PR handover. No new stable version or native mutation is
 implied by these local tests.
+
+### Exact implementation-head CI receipt — 2026-12-11
+
+Implementation head `b12777a22d4a19e95526074c13a8b71556a101dc`, tree
+`ab3cb2d02b3c7c88be83bc5411c575073521153a`, is the single-parent child of
+accepted base `79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7`.
+[Draft PR #452](https://github.com/killer23d/VaultWarden-OCI/pull/452)
+targets `v3` exclusively from `ux/09-integrated-acceptance`.
+
+- [Push CI 48890980608](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48890980608):
+  **9/9 jobs PASS**, exact head and branch independently checked, attempt 1.
+- [PR CI 48891046131](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48891046131):
+  **9/9 jobs PASS**, exact head and branch independently checked, attempt 1.
+- Both runs' individual job conclusions were checked. Quality-unit,
+  Ubuntu 26.04 compatibility and native ARM64 compatibility, Caddy build/config,
+  admin exact-image, CrowdSec package, Resolute security, recovery crypto/ZIP and
+  Docker packet integrations all succeeded. PR quality-unit job `150357372846`
+  independently reports **984/984 tests, 19.079 seconds**. These automated
+  integrations are not native disposable-host acceptance.
+
+Changed files are the five current manuals (`HOST-ACCEPTANCE`, `INSTALL`,
+`OPERATIONS`, `RECOVERY`, `TROUBLESHOOTING`), this development ledger,
+`tests/host-acceptance/README.md`, `guided-recovery-preflight.py`,
+`tests/test_administrator_documentation.py` and
+`tests/test_guided_recovery_preflight.py`. The complete integrated diff review
+included all 44 changed test/instrument paths as well as the production owners,
+documentation and packaging/CI paths. No installed immutable content changes.
+
+This later receipt commit changes only the ledger. Its own exact head, tree and
+push/PR CI are supplied in the PR/handover after independent verification,
+avoiding self-reference. Before any native session, use that frozen instrument
+commit and checksums while retaining the exact historical installed source as a
+separate expectation. Prepared copy-and-paste launchers combine VM10 baseline,
+console and handover, and separately inspect a named blank-data ARM64 host.
+Their current scope is read-only; mutation-session details remain blocked until
+host, disk, test credentials/domain, destination and permitted operations are
+identified and approved.
+
+**Software implementation validation: PASS at the stated head. Stage/release
+verdict: HOLD for mandatory integrated native evidence.** No live mutation,
+integration, stable-version selection, release publication, tag or production
+deployment has been performed. Next action is to review PR #452 and the grouped
+read-only host inventories, then authorize only the concrete disposable-host
+mutation session whose prerequisites and boundaries have been verified.
