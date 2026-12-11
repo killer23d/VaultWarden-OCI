@@ -65,14 +65,17 @@ def _status_exit_code(payload: Mapping[str, object]) -> int:
     if notification_state.get("state") == "failure":
         return 1
 
-    edge_state = payload.get("edge")
-    if not isinstance(edge_state, dict):
-        return 1
-    checks = edge_state.get("checks")
-    if not isinstance(checks, list):
-        return 1
-    if any(isinstance(check, dict) and check.get("status") == "FAIL" for check in checks):
-        return 1
+    # Captured human status checks both security groups. Do not inherit
+    # the wider Doctor or automation aggregate exit.
+    for group in ("edge", "crowdsec"):
+        security = payload.get(group)
+        if not isinstance(security, dict):
+            return 1
+        checks = security.get("checks")
+        if not isinstance(checks, list):
+            return 1
+        if any(isinstance(check, dict) and check.get("status") == "FAIL" for check in checks):
+            return 1
     return 0
 
 

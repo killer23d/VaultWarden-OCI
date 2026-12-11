@@ -17,6 +17,7 @@ class OperationsHelpRoutingTests(unittest.TestCase):
             ["secrets", "--help"],
             ["timers", "--help"],
             ["support-bundle", "--help"],
+            ["handover", "--help"],
         ):
             with self.subTest(argv=argv):
                 with (

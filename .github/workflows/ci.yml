@@ -57,14 +57,14 @@ jobs:
           PYTHONPATH=/tmp/vwoci-transition-predecessor python3 /tmp/vwoci-transition-candidate/tests/acceptance_previous_update.py install-previous /tmp/vwoci-transition-predecessor "$transition_handoff_host"
           PYTHONPATH=/tmp/vwoci-transition-candidate python3 /tmp/vwoci-transition-candidate/tests/acceptance_predecessor_controller_handoff.py /tmp/vwoci-transition-candidate "$transition_handoff_host"
 
-          # Separately prove the exact accepted rc.24 predecessor can update to
+          # Separately prove the exact accepted rc.25 predecessor can update to
           # this candidate. The preserved baseline branch is not the current
           # supported predecessor. Advance this pin only with acceptance of a
           # new predecessor, never by guessing from a moving branch. Documentation-
           # only and other non-release changes intentionally retain the same
           # versions.toml project version and therefore have no distinct release
           # transition for this acceptance harness to exercise.
-          previous_ref=16961409bbc284799b3eecdd94a8a99faa520c06
+          previous_ref=76af92e2b45479afed1bcb406191a2cbee16bde1
           git worktree add --detach /tmp/vwoci-previous "$previous_ref"
 
           previous_version="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["vaultwarden_oci"]["version"])' /tmp/vwoci-previous/versions.toml)"
@@ -92,7 +92,7 @@ jobs:
       - name: Historical corrective release predecessor transitions
         run: |
           # Preserve the accepted rc.20/rc.21 -> rc.22 correction as its exact
-          # historical transition, separately from rc.24 -> the current source.
+          # historical transition, separately from the current predecessor transition.
           # A later project version must neither skip this evidence nor silently
           # broaden the old predecessor promise to the new candidate.
           correction_source="$(mktemp -d /tmp/vwoci-corrective-source.XXXXXX)"
@@ -141,6 +141,7 @@ jobs:
         run: |
           ./vwctl --help >/dev/null
           ./vwctl doctor --help >/dev/null
+          ./vwctl handover --help >/dev/null
           ./vwctl update --help >/dev/null
           ./vwctl recovery --help >/dev/null
           ./vwctl recovery-kit --help >/dev/null
