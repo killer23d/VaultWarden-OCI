@@ -30,6 +30,7 @@ class OperatorCosmeticsTests(unittest.TestCase):
             "automation": {"overall": "FAIL"},
             "notification": {"state": "never"},
             "edge": {"checks": [{"status": "PASS"}]},
+            "crowdsec": {"checks": [{"status": "PASS"}]},
         }
 
     def test_status_reuses_authoritative_operations_payload_and_dashboard_renderer(self) -> None:
@@ -60,6 +61,38 @@ class OperatorCosmeticsTests(unittest.TestCase):
         payload["edge"] = {"checks": [{"status": "PASS"}]}
         payload["runtime"] = {"overall": "degraded", "services": []}
         self.assertEqual(operator_cosmetics._status_exit_code(payload), 1)
+
+    def test_crowdsec_only_failure_matches_captured_security_boundary(self) -> None:
+        from vaultwarden_oci import cli, operations, runtime, recovery, edge, storage
+        payload = self._healthy_payload()
+        payload["crowdsec"] = {"checks": [{"status": "FAIL"}]}
+        payload["doctor"] = {"overall": "FAIL"}
+        with (
+            mock.patch.object(operations, "status_payload", return_value=payload),
+            mock.patch.object(operator_cosmetics.dashboard, "draw_header"),
+            mock.patch.object(operator_cosmetics.dashboard, "draw_status"),
+            mock.patch.object(operator_entrypoint.sys, "stdout", SimpleNamespace(isatty=lambda: True)),
+        ):
+            self.assertEqual(operator_entrypoint._cosmetic_override(["status"]), 1)
+        with (
+            mock.patch.object(runtime, "status", return_value=("running", [])),
+            mock.patch.object(storage, "verify"),
+            mock.patch.object(recovery, "status_rows", return_value=[]),
+            mock.patch.object(notification, "status_row", return_value={"state": "never", "transport": "-", "detail": "-"}),
+            mock.patch.object(edge, "doctor_checks", return_value=[
+                cli.DoctorCheck("edge.cloudflare.iptables", "PASS", "ok"),
+                cli.DoctorCheck("crowdsec.firewall", "FAIL", "failed"),
+            ]),
+            mock.patch("sys.stdout", new_callable=io.StringIO),
+        ):
+            self.assertEqual(cli.main(["status"]), 1)
+        with (
+            mock.patch.object(operations, "status_payload", return_value=payload),
+            mock.patch("sys.stdout", new_callable=io.StringIO),
+        ):
+            self.assertEqual(cli.main(["status", "--json"]), 1)
+        payload["crowdsec"] = {"checks": [{"status": "WARN"}]}
+        self.assertEqual(operator_cosmetics._status_exit_code(payload), 0)
 
     def test_json_status_keeps_machine_owner(self) -> None:
         self.assertIsNone(operator_entrypoint._cosmetic_override(["status", "--json"]))

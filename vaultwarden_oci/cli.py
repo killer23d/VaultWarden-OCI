@@ -478,6 +478,7 @@ def _parser() -> argparse.ArgumentParser:
 
     readiness = commands.add_parser("readiness", help="read-only local deployment foundations and evidence limits")
     readiness.add_argument("--json", action="store_true")
+    commands.add_parser("handover", help="read-only sanitized administrator handover and evidence limits")
 
     logs = commands.add_parser("logs")
     logs.add_argument("service", nargs="?", choices=("vaultwarden", "caddy"))
@@ -744,6 +745,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "readiness":
         from . import operations
         return operations.readiness_command(machine=args.json)
+    if args.command == "handover":
+        from . import handover
+        return handover.command()
     if args.command == "timers":
         from . import operations
         return operations.timers_command(machine=args.json)

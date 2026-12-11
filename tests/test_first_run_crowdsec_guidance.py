@@ -32,13 +32,16 @@ class FirstRunCrowdSecGuidanceTests(unittest.TestCase):
             "ACTION run: sudo vwctl doctor after start has materialized the runtime and Cloudflare origin policy",
             "ACTION verify trusted local HTTPS; separately authorize sudo vwctl dns update before publishing traffic",
             "ACTION run: sudo vwctl backup to create and verify the first application recovery point",
-            "ACTION only after verified backup, healthy foundations and explicit consent to ongoing DNS writes, enable persistent automation with: sudo systemctl enable --now vaultwarden-oci.target",
+            "ACTION only after verified backup and healthy foundations, review ongoing DNS writes and saved backup policy with: sudo vwctl guide automation",
             "ACTION run: sudo vwctl timers",
-            "ACTION run: sudo vwctl update check to seed the initial update-status snapshot",
+            "ACTION run: sudo vwctl update check for manual discovery; it does not persist scheduled history",
         )
         positions = [rendered.index(item) for item in ordered]
         self.assertEqual(positions, sorted(positions))
         self.assertNotIn("when doctor is ready", rendered)
+        self.assertNotIn("systemctl enable --now", rendered)
+        self.assertNotIn("seed the initial update-status snapshot", rendered)
+        self.assertGreater(rendered.index("sudo vwctl handover"), positions[-1])
         self.assertIn("sudo vwctl notification test --smtp", rendered)
         self.assertLess(rendered.index("sudo vwctl dns update --dry-run"), rendered.index("sudo vwctl start"))
         self.assertLess(

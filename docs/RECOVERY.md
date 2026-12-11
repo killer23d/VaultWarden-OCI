@@ -7,6 +7,19 @@ VaultWarden-OCI has two different recovery artifacts:
 
 They are not interchangeable. **First-install checklist:** keep the verified encrypted recovery-kit ZIP **off the server**, keep its passphrase **separately**, and create a `.vwrec` after the first healthy start. The kit contains the offline private recovery identity needed to unlock backup material. A backup without a matching usable identity may be unrecoverable.
 
+## Evidence and custody checklist
+
+Use `sudo vwctl handover` for the local evidence summary, then `sudo vwctl guide backup` or `sudo vwctl guide verify` for protection review. Keep these four observations separate:
+
+| Evidence | What it establishes |
+| --- | --- |
+| Local receipt | Recorded local backup verification and freshness, not survival of disk loss |
+| Offsite receipt | Historical upload/download checksum verification for the recorded destination, not current remote presence |
+| Offline-key verification | Selected ciphertext decrypts with the matching independently held identity, not a completed restore |
+| Disposable restore exercise | The observed recovery scope worked on the test host, not a blanket guarantee of future recovery |
+
+Keep the encrypted kit off-host, its passphrase separately, the matching offline Age private identity under offline custody, and a separately protected way to regain root rclone access. The rclone configuration is in neither recovery artifact. Do not send these materials as part of handover.
+
 ## What a `.vwrec` contains
 
 | Included | Explicitly excluded |

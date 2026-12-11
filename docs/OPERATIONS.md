@@ -6,6 +6,23 @@ These operations apply to supported Ubuntu 24.04 LTS Noble and Ubuntu 26.04 LTS 
 
 **OCI administrator access:** Before using SSH or changing network rules, consult [Cloud Shell network modes and private-only SSH](OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md). Use Cloud Shell Public Network for GitHub clones, OCI Service Network for provider readback, and Private Network Access for authenticated SSH to the approved VM **private IPv4**. Do not open public TCP22 as a troubleshooting workaround; independently verify all attached security lists and NSGs. The documented P8T private SSH correction is accepted only for its disposable host, not a reusable automatic network change.
 
+## Administrator lifecycle
+
+- Install on reviewed immutable source and dedicated storage; follow the installed `sudo vwctl guide setup` for first activation.
+- After activation use `sudo vwctl handover` and `sudo vwctl readiness` to review observations and outstanding responsibilities. The latter separately probes trusted loopback HTTPS; neither approves a site deployment.
+- Normal scheduling runs unattended through systemd. Use `sudo vwctl menu` for occasional review, `sudo vwctl guide` for maintenance, `sudo vwctl guide troubleshoot` for failures, and `sudo vwctl guide restore` for approved recovery.
+- For a lost server, use the distinct [disaster recovery procedure](RECOVERY.md#lost-server-disaster-recovery) and separate off-host custody.
+
+### Administrator handover
+
+```bash
+sudo vwctl handover
+```
+
+Or use **Setup and readiness → Administrator handover**. This human-readable report selects fields from the installed version manifest and existing operational observations. It includes the configured Vault URL, platform, operational state, backup policy and receipt history, retention, scheduling and invocation evidence, optional notification readiness and Worker boot opt-in. It withholds raw diagnostics, keys, credentials, remote destinations and internal identifiers. Treat the Vault hostname itself as site information when sharing the report.
+
+Exit 0 means the selected local operational observation is OPERATIONAL with no blocking Doctor/runtime/storage/guard or identity problem; exit 1 reports attention, failure or incomplete observation. A successful report is not `readiness` PASS or a cryptographic/provider attestation. Historical receipts and current boot/source/dispatch evidence remain distinct. The standard backup cadence is not proof of effective override settings; use `vwctl timers` and review the actual systemd schedule when needed. No backup, DNS write, mail, configuration change or attestation is authorized by opening the report.
+
 ## Dashboard
 
 Open the console from the installed CLI:
@@ -38,7 +55,7 @@ results, and logs available in the menus.
 
 | Menu | Administrator objective |
 | --- | --- |
-| Setup and readiness | Inspect local foundations and complete the supported first-start steps. |
+| Setup and readiness | Inspect local foundations, complete first activation and open the sanitized administrator handover. |
 | Backup and disaster recovery | Create, list, verify, or restore application recovery points; manage saved offsite publishing and the separate credential kit. |
 | Security and connectivity | Diagnose origin, DNS, and CrowdSec protection; perform explicitly selected supported changes. |
 | Automation and alerts | Inspect actual execution; deliberately activate/resume or suspend schedules, review Worker boot opt-in, configure alerts and explicitly test delivery. |

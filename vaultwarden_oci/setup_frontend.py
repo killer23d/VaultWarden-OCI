@@ -268,9 +268,11 @@ def _print_post_handoff_next_actions(*, credentials_ready: bool = True) -> None:
     ui.action("run: sudo vwctl doctor after start has materialized the runtime and Cloudflare origin policy")
     ui.action("verify trusted local HTTPS; separately authorize sudo vwctl dns update before publishing traffic")
     ui.action("run: sudo vwctl backup to create and verify the first application recovery point")
-    ui.action("only after verified backup, healthy foundations and explicit consent to ongoing DNS writes, enable persistent automation with: sudo systemctl enable --now vaultwarden-oci.target")
+    ui.action("only after verified backup and healthy foundations, review ongoing DNS writes and saved backup policy with: sudo vwctl guide automation")
     ui.action("run: sudo vwctl timers")
-    ui.action("run: sudo vwctl update check to seed the initial update-status snapshot")
+    ui.action("run: sudo vwctl update check for manual discovery; it does not persist scheduled history")
+    ui.info("Wait for the scheduled update-check service to record its own result. Previous-release history can be stale; no stable candidate is not a discovery failure.")
+    ui.action("run: sudo vwctl handover after activation to review protection and remaining responsibilities")
     ui.info("A post-start doctor WARN for unconfigured offsite/rclone recovery is expected until offsite application recovery is configured; any FAIL still requires action.")
 
 

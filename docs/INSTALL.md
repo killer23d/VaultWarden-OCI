@@ -68,11 +68,11 @@ In the Ubuntu terminal:
 ```bash
 sudo apt-get update
 sudo apt-get install -y git
-git clone --branch v2 --single-branch https://github.com/killer23d/VaultWarden-OCI.git
+git clone --branch v3 --single-branch https://github.com/killer23d/VaultWarden-OCI.git
 cd VaultWarden-OCI
 ```
 
-The branch is explicit because the repository's default branch is a different implementation.
+Use this moving branch only for disposable development evaluation. Before running setup, select the exact reviewed commit, verify its SHA and clean checkout, and inspect `versions.toml`; do not assume the branch tip is authorized. The preserved baseline and default branch are different development histories.
 
 **For a separately approved immutable software release, use the following
 *alternative* clone instead of the development-branch example above**
@@ -90,7 +90,7 @@ git status --porcelain
 Verify the resulting commit against the approved release record before
 running `setup.sh`. A blank status output means the checkout is clean,
 **not** that the candidate passed host acceptance. There is no approved
-stable tag implied by the placeholder.
+stable tag implied by the placeholder. If an approved commit rather than a tag was supplied, clone the repository without the moving-branch shortcut, run `git checkout --detach '<APPROVED_COMMIT_SHA>'`, and compare `git rev-parse HEAD` to that full approved SHA. Do not run setup if the identity or version pins differ.
 
 Inspect storage **without changing it**:
 
@@ -148,6 +148,8 @@ The guide uses the existing validated credential editors. If a single exact prot
 Only PUBLISH authorizes moving public DNS to the displayed exact plan. A changed plan requires renewed consent. The guide refuses remote publication or pruning and requires current local backup evidence before enabling schedules. ENABLE separately authorizes persistent systemd automation, whose health timer also launches DNS synchronization that can move public traffic. Final readiness can remain incomplete until scheduled execution is observed. Neither loopback verification nor local recovery receipts prove external network protection or disaster recovery. Use the equivalent documented manual steps below if needed. If a key handoff fails, **secure the exact transient key before reboot**; do not rerun with a new key for already-encrypted secrets. Generated-custody setup refuses to create another offline identity when configuration, encrypted secrets or a previous transient setup workspace exists. Continue with the existing identity and supported recovery-kit handoff; this refusal does not delete or regenerate any key. See [Recovery](RECOVERY.md#recovery-kit-export-and-first-run-handoff).
 
 ## 5. Review and validate settings
+
+The installed `sudo vwctl guide setup` is the normal first-activation path. Sections 5–7 are the advanced exact-command reference, not a second required workflow to replay after the guide has completed. Resume the guide to observe current state rather than repeating successful mutations.
 
 If setup did not already complete the editors (for example, when you supplied a pre-existing public offline recovery recipient), run:
 
@@ -267,7 +269,10 @@ sudo vwctl guide automation
 sudo vwctl automation enable --yes
 sudo vwctl timers
 sudo vwctl update check
+sudo vwctl handover
 ```
+
+The manual check discovers an application candidate but does not seed persisted scheduled history. Wait for the real scheduled update-check service; previous-release evidence can be stale and no published stable candidate is not a discovery failure. Handover is a read-only local report, not a new backup, mail test or provider check. It does not establish external reachability, off-host custody or deployment approval.
 
 The five-minute health timer launches **separate** local-health and Cloudflare DNS services; DNS failures cannot hide the local health state. The separate DNS service retries/debounces temporary network errors, while hard configuration/record errors fail immediately. Applying appliance updates is still **manual**.
 

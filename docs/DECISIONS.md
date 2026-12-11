@@ -284,3 +284,7 @@ Keep the durable documentation set small. Update current authorities instead of 
 **Decision:** Normal product/repository surfaces are release-neutral. Do not leave product-generation names, branch-stage names, preview labels, or implementation-stage labels in normal runtime/docs/file names. Genuine technical schema/archive format version numbers remain valid.
 
 The repository follows this release-neutral end state; future changes must not reintroduce stage-era naming into normal product surfaces.
+
+## Administrator handover and evidence boundary
+
+The guided CLI is the normal novice interface; supported exact-command and noninteractive forms remain available. The human-readable `vwctl handover` report is a read-only presentation over the selected immutable manifest and existing observed operational state. Use explicit allowlists rather than exporting raw status/configuration or redacting a full dump. Do not persist new attestations, introduce another owner, query providers solely for a handover, or interpret an operational observation as deployment approval. Report historical, source/boot/dispatch, current verification and administrator custody responsibilities separately. The separate readiness and support-diagnostic facilities remain authoritative for their own scopes.

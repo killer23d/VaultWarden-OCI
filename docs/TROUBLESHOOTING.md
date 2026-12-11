@@ -31,6 +31,8 @@ Do not use broad Docker cleanup, delete appliance state, bypass the dedicated-st
 
 ## First response: collect the appliance view
 
+Use `sudo vwctl handover` for a sanitized local summary; it may return nonzero when it reports an exception or incomplete evidence. For investigation, use the existing guide and Doctor rather than interpreting report generation as a repair. Manual update discovery does not refresh scheduled history; a stale previous-release receipt or absence of a published stable candidate is not by itself a discovery failure. If a recovery guard is present, follow the printed installed-owner recovery path and never manually switch the release symlink or delete the guard.
+
 For an interactive starting point, run:
 
 ```bash

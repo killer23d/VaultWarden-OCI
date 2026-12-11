@@ -2,6 +2,10 @@
 
 VaultWarden-OCI keeps a small explicit trust boundary: one supported Ubuntu 24.04 Noble or Ubuntu 26.04 Resolute appliance host, mandatory dedicated persistent storage, immutable release code, root-owned operator config, SOPS/Age encrypted credentials, volatile plaintext runtime material, Cloudflare-restricted public origin ingress, a closed notification catalog, and explicit recovery/update boundaries.
 
+## Administrator access and evidence
+
+For OCI use the [private-only SSH procedure](OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md); independently verify the site-specific security lists/NSGs, public Cloudflare HTTPS, non-Cloudflare origin denial and absence of public SSH. A healthy local appliance is not proof of external enforcement. `sudo vwctl handover` is a local report with only allowlisted fields; it is not a fresh provider readback. Optional CrowdSec boot reconciliation is separately consented and does not make the upstream Worker boot-enabled; a new invocation needs its own policy and Fail Open evidence. Review the configured hostname before sharing a report.
+
 ## Secrets and privilege
 
 `/etc/vaultwarden-oci/config.toml` is the single durable non-secret operator configuration authority. `/etc/vaultwarden-oci/secrets.sops.yaml` is the encrypted credential authority. The root-only operational Age private identity stays on the appliance. The separate offline recovery private identity is never persistent server state: it normally stays off-host, but terminal-driven first-run setup, including `--auto`, may generate it only in root-owned volatile `/run` storage when no `--offline-recipient` was supplied. Only its public recipient is configured; the private identity enters the verified encrypted recovery kit and is removed from host-side volatile storage only after successful custody handoff. Fully headless setup must receive an existing public recipient. If an operator supplies `--offline-recipient` explicitly, that recipient is authoritative and setup must not silently generate or substitute another identity. Plaintext credentials do not belong in config, release metadata, ordinary logs, argv, or `.vwrec` artifacts.

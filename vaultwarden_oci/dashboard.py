@@ -503,8 +503,10 @@ def setup_menu() -> None:
         elif choice == "4":
             guide(["setup"], nested=True)
             _press_enter()
+        elif choice == "5": _command_screen("Administrator handover", ["handover"])
     _menu("Setup and readiness", (("1", "Local readiness"), ("2", "Check foundations (Doctor)"),
-                                  ("3", "Application start, stop, restart and status"), ("4", "Continue first-run setup")), handle)
+                                  ("3", "Application start, stop, restart and status"), ("4", "Continue first-run setup"),
+                                  ("5", "Administrator handover")), handle)
 
 
 def diagnostics_menu() -> None:

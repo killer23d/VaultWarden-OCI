@@ -42,6 +42,10 @@ Cloudflare/CrowdSec unit tests cover project parsing/policy; actual origin packe
 
 `vwctl doctor` tests stable check IDs, PASS/WARN/FAIL/SKIP classification, JSON shape/exit behavior, and secret-free output rather than exact human prose.
 
+## Administrator journey and handover
+
+Exercise documented CLI and guide routing, console entry and cancellation, first-run order, status exit semantics, and sanitized handover using real authoritative payload shapes and hostile/missing field fixtures. The report must remain read-only, including failure paths; it must not print raw exceptions, secrets, identifiers or remote locations. Distinguish recorded completion from timer dispatch and current source; do not claim external checks from local evidence. Preserve exact predecessor and historical corrective transition coverage. For native acceptance, group read-only baseline/adoption and installed reporting on the populated disposable ARM64 witness, and first-install/custody/restore on separately authorized blank-data ARM64 hosts. No induced destructive state changes merely to remove prior accepted limits.
+
 ## Required validation statement
 
 Every PR/release report states behavior changed, exact tests run, tests not run and why, real-host/provider/architecture evidence, any new test/support file and its ownership reason, and out-of-scope follow-ups. Never convert unavailable destructive/external evidence into `PASS`.

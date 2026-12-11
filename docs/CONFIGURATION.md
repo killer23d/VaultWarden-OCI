@@ -4,6 +4,8 @@ VaultWarden-OCI has one durable non-secret operator authority: `/etc/vaultwarden
 
 This is deliberately a **curated appliance contract**, not a generic pass-through for every Vaultwarden, Caddy, Docker, Cloudflare, CrowdSec, rclone, or systemd option. Storage paths, database paths, logging destinations, proxy trust, Cloudflare origin filtering, container limits, service identities, CrowdSec ownership, and experimental upstream features remain appliance-owned because exposing them would create competing authorities or unsafe combinations.
 
+The normal human path is `sudo vwctl menu` or `sudo vwctl guide`; exact commands below remain supported for reviewed advanced operations. `sudo vwctl handover` reports retention and publication policy without exposing credentials or remote paths. Configuration of root rclone alone does not authorize publication; optional operational alerts are separate from required application SMTP, and persistent automation requires explicit consent to recurring DNS synchronization.
+
 ## Editing and applying changes
 
 Use the supported validated transactions:
