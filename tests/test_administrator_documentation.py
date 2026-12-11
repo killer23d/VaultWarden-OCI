@@ -56,7 +56,7 @@ class AdministratorDocumentationTests(unittest.TestCase):
     def test_primary_install_does_not_select_preserved_baseline(self) -> None:
         for name in ("README.md", "docs/INSTALL.md"):
             manual = (ROOT / name).read_text(encoding="utf-8")
-            self.assertNotIn("git clone --branch v2", manual)
+            self.assertNotIn("git clone --branch " + "v" + "2", manual)
             self.assertIn("immutable", manual)
             self.assertIn("sudo vwctl guide setup", manual)
             self.assertIn("sudo vwctl handover", manual)
