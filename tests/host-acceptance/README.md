@@ -43,6 +43,56 @@ as the installed expectation before adoption. Record the command exit code and
 receipt checksum separately; PASS here is a bounded baseline inventory, not
 update/recovery acceptance or permission to mutate the host.
 
+### Group compatible observations
+
+Use `guided-recovery-preflight.py --observe-saved-policy --console-smoke` to
+combine the exact installed baseline with the six existing console exit/default-No
+checks. All existing explicit host, source, version, Ubuntu, storage UUID, domain
+and file/unit count arguments remain required. The option does not start a guided
+operation; it reuses the existing bounded PTY checks and discards terminal text.
+Without `--console-smoke`, the baseline does not open the console.
+
+The receipt's `console_smoke` result is separate from its overall verdict.
+`inventory_comparison` declares schema and scope, counts shared entries, and
+lists added, missing and changed paths without publishing their values or
+digests. Matching shared keys does not prove full preservation: six matching
+entries compared with 13 entries is expanded scope and `full_match=false`.
+Full unchanged source/custody, storage and absent-guard checks are still required
+for the overall baseline PASS. A baseline PASS is not completed recovery,
+current provider protection, off-host custody or a fully accepted release.
+
+Prepare each one-shot from an exact repository commit and independently supplied
+SHA-256 pins, including companion scripts. Verify with
+`sha256sum --check --strict` before execution; malformed checksum input is HOLD,
+not a reason to bypass verification. Require the selected host and passwordless
+`sudo -n`, use isolated Python (`/usr/bin/python3 -B -I`), and keep JSON receipts
+under a private `0700` directory with `0600` files. Print only an allowlisted
+summary, exit status and receipt checksum for the administrator to paste back.
+Never collect secrets, private identities, ZIP passphrases or raw vault content.
+
+Group first-install/custody/security work on a separately authorized blank-data
+host, and installed observation on the populated witness. The existing
+`production-new-host-preflight.py --purpose fresh-install` is the blank-host
+owner; do not run an installed baseline on an empty host or reinstall the
+populated witness. Use `https_readiness.py` for bounded trusted loopback HTTPS
+after an authorized first start. Public ingress and direct-origin denial still
+need independent external observations.
+
+If an observed scheduled job is active, preserve that initial receipt. Inspect
+its existing invocation/start/timeout information and take a bounded later
+read-only observation; do not poll until green, restart a service, clear a
+failure or accelerate a timer without separate approval. Keep both receipts.
+`running_or_active` does not establish normal progress, completion, current
+source or natural dispatch. A failed, blocked, deferred, stale, unknown or
+unresolved observation remains explicit; a later result does not rewrite it.
+
+Reboot necessarily has pre-reboot and post-reconnect parts. Record the original
+boot identity and protected baseline before separately authorized reboot, then
+verify resulting state without manual startup. Every mutation session must name
+its host, exact installed/candidate source and approved operations before a
+checksum-pinned launcher is issued. Grouping reduces copy-and-paste work; it
+does not combine distinct consent boundaries.
+
 Permanent source-level and integration acceptance for the software
 lives in `tests/test_*.py`, `tests/acceptance_*.py`,
 `tests/acceptance_edge_packet.sh` and GitHub CI. The software
