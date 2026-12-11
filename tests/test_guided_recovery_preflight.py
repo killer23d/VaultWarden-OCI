@@ -8,7 +8,7 @@ import json
 import tempfile
 import types
 import unittest
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -38,6 +38,37 @@ def status():
 
 
 class RecoveryPreflightTests(unittest.TestCase):
+    def test_inventory_comparison_distinguishes_scope_from_shared_preservation(self):
+        before = {f"unit-{index}": ("private snapshot value", index) for index in range(6)}
+        after = {f"unit-{index}": ("private snapshot value", index) for index in range(13)}
+        result = preflight.compare_inventory(before, after)
+        self.assertEqual(result["schema_version"], 1)
+        self.assertEqual((result["before_entries"], result["after_entries"], result["shared_entries"]), (6, 13, 6))
+        self.assertTrue(result["shared_unchanged"])
+        self.assertEqual(result["scope_change"], "expanded")
+        self.assertEqual(len(result["added_paths"]), 7)
+        self.assertEqual((result["missing_paths"], result["changed_paths"]), ([], []))
+        self.assertFalse(result["full_match"])
+        self.assertNotIn("private snapshot value", json.dumps(result))
+
+    def test_inventory_changes_missing_and_new_entries_never_report_full_match(self):
+        before = {"unchanged": (1,), "changed": (2,), "missing": (3,)}
+        after = {"unchanged": (1,), "changed": (4,), "added": (5,)}
+        result = preflight.compare_inventory(before, after)
+        self.assertEqual(result["scope_change"], "mixed")
+        self.assertFalse(result["shared_unchanged"])
+        self.assertEqual(result["changed_paths"], ["changed"])
+        self.assertEqual(result["missing_paths"], ["missing"])
+        self.assertEqual(result["added_paths"], ["added"])
+        self.assertFalse(result["full_match"])
+        reduced = preflight.compare_inventory(before, {"unchanged": (1,)})
+        self.assertEqual(reduced["scope_change"], "reduced")
+        self.assertTrue(reduced["shared_unchanged"])
+        self.assertFalse(reduced["full_match"])
+        identical = preflight.compare_inventory(before, before.copy())
+        self.assertEqual(identical["scope_change"], "unchanged")
+        self.assertTrue(identical["full_match"])
+
     def test_observing_saved_policy_is_explicit_and_does_not_approve_it(self):
         config = types.SimpleNamespace(offsite_remote=None, local_retention_days=0, remote_retention_days=0)
         self.assertEqual(preflight.saved_policy(config, observe=False), {
@@ -221,6 +252,124 @@ class RecoveryPreflightTests(unittest.TestCase):
                     self.assertEqual(material.stat(), before)
                     material.unlink()
                     workspace.rmdir()
+
+
+class GroupedBaselineTests(unittest.TestCase):
+    @contextmanager
+    def installed_baseline(self):
+        """Isolate host reads while exercising the real baseline orchestration."""
+        from vaultwarden_oci import install, operations, runtime, storage
+
+        helper = preflight.console_helper()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            selected = root / "release"
+            selected.mkdir()
+            (selected / "vwctl").write_text("fixture", encoding="utf-8")
+            state = root / "state"
+            state.mkdir()
+            identity = storage.StorageIdentity("aaaa-bbbb", "ext4", "/dev/fixture", "/fixture")
+            config = types.SimpleNamespace(domain="example.invalid", offsite_remote=None,
+                                           local_retention_days=0, remote_retention_days=0)
+            args = [
+                "--expected-host", "disposable", "--expected-sha", "a" * 40,
+                "--source", str(ROOT), "--expected-version", install.load_versions(ROOT / "versions.toml").version,
+                "--expected-os", "26.04", "--expected-files", "1", "--expected-units", str(len(install.SYSTEMD_UNITS)),
+                "--storage-uuid", identity.uuid, "--domain", config.domain,
+            ]
+            with (
+                mock.patch.object(preflight, "console_helper", return_value=helper),
+                mock.patch.object(preflight.sys, "path", list(preflight.sys.path)),
+                mock.patch.object(helper, "native_host", return_value=types.SimpleNamespace(pw_name="fixture")),
+                mock.patch.object(helper, "verified_source"),
+                mock.patch.object(helper, "verify_installation", return_value=(selected, "exact_source_manifest", [selected])),
+                mock.patch.object(helper, "snapshot", return_value={"protected": ("private fingerprint",)}),
+                mock.patch.object(helper, "read_command", return_value=types.SimpleNamespace(returncode=0, stdout=json.dumps(status()))),
+                mock.patch.object(helper, "smoke_cases", return_value=(("exit_only", ["fixed-console"], b"q\n", ("expected marker",)),)),
+                mock.patch.object(helper, "terminal", return_value=(0, "expected marker PRIVATE_TERMINAL_OUTPUT")),
+                mock.patch.object(install, "STATE_DIR", state),
+                mock.patch.object(install, "read_os_release", return_value={"VERSION_ID": "26.04"}),
+                mock.patch.object(operations, "_REQUIRED_FOUNDATIONS", ("storage.dedicated",)),
+                mock.patch.object(runtime, "load_config", return_value=config),
+                mock.patch.object(storage, "verify", return_value=identity),
+                mock.patch.object(preflight, "protected_files"),
+                mock.patch.object(preflight, "metadata_inventory", return_value={"count": 1, "bytes": 20}),
+                mock.patch.object(preflight, "require_no_plaintext_workspaces"),
+            ):
+                yield args, helper, storage, state
+
+    def run_baseline(self, args):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = preflight.main(args)
+        return code, json.loads(output.getvalue())
+
+    def test_default_baseline_does_not_open_console_and_revalidates_storage(self):
+        with self.installed_baseline() as (args, helper, storage, _state):
+            code, receipt = self.run_baseline(args)
+            self.assertEqual((code, receipt["verdict"]), (0, "PASS"))
+            helper.smoke_cases.assert_not_called()
+            helper.terminal.assert_not_called()
+            self.assertEqual(receipt["console_smoke"], {"requested": False, "result": "NOT RUN", "checks": []})
+            self.assertEqual(storage.verify.call_count, 2)
+            self.assertEqual(helper.verified_source.call_count, 2)
+            self.assertTrue(receipt["inventory_comparison"]["full_match"])
+            self.assertTrue(receipt["immutable_and_custody_unchanged"])
+
+    def test_optional_console_reuses_verified_cases_and_never_returns_terminal_text(self):
+        with self.installed_baseline() as (args, helper, storage, _state):
+            code, receipt = self.run_baseline([*args, "--console-smoke"])
+            self.assertEqual((code, receipt["verdict"]), (0, "PASS"))
+            helper.smoke_cases.assert_called_once()
+            helper.terminal.assert_called_once_with(["fixed-console"], b"q\n")
+            self.assertEqual(receipt["console_smoke"], {
+                "requested": True, "result": "PASS",
+                "checks": [{"name": "exit_only", "result": "PASS", "exit_code": 0}],
+            })
+            self.assertNotIn("PRIVATE_TERMINAL_OUTPUT", json.dumps(receipt))
+            self.assertNotIn("private fingerprint", json.dumps(receipt))
+            self.assertEqual(storage.verify.call_count, 2)
+
+    def test_failed_console_stays_hold_and_still_checks_protected_state(self):
+        with self.installed_baseline() as (args, helper, storage, _state):
+            helper.terminal.return_value = (1, "PRIVATE_FAILURE_DETAIL")
+            code, receipt = self.run_baseline([*args, "--console-smoke"])
+            self.assertEqual((code, receipt["verdict"], receipt["console_smoke"]["result"]), (2, "HOLD", "HOLD"))
+            self.assertEqual(receipt["console_smoke"]["checks"], [])
+            self.assertTrue(receipt["immutable_and_custody_unchanged"])
+            self.assertEqual(helper.snapshot.call_count, 2)
+            self.assertEqual(storage.verify.call_count, 2)
+            self.assertEqual(helper.verified_source.call_count, 2)
+            self.assertNotIn("PRIVATE_FAILURE_DETAIL", json.dumps(receipt))
+
+    def test_changed_or_expanded_protected_scope_blocks_successful_console(self):
+        for after in ({"protected": ("changed",)}, {"protected": ("private fingerprint",), "new": (1,)}, {}):
+            with self.subTest(after=after), self.installed_baseline() as (args, helper, _storage, _state):
+                helper.snapshot.side_effect = [{"protected": ("private fingerprint",)}, after]
+                code, receipt = self.run_baseline([*args, "--console-smoke"])
+                self.assertEqual((code, receipt["verdict"]), (2, "HOLD"))
+                self.assertFalse(receipt["immutable_and_custody_unchanged"])
+                self.assertFalse(receipt["inventory_comparison"]["full_match"])
+                self.assertEqual(receipt["console_smoke"]["result"], "PASS")
+
+    def test_storage_or_guard_drift_after_console_prevents_pass(self):
+        for drift in ("storage", "guard"):
+            with self.subTest(drift=drift), self.installed_baseline() as (args, helper, storage, state):
+                original = storage.verify.return_value
+                def recheck(*, runner):
+                    if helper.terminal.called:
+                        if drift == "guard":
+                            (state / "update-recovery-required.json").write_text("{}", encoding="utf-8")
+                        else:
+                            return storage.StorageIdentity("cccc-dddd", "ext4", "/dev/other", "/fixture")
+                    return original
+                storage.verify.side_effect = recheck
+                code, receipt = self.run_baseline([*args, "--console-smoke"])
+                self.assertEqual((code, receipt["verdict"]), (2, "HOLD"))
+                if drift == "storage":
+                    self.assertEqual(receipt["dedicated_storage"], "HOLD")
+                else:
+                    self.assertEqual(receipt["recovery_guard"], "present")
 
 
 if __name__ == "__main__":

@@ -316,7 +316,9 @@ journalctl -u vaultwarden-oci-dns.service --no-pager --lines=100
 | Temporary HTTPS/network error | Check outbound access. The timed service defers the first two consecutive temporary failures, then fails on the third. |
 | Read-back mismatch | Inspect the exact record in Cloudflare; do not force an update or disable proxying. |
 
-**Only after the intended new vault has started**, synchronize the DNS record and check health:
+**Only after the intended new vault has started and trusted local HTTPS is
+verified**, review the exact dry-run plan and separately authorize the public
+DNS change before synchronizing the record:
 
 ```bash
 sudo vwctl dns update
@@ -331,13 +333,17 @@ DNS runs independently of local health: a failing DNS unit does not automaticall
 **Diagnose:**
 
 ```bash
-sudo vwctl edge refresh
 sudo vwctl doctor --json
+journalctl -u vaultwarden-oci-maintenance.service --no-pager --lines=100
 ```
 
 **Interpretation:** Caddy trusted-proxy handling and the host `DOCKER-USER` Cloudflare-only origin filter are separate controls. A failed origin-policy refresh is not permission to expose origin TCP/443 directly.
 
-**Correction:** restore network access/current Cloudflare ranges or the bounded safe last-known-good path. Do not remove the fail-closed filter.
+**Correction:** restore network access/current Cloudflare ranges or the bounded
+safe last-known-good path. After reviewing that scope, explicitly authorize
+`sudo vwctl edge refresh` to fetch validated ranges and update the host filter.
+That command is a mutation, not a read-only diagnostic. Do not remove the
+fail-closed filter.
 
 **Verify:** `edge.cloudflare.cidrs` and `edge.cloudflare.iptables` pass.
 
@@ -442,19 +448,28 @@ sudo vwctl crowdsec status
 systemctl status crowdsec-cloudflare-worker-bouncer.service --no-pager
 ```
 
-**Correction:**
+**Correction:** use `sudo vwctl guide security` to distinguish a clean inactive
+Worker from an active attested invocation and from failed or unattested state.
+Only a clean inactive Worker may be deliberately started through the supported
+owner after explicit consent:
 
 ```bash
 sudo vwctl crowdsec remediation-start
 ```
 
-Then set **every bouncer-created Worker Route for the current invocation to Fail Open in Cloudflare** and attest that exact invocation:
+For the newly started or already active **policy-attested** invocation, set
+**every bouncer-created Worker Route for that invocation to Fail Open in
+Cloudflare** and attest that exact invocation. An active Worker does not need
+another start just to verify Fail Open:
 
 ```bash
 sudo vwctl crowdsec confirm-fail-open
 ```
 
-Do not reuse an old confirmation and do not rerun the entire CrowdSec setup merely to re-arm a boot-disabled Worker.
+Failed or active-but-unattested state requires diagnosis; confirmation cannot
+substitute for missing source-policy attestation. Do not reuse an old confirmation,
+reset a failure to bypass the guide, or rerun the entire CrowdSec setup merely to
+re-arm a boot-disabled Worker.
 
 **Verify:** `sudo vwctl crowdsec status` and doctor show `crowdsec.cloudflare` PASS.
 
@@ -504,11 +519,16 @@ sudo vwctl doctor --json
 journalctl -u vaultwarden-oci-backup.service --no-pager --lines=200
 ```
 
-Then run the supported operation directly to receive its exact error:
+After diagnosing the failed prerequisite, review the saved offsite destination
+and retention policy before deliberately retrying the supported operation:
 
 ```bash
 sudo vwctl backup
 ```
+
+This is a new backup transaction, which may upload and prune according to the
+saved policy, not a read-only diagnostic. Do not run another invocation while
+the first is active or merely to replace a preserved receipt.
 
 **Interpretation:** backup requires verified dedicated storage, valid config/secrets, and the recovery transaction's consistency/integrity checks.
 
@@ -694,7 +714,10 @@ sudo vwctl status
 sudo vwctl doctor --json
 ```
 
-If the only remaining security failure is `crowdsec.cloudflare`, use the remediation re-arm procedure above: `remediation-start` -> set current Worker Routes Fail Open -> `confirm-fail-open`.
+If the only remaining security failure is `crowdsec.cloudflare`, follow the
+security review above. Deliberately re-arm only a clean inactive Worker; verify
+Fail Open without restarting an already attested active invocation, and diagnose
+failed/unattested state before further mutation.
 
 Then re-check:
 

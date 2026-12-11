@@ -265,8 +265,20 @@ Keep automation disabled until its own acceptance gate is complete.
 
 ```bash
 sudo vwctl guide automation
-# Explicit equivalent after reviewing the displayed policy and DNS impact:
+```
+
+For advanced operation, the following is an **alternative** to the guide after
+the same saved-policy and recurring-DNS review and explicit consent. Do not run
+both activation commands:
+
+```bash
 sudo vwctl automation enable --yes
+```
+
+Then inspect scheduling and the local handover. A manual update discovery is
+optional and distinct from scheduled execution:
+
+```bash
 sudo vwctl timers
 sudo vwctl update check
 sudo vwctl handover
