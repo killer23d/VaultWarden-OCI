@@ -123,6 +123,10 @@ not a validated production software release. Do not confuse
 "software released for future production sites" with "the
 historical test network/VM is now production."
 
+### Administrator journey review
+
+Validate installed help, guide topics, menu dispatch, exact-command examples and the sanitized handover for healthy, incomplete, failure and cancellation paths. Document which results come from recorded machine evidence, historical receipts or administrator/provider verification. Use the existing supported owners. Complete native ARM64 adoption and, on a separately approved blank-data host, first-install and recovery evidence; retain explicit accepted historical limitations. AMD64 live-host coverage is best effort, not a mandatory duplicate native gate for the UX development programme. Credential-rotation wizards and periodic success-summary email are possible future enhancements, not implemented or authorized by this documentation.
+
 ## Release workflow
 
 1. Start from the current release branch/head and read `AGENTS.md`, `docs/PROJECT-BOUNDARY.md`, and `docs/DECISIONS.md`.

@@ -2108,3 +2108,29 @@ The software candidate is prepared for review and separately authorized native
 acceptance. Prior Option B decisions remain historical acceptance of their
 specified releases and evidence limits; UX-07 is not accepted or integrated by
 these software results alone.
+
+## UX-07 completed acceptance reconciliation — 2026-12-10
+
+This append supersedes the preceding candidate-stage NOT RUN checkpoint only for the demonstrated scope. Administrator explicitly accepted Option B and all seven limitations and authorized exact-head squash-equivalent integration of [PR #450](https://github.com/killer23d/VaultWarden-OCI/pull/450). The [final acceptance and integration receipt](https://github.com/killer23d/VaultWarden-OCI/pull/450#issuecomment-7604159381) and [native evidence](https://github.com/killer23d/VaultWarden-OCI/pull/450#issuecomment-7604064294) are authoritative. Candidate `84637df391f55a44d87a548bac6e60b831b0fff8`, tree `96ff8f6ecc96063349555cd701418ad34a59b382`, accepted integration `76af92e2b45479afed1bcb406191a2cbee16bde1`, sole parent `16961409bbc284799b3eecdd94a8a99faa520c06`. GitHub native squash is disabled; exact-tree single-parent equivalent verified, native merged flag need not be true. Candidate push 48657945843 and PR 48658051305, integration [48673363396](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48673363396): 27/27 jobs; integration quality-unit 965/965 tests. Preserved baseline `03c3437b2191b052534718d94e2ce96f129c62aa`, default main `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`.
+
+Operator-returned native Ubuntu 26.04 ARM64 VM10 evidence: exact rc.24 -> rc.25 owner-mediated update and same-source canonical no-candidate regression PASS; installed console, troubleshoot default exit/NO_COLOR, simultaneous automation/update issues, detail and cancellation PASS; 42/42 isolated ARM64 cases PASS; disabled notification SKIP without delivery or suppression change; natural current-source health timer PASS. Final OPERATIONAL, zero issues, doctor/readiness/automation PASS, 65 immutable files, 13 units, four timers, 35 archives (34 originals plus one owner pre-update snapshot), original encrypted kit, saved policy/zero retention, protected state and boot unchanged. Final group SHA-256 `34f95c527b19a7fe3dd5d2b3a531287d9d0941a97aa575dd1c44c5444f3f889a`. A single manual systemd update-check dispatch refreshed history; it was not timer dispatch and re-anchored the next trigger without changing timer definitions. Private host evidence was not independently accessed.
+
+Accepted limitations remain NOT RUN/unestablished, not native PASS:
+
+1. Actual operational delivery, failure/fallback and independent mailbox receipt.
+2. Native induced stale-backup/service-failure episodes, live suppression/recovery/recurrence.
+3. Natural 24-hour continuing reminder.
+4. Native disruptive storage/guard/source/config drift and affirmative corrective owner navigation.
+5. Current-source scheduled backup/maintenance; fresh predecessor history only.
+6. DNS/update-check source and timer-dispatch attribution.
+7. Independent provider and remote ciphertext readback.
+
+Earlier stage limitations and original historical acceptance records remain unchanged. No release, deployment or new live mutation authorized by this reconciliation.
+
+## UX-08 documentation, readiness and handover — candidate
+
+Authorized base `76af92e2b45479afed1bcb406191a2cbee16bde1`, branch `ux/08-documentation-handover`, candidate identity `0.1.0-rc.26`; first executable checkpoint `4e6dc1707d223e102d292ae547809eb636742cef`. Upstream pins and systemd units are not changed. F01 manual discovery vs scheduled update history; F02 narrow CrowdSec interactive status failure; F03 guided guarded automation; F04 reviewed immutable source and guide-first manuals; F05 append UX-07 acceptance; F06 allowlisted local administrator handover. Existing mutation/scheduling owners and exact noninteractive forms are retained.
+
+Checkpoint push CI [48830349273](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48830349273): 7/9 jobs successful, quality-unit and Ubuntu compatibility each ran 972 tests with one error in the existing first-run action ordering fixture, which still expected the intentionally superseded guidance. The new handover fixtures passed on that checkpoint; the ordering fixture is updated to require the guarded automation and manual-discovery guidance in sequence. New head focused, regression, documentation parity and exact-head CI must be verified separately. No local checkout/test execution claimed. Current predecessor rc.25; fixed historical corrective transitions preserved.
+
+Native acceptance remains NOT RUN; A0/A2 exact populated ARM64 baseline and owner-mediated rc.26 adoption only after separate authorization; A3 fresh install/custody/activation on a separately approved blank-data ARM64 host; A4 installed handover, guide cancellation and day-2 observation; A5 separate isolated recovery/provider scope; A6 final source, protected state, schedules and readiness reconciliation. No production, release/tag, integration, destructive VM tests or UX-09 authorized. Stage remains HOLD until evidence is reconciled; exact candidate SHA and PR/CI receipt recorded externally rather than self-referentially.
