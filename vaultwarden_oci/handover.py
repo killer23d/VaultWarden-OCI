@@ -112,7 +112,7 @@ def _automation_lines(payload: dict[str, object]) -> list[str]:
     worker = obj(crowdsec.get("worker"))
     mail = obj(op.get("notification"))
     history = obj(mail.get("delivery_history"))
-    states = "success_recorded|failed|blocked|running_or_active|not_recorded|not_established|unknown"
+    states = "success_recorded|failed|blocked|deferred|incomplete|running_or_active|not_recorded|not_established|unknown"
     rows = [
         f"Automation activation: {_label(automation.get('activation'), 'PASS|FAIL|UNKNOWN')}",
         f"  Boot persistence: {_label(automation.get('boot_persistence'), 'persistent|runtime_only|disabled|unknown')}",
@@ -132,7 +132,7 @@ def _automation_lines(payload: dict[str, object]) -> list[str]:
         "  Persistent scheduling includes recurring DNS synchronization of the existing proxied A record.",
         f"Application SMTP configuration: {_label(mail.get('application_smtp'), 'configured|not_established')}",
         f"Optional operational alerts: {_label(mail.get('operational_route'), 'configured|not_configured|attention|unknown')}",
-        f"  Historical delivery: {_label(history.get('state'), 'success|failure|never|unknown|skipped')}; "
+        f"  Historical delivery: {_label(history.get('state'), 'success|warning|never|unknown')}; "
         f"provider match: {_label(mail.get('history_provider_match'), 'matches_configured_provider|different_provider|not_established')}",
         "  No current delivery or independent mailbox receipt established by this report.",
         f"Optional CrowdSec Worker boot policy: {_label(boot.get('enabled'), 'enabled|enabled-runtime|disabled|masked|masked-runtime|static|unknown')}",
@@ -154,8 +154,11 @@ def render(payload: dict[str, object], config: runtime.RuntimeConfig | None,
     doctor = _label(obj(payload.get("doctor")).get("overall"), "PASS|WARN|FAIL|SKIP")
     storage_state = _label(obj(payload.get("storage")).get("state"), "ok|warning|failure")
     runtime_state = _label(obj(payload.get("runtime")).get("overall"), "running|stopped|degraded|unknown")
-    guard = _label(obj(op.get("update_guard")).get("state"), "absent|present|invalid|unknown")
-    update_state = _label(obj(payload.get("update")).get("check_state"), "current|stale|failed|unknown")
+    guard = _label(obj(op.get("update_guard")).get("state"), "absent|active|unknown")
+    update_observation = obj(payload.get("update"))
+    update_state = _label(update_observation.get("check_state"), "current|stale|failed|unknown")
+    available = update_observation.get("available")
+    candidate = "available" if available is True else "not reported available" if available is False else UNKNOWN
     url = _url(config)
     pins = [_pin(value) for value in (
         versions.version, versions.vaultwarden, versions.caddy, versions.caddy_dns_cloudflare,
@@ -172,7 +175,8 @@ def render(payload: dict[str, object], config: runtime.RuntimeConfig | None,
         f"Vault URL: {url}",
         f"Operational status: {state}; Doctor: {doctor}; runtime: {runtime_state}",
         f"Dedicated storage: {storage_state}; update recovery guard: {guard}",
-        f"Scheduled update-check history: {update_state} (manual discovery does not refresh it).",
+        f"Scheduled update-check history: {update_state}; candidate: {candidate} (manual discovery does not refresh it).",
+        f"Host reboot-required marker: {'present' if payload.get('reboot_required') is True else 'absent' if payload.get('reboot_required') is False else UNKNOWN}",
         *_backup_lines(payload, config),
         *_automation_lines(payload),
         "Outstanding recommended protection / administrator responsibilities:",

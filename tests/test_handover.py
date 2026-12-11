@@ -64,6 +64,22 @@ class HandoverTests(unittest.TestCase):
         self.assertNotIn("PRIVATE", report)
         self.assertEqual(handover.render({}, None, self.versions, "unsupported or not established")[1], 1)
 
+    def test_authoritative_negative_evidence_is_not_erased(self) -> None:
+        op = self.payload["operational"]
+        op["state"] = "RECOVERY REQUIRED"
+        op["update_guard"]["state"] = "active"
+        op["notification"]["delivery_history"]["state"] = "warning"
+        op["jobs"]["vaultwarden-oci-dns.service"] = {"state": "deferred"}
+        op["jobs"]["vaultwarden-oci-health.service"] = {"state": "incomplete"}
+        self.payload["update"]["available"] = False
+        self.payload["reboot_required"] = True
+        report, code = handover.render(self.payload, self.config, self.versions, "Ubuntu 26.04 LTS (resolute), arm64")
+        self.assertEqual(code, 1)
+        for item in ("update recovery guard: active", "Historical delivery: warning",
+                     "dns: deferred", "health: incomplete", "candidate: not reported available",
+                     "Host reboot-required marker: present"):
+            self.assertIn(item, report)
+
     def test_invalid_url_and_version_are_not_echoed(self) -> None:
         self.config.domain = "https://PRIVATE@vault.example.test/"
         self.assertEqual(handover._url(self.config), handover.UNKNOWN)
