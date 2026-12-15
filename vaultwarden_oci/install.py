@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
 
-from vaultwarden_oci import durability
+from vaultwarden_oci import durability, storage
 from vaultwarden_oci.cli import (
     DEFAULT_CONFIG_PATH,
     GLOBAL_LOCK_PATH,
@@ -400,6 +400,22 @@ def _install_layout_locked(
     _check_symlink_compatible(current, current_target)
     _check_symlink_compatible(vwctl, vwctl_target)
 
+    # Verification is deliberately read-only until recovery is approved.
+    # Provision its workspace here, while setup owns the installation lock.
+    from .recovery import BACKUP_DIR
+
+    if layout.root == Path("/"):
+        try:
+            storage.verify()
+        except storage.StorageError as exc:
+            raise InstallError(f"dedicated recovery storage unavailable: {exc}") from exc
+    state_root = layout.path(STATE_ROOT)
+    _ensure_directory(state_root, 0o700)
+    backups = layout.path(BACKUP_DIR)
+    if backups.is_mount():
+        raise InstallError("recovery staging must share the dedicated state mount")
+    _ensure_directory(backups, 0o700)
+
     release_dir = stage_release(source_root, layout, release)
 
     _ensure_directory(layout.path(CONFIG_DIR), 0o700)
@@ -407,7 +423,6 @@ def _install_layout_locked(
     _ensure_regular_file(layout.path(SECRETS_PATH), "", 0o600, preserve_existing=True)
     _ensure_regular_file(layout.path(AGE_KEY_PATH), "", 0o600, preserve_existing=True)
 
-    _ensure_directory(layout.path(STATE_ROOT), 0o700)
     _ensure_directory(layout.path(STATE_DIR), 0o700)
     _ensure_directory(layout.path(RUNTIME_ROOT), 0o700)
     _ensure_directory(layout.path(RUNTIME_SECRETS_DIR), 0o700)

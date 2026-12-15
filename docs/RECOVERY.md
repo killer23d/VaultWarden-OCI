@@ -289,6 +289,8 @@ This is intentionally a different procedure from same-host restore.
 
 4. Run the trusted `setup.sh install` from [Install](INSTALL.md) with your domain/URL/email and **`--offline-recipient` set to that existing public value**. Choose and explicitly confirm the new **dedicated data disk**. Setup must preserve the existing offline identity instead of generating a new one. **Do not move the public Cloudflare A record to this server yet.**
 
+   Before continuing, check that `sudo stat -c '%u:%a' /var/lib/vaultwarden-oci/backups` reports `0:700` on the verified dedicated volume. Fresh setup prepares this empty directory for verification and restore. If it is missing, stop and check the installed release and storage identity. Verification deliberately refuses to initialize missing storage. Keep the vault stopped and preserve the off-host archive.
+
 5. Make the desired `.vwrec` available under a secure local path (such as `/secure/recovery.vwrec`). If it exists only in cloud storage, reconfigure **root's** rclone remote or retrieve the file via a trusted workstation and securely transfer it. Root's rclone config and access credentials are **not inside the `.vwrec` or recovery kit**. Preserve the original remote object and identity.
 
 6. Verify **decryption** of the archive before modifying the freshly installed state:

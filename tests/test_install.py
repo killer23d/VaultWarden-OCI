@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from vaultwarden_oci import cli, install
+from vaultwarden_oci import cli, install, recovery, recovery_ux, storage
 
 ROOT = Path(__file__).resolve().parents[1]
 CURRENT_RELEASE_VERSION = cli.load_versions(ROOT / "versions.toml").version
@@ -117,6 +117,61 @@ class InstallLayoutTests(unittest.TestCase):
             with self.assertRaises(install.InstallError):
                 install.validate_host(os_release=noble, machine="ppc64le")
 
+    def test_fresh_layout_reaches_local_decryption_before_first_backup(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            install.install_layout(ROOT, root=root, systemd_reload=False)
+            backups = install.Layout(root).path(recovery.BACKUP_DIR)
+            artifact = root / "offhost.vwrec"
+            artifact.write_bytes(b"fixture")
+            paths = recovery.RecoveryPaths(backups=backups, state_file=root / "history")
+            for record in (True, False):
+                with mock.patch.object(recovery, "_decrypt_and_validate",
+                                       side_effect=recovery.RecoveryError("decrypt reached")):
+                    with self.assertRaisesRegex(recovery.RecoveryError, "decrypt reached"):
+                        recovery_ux.verify_local(artifact, root / "id", paths=paths, record=record)
+                self.assertEqual(list(backups.iterdir()), [])
+                self.assertFalse(paths.state_file.exists())
+            saved = backups / "existing.vwrec"
+            saved.write_bytes(b"preserve")
+            install.install_layout(ROOT, root=root, systemd_reload=False)
+            self.assertEqual(saved.read_bytes(), b"preserve")
+
+    def test_install_refuses_unsafe_recovery_directory(self) -> None:
+        for kind in ("link", "file", "owner", "mount"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                backups = install.Layout(root).path(recovery.BACKUP_DIR)
+                backups.parent.mkdir(parents=True)
+                target = root / "outside"
+                target.mkdir(mode=0o755)
+                before = target.stat().st_mode
+                if kind == "link":
+                    backups.symlink_to(target)
+                elif kind == "file":
+                    backups.write_bytes(b"preserve")
+                else:
+                    backups.mkdir()
+                owned = install._owned_by_installer
+                mounted = Path.is_mount
+                with mock.patch.object(install, "_owned_by_installer",
+                                       lambda p: False if kind == "owner" and p == backups else owned(p)), \
+                     mock.patch.object(Path, "is_mount",
+                                       lambda p: True if kind == "mount" and p == backups else mounted(p)):
+                    with self.assertRaises(install.InstallError):
+                        install.install_layout(ROOT, root=root, systemd_reload=False)
+                self.assertEqual(target.stat().st_mode, before)
+                self.assertFalse(install.Layout(root).path(install.CURRENT_LINK).is_symlink())
+
+    def test_live_layout_rechecks_storage_before_creating_recovery_directory(self) -> None:
+        with mock.patch.object(install, "_check_symlink_compatible"), \
+             mock.patch.object(storage, "verify", side_effect=storage.StorageError("missing mount")), \
+             mock.patch.object(install, "_ensure_directory") as ensure:
+            with self.assertRaisesRegex(install.InstallError, "missing mount"):
+                install._install_layout_locked(ROOT, install.Layout(Path("/")), CURRENT_RELEASE_VERSION,
+                                               systemd_reload=False)
+            ensure.assert_not_called()
+
     def test_temp_root_install_layout_permissions_and_idempotency(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -144,6 +199,7 @@ class InstallLayoutTests(unittest.TestCase):
                 "etc/vaultwarden-oci/age-key.txt": 0o600,
                 "var/lib/vaultwarden-oci": 0o700,
                 "var/lib/vaultwarden-oci/state": 0o700,
+                "var/lib/vaultwarden-oci/backups": 0o700,
                 "run/vaultwarden-oci": 0o700,
                 "run/vaultwarden-oci/secrets": 0o700,
                 "run/vaultwarden-oci/transient": 0o700,

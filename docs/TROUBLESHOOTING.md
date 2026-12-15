@@ -579,6 +579,9 @@ If an offsite backup fails with **`offsite recovery object already exists`**, th
 
 ## A recovery artifact cannot be verified
 
+If verification reports `recovery staging directory is unavailable` immediately after setup, check the dedicated mount and the root-owned `backups` directory under `/var/lib/vaultwarden-oci`. Stop before restore if either is missing. Preserve the original ciphertext and use a corrected fresh installation on approved storage. Do not start an empty vault or run a backup to create the directory.
+
+
 For a local artifact:
 
 ```bash

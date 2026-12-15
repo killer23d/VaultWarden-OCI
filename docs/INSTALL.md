@@ -135,6 +135,8 @@ Follow the prompts in order:
 3. **Encrypted secrets:** in the secrets editor, enter the two Cloudflare tokens and `smtp_username`/`smtp_password`. Keep the already generated admin credentials. The encrypted file is `/etc/vaultwarden-oci/secrets.sops.yaml`.
 4. **Recovery kit:** if you did not supply an existing offline public recipient, interactive setup creates the offline recovery private identity temporarily, packs it into a **verified AES-256 ZIP**, and prompts for its passphrase and handoff. Keep the kit **off the server** and store its passphrase separately. After local export or SMTP acceptance, confirm the verified archive is accessible off-host and type `SAVED` before the temporary private identity is removed. SMTP acceptance alone does not establish mailbox receipt. If acknowledgment is declined or interrupted, secure the retained private identity before rebooting.
 
+Setup prepares a root-owned, mode-0700 recovery directory at `/var/lib/vaultwarden-oci/backups` on the verified data volume. This lets a replacement host verify an off-host archive before its first backup. For a lost server, continue with [lost-server recovery](RECOVERY.md#lost-server-disaster-recovery) before any activation.
+
 Setup may finish successfully while the **vault is still stopped**. Continue with the installed guide:
 
 ```bash
