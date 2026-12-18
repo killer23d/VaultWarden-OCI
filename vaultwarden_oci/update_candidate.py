@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from . import admin, cli, edge, predecessor_transition, runtime, secrets
+from . import admin, cli, edge, predecessor_transition, restore_transaction, runtime, secrets
 from .update_versions import FrozenVersions, UpdateError, resolve_pinned_file
 
 PRESTART_FAILURE = 20
@@ -283,6 +283,8 @@ def activate(
     frozen = resolve_pinned_file(versions_path)
     manifest = _load_manifest(render_root)
     try:
+        if restore_transaction.pending():
+            raise UpdateError("ordinary restore transaction unresolved; candidate activation blocked")
         if manifest.get("project_version") != frozen.project_version:
             raise UpdateError("prepared candidate project version does not match staged release")
         if manifest.get("caddy_image") != frozen.caddy_image:

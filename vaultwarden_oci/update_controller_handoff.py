@@ -318,6 +318,9 @@ def prepare_if_required(
     lock_path = install.ensure_lock_path(layout)
     changed = not already_target or state != expected
     with cli.mutation_lock(lock_path):
+        from . import restore_transaction
+        if restore_transaction.pending(layout.path(restore_transaction.PATH)):
+            raise UpdateError("ordinary restore transaction unresolved; update handoff blocked")
         if update._current(layout)[1] != current_release:
             raise UpdateError("current release changed while staging update controller")
 
@@ -450,6 +453,9 @@ def finalize_if_target_current(
 
     lock_path = install.ensure_lock_path(layout)
     with cli.mutation_lock(lock_path):
+        from . import restore_transaction
+        if restore_transaction.pending(layout.path(restore_transaction.PATH)):
+            raise UpdateError("ordinary restore transaction unresolved; update handoff blocked")
         if update._current(layout)[1] != current_release:
             raise UpdateError("current release changed while finalizing update-controller handoff")
         if _read_symlink(launcher, "installed vwctl launcher") != canonical:

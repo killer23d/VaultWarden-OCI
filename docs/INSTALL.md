@@ -350,3 +350,8 @@ Replace the placeholders. For an approved **blank** device, use `--confirm-forma
 Start with [Troubleshooting](TROUBLESHOOTING.md), not generic Docker cleanup or manual firewall changes. Useful checks: `sudo vwctl status`, `sudo vwctl doctor --json`, `sudo vwctl dns status`, `sudo vwctl timers`, and `journalctl -u vaultwarden-oci-dns.service --no-pager --lines=100`. Never share plaintext tokens, private Age identities or kit passphrases in support output.
 
 Next: [Configuration](CONFIGURATION.md) · [Operations](OPERATIONS.md) · [Recovery](RECOVERY.md).
+
+Do not reinstall or select another immutable release as a way around an
+interrupted ordinary restore. A recorded restore transaction blocks installation
+and activation until the recovery owner reconciles it. See
+[interrupted ordinary restore](RECOVERY.md#interrupted-ordinary-restore-durable-reconciliation).

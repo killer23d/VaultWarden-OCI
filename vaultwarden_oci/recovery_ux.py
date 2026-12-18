@@ -1268,6 +1268,9 @@ def _parser() -> argparse.ArgumentParser:
     recovery_commands.add_parser("configure", help="guide local-only or saved offsite backup configuration")
     recovery_commands.add_parser("backup", help="review saved policy and explicitly create one backup")
     recovery_commands.add_parser("retention", help="review retention and preview policy changes")
+    reconcile = recovery_commands.add_parser("reconcile", help="resolve a recorded interrupted ordinary restore, leaving services stopped")
+    reconcile.add_argument("--confirm", choices=("RECONCILE",), required=True,
+                           help="explicit consent to reconcile the recorded namespace; does not start services")
     listing = recovery_commands.add_parser("list", help="list local and optional remote recovery points")
     listing.add_argument("--remote", help="rclone REMOTE:path to include")
     verify = recovery_commands.add_parser("verify", help="non-destructively verify a recovery point")
@@ -1418,6 +1421,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if _interactive_tty():
                         ui.info("Offline-key cryptographic recovery verified; disposable-host recovery remains NOT ESTABLISHED by archive verification.")
                     return 0
+            if args.recovery_command == "reconcile":
+                outcome = recovery.reconcile_restore()
+                ui.ok(f"ordinary restore reconciliation: {outcome}; no services started")
+                return 0
             if args.recovery_command == "prune":
                 decision = recovery.prune_remote(args.remote, args.keep_last, confirm=args.confirm)
                 print("Keep:")

@@ -434,3 +434,59 @@ conflicting guard or authorizes manual symlink edits. Check grammar safely with
 `vwctl update rollback --help`.
 
 If backup, rclone publication, verification, identity selection, restore, or update recovery does not behave as described, use [Troubleshooting](TROUBLESHOOTING.md). Preserve the original recovery artifact and custody material while diagnosing the failure.
+
+### Interrupted ordinary restore: durable reconciliation
+
+The ordinary restore owner acquires the existing mutation lock before
+decryption, validation and staging, retains it through promotion, stops/removes
+containers, synchronizes
+the prepared candidates and original targets, and records a root-only
+`/var/lib/vaultwarden-oci/state/restore-transaction.json` **before** replacing
+any live target. The old targets are retained beside their original paths until
+the new configuration, encrypted secrets, application/Caddy state and any
+replacement operational identity are durably promoted. The journal is distinct
+from the update recovery guard; it never selects an application release.
+
+If restore is interrupted, an immediate rollback may complete. Otherwise the
+persistent journal inhibits ordinary start/restart (including boot), backup,
+pruning, updates and automation even after process termination. Doctor and
+readiness report the unresolved recovery boundary. Do not manually start Docker,
+remove the journal, rename rollback directories, edit configuration, or delete
+recovery files to bypass it.
+
+First verify dedicated storage and isolate automation; keep services stopped.
+Review diagnostics and explicitly authorize the recorded reconciliation:
+
+```bash
+sudo vwctl doctor
+sudo vwctl recovery reconcile --confirm RECONCILE
+```
+
+The command either restores every original target from an uncommitted
+transaction or completes cleanup of an already durably committed restore.
+It does not decrypt a new archive, start services, resume automation, or change
+provider state. Repeating a completed reconciliation reports `absent`. If the
+journal, filesystem/device identity or namespace cannot be proven, it fails
+closed: retain the journal, staged and rollback objects and independent recovery
+point; inspect them on an authorized recovery host before attempting any manual
+repair. Never clear the journal merely to get a green status. Review restored
+configuration/custody, verify known vault contents and then explicitly start
+and separately resume reviewed automation.
+
+The fsync/atomic-rename ordering is designed for abrupt termination on supported
+local filesystems; it does not prove survival of physical media failure,
+filesystem corruption or storage hardware that disregards durability barriers.
+An interrupted decryption can leave protected temporary staging; never export
+its contents or private identities as evidence.
+
+### Retention during recovery
+
+Under the same mutation lock as update guard publication/clear, retention now
+validates the guard's canonical local archive path and SHA-256. Both routine
+local/remote age deletion and explicit remote keep-last pruning preserve that
+archive and any matching remote name (including case variants) regardless of
+age or count. Unrelated eligible points still follow the approved policy.
+An unreadable/malformed guard, missing/altered bound archive, or unresolved
+ordinary restore inhibits deletion; repair the recorded recovery boundary
+rather than disabling it. Backup success receipts refer only to the newly
+verified point, not independent proof of every historical or remote copy.

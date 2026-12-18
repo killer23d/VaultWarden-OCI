@@ -754,3 +754,15 @@ Do **not** collect or paste plaintext SOPS values, Age private identities, recov
 - [Recovery](RECOVERY.md) — artifact roles, verification, restore, and disaster recovery.
 - [Security](SECURITY.md) — control boundaries that troubleshooting must not weaken.
 - [Cloudflare tokens](CLOUDFLARE-TOKENS.md) — token purposes, permissions, and scoping.
+
+### Ordinary restore interrupted
+
+If Doctor/readiness or startup reports an unresolved ordinary restore
+transaction, retain the independent recovery archive and all staged/rollback
+material. Verify storage, isolate automation and keep services stopped. Use
+`sudo vwctl recovery reconcile --confirm RECONCILE` to recover the recorded
+namespace; it does not start runtime. If it refuses an ambiguous, malformed or
+unreadable transaction, do not delete the journal or any rollback object.
+Review [the recovery procedure](RECOVERY.md#interrupted-ordinary-restore-durable-reconciliation).
+For a distinct active **update** guard, follow the existing update-recovery
+procedure instead.

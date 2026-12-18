@@ -788,3 +788,11 @@ Do not use broad Docker cleanup, bypass dedicated storage or the Cloudflare orig
 | Installed systemd units | `/etc/systemd/system/vaultwarden-oci*` |
 
 The offline recovery private identity and recovery-kit ZIP passphrase do **not** belong in persistent server paths. During terminal-driven first-run setup only, a generated offline identity may temporarily exist under root-only volatile `/run/vaultwarden-oci`; successful handoff must remove it.
+
+An unresolved ordinary restore transaction is a recovery-required operational
+boundary, not a routine warning. Runtime activation, scheduled work and backup
+retention are inhibited. The existing readiness guard check also reflects this
+state; it is not an instruction to use the failed-update rollback workflow.
+Keep services stopped and use the explicitly consented reconciliation described
+in [Recovery](RECOVERY.md#interrupted-ordinary-restore-durable-reconciliation).
+The command never automatically activates runtime or automation.

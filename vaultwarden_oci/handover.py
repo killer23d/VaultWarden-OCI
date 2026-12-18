@@ -155,6 +155,7 @@ def render(payload: dict[str, object], config: runtime.RuntimeConfig | None,
     storage_state = _label(obj(payload.get("storage")).get("state"), "ok|warning|failure")
     runtime_state = _label(obj(payload.get("runtime")).get("overall"), "running|stopped|degraded|unknown")
     guard = _label(obj(op.get("update_guard")).get("state"), "absent|active|unknown")
+    ordinary_restore = str(obj(op.get("update_guard")).get("detail", "")).startswith("ordinary restore transaction")
     update_observation = obj(payload.get("update"))
     update_state = _label(update_observation.get("check_state"), "current|stale|failed|unknown")
     available = update_observation.get("available")
@@ -174,7 +175,7 @@ def render(payload: dict[str, object], config: runtime.RuntimeConfig | None,
         "Supported platforms: Ubuntu 24.04/26.04 LTS, amd64/arm64 (native acceptance scope varies).",
         f"Vault URL: {url}",
         f"Operational status: {state}; Doctor: {doctor}; runtime: {runtime_state}",
-        f"Dedicated storage: {storage_state}; update recovery guard: {guard}",
+        f"Dedicated storage: {storage_state}; update recovery guard: {guard}" + (" (ordinary restore unresolved; sudo vwctl recovery reconcile --confirm RECONCILE)" if ordinary_restore else ""),
         f"Scheduled update-check history: {update_state}; candidate: {candidate} (manual discovery does not refresh it).",
         f"Host reboot-required marker: {'present' if payload.get('reboot_required') is True else 'absent' if payload.get('reboot_required') is False else UNKNOWN}",
         *_backup_lines(payload, config),
