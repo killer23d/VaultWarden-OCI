@@ -2,18 +2,30 @@
 from __future__ import annotations
 
 import argparse
+import io
 import re
+import shlex
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
-from vaultwarden_oci import cli, recovery_ux, update_cli
+from vaultwarden_oci import automation, cli, operations, recovery_ux, update_cli
 
 ROOT = Path(__file__).resolve().parents[1]
 MANUALS = (
     "README.md", "docs/INSTALL.md", "docs/OPERATIONS.md",
     "docs/RECOVERY.md", "docs/CONFIGURATION.md", "docs/TROUBLESHOOTING.md",
-    "docs/SECURITY.md",
+    "docs/SECURITY.md", "docs/HOST-ACCEPTANCE.md",
 )
+
+
+def active_manual(name: str) -> str:
+    text = (ROOT / name).read_text(encoding="utf-8")
+    if name == "docs/HOST-ACCEPTANCE.md":
+        # Historical acceptance transcripts are evidence, not current commands.
+        text = text.split("## Acceptance record\n", 1)[1]
+    return text
 
 
 def children(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser]:
@@ -31,7 +43,7 @@ class AdministratorDocumentationTests(unittest.TestCase):
         routes["update"] = update_cli._update_parser()
         routes["host-upgrade"] = update_cli._host_parser()
         for name in MANUALS:
-            manual = (ROOT / name).read_text(encoding="utf-8")
+            manual = active_manual(name)
             for match in re.finditer(r"\bsudo vwctl[ \t]+([a-z][a-z-]*(?:[ \t]+[a-z][a-z-]*){0,2})", manual):
                 tokens = match.group(1).split()
                 with self.subTest(manual=name, route=" ".join(tokens)):
@@ -60,6 +72,41 @@ class AdministratorDocumentationTests(unittest.TestCase):
             self.assertIn("immutable", manual)
             self.assertIn("sudo vwctl guide setup", manual)
             self.assertIn("sudo vwctl handover", manual)
+
+    def test_documented_activation_uses_separate_guarded_alternatives(self) -> None:
+        protected = {operations.AUTOMATION_TARGET, *operations.TIMER_UNITS}
+        for name in ("docs/INSTALL.md", "docs/OPERATIONS.md", "docs/HOST-ACCEPTANCE.md"):
+            with self.subTest(manual=name):
+                blocks = re.findall(r"```bash\n(.*?)```", active_manual(name), re.DOTALL)
+                guide_blocks, enable_blocks = [], []
+                for index, block in enumerate(blocks):
+                    commands = [shlex.split(line, comments=True)
+                                for line in block.replace("\\\n", " ").splitlines()]
+                    for command in commands:
+                        if command[:1] == ["sudo"]:
+                            command = command[1:]
+                        if command[:1] == ["systemctl"] and protected.intersection(command):
+                            self.assertFalse({"start", "enable", "restart"}.intersection(command), command)
+                        if command[:3] == ["vwctl", "guide", "automation"]:
+                            cli._parser().parse_args(command[1:])
+                            guide_blocks.append(index)
+                        if command[:3] == ["vwctl", "automation", "enable"]:
+                            args = cli._parser().parse_args(command[1:])
+                            self.assertTrue(args.yes, "advanced activation must carry explicit consent")
+                            enable_blocks.append(index)
+                            with mock.patch.object(automation, "enable") as enable, redirect_stdout(io.StringIO()):
+                                self.assertEqual(update_cli.main(command[1:]), 0)
+                                enable.assert_called_once()
+                                enable.reset_mock()
+                                self.assertEqual(update_cli.main([value for value in command[1:] if value != "--yes"]), 2)
+                                enable.assert_not_called()
+                    if index in enable_blocks:
+                        # A copyable advanced activation example must not also
+                        # dispatch apt, DNS, another activation or other work.
+                        self.assertEqual(len([command for command in commands if command]), 1)
+                self.assertTrue(guide_blocks)
+                self.assertTrue(enable_blocks)
+                self.assertTrue(set(guide_blocks).isdisjoint(enable_blocks))
 
 
 if __name__ == "__main__":

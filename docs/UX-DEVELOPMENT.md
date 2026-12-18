@@ -2134,3 +2134,281 @@ Authorized base `76af92e2b45479afed1bcb406191a2cbee16bde1`, branch `ux/08-docume
 Checkpoint push CI [48830349273](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48830349273): 7/9 jobs successful, quality-unit and Ubuntu compatibility each ran 972 tests with one error in the existing first-run action ordering fixture, which still expected the intentionally superseded guidance. The new handover fixtures passed on that checkpoint; the ordering fixture is updated to require the guarded automation and manual-discovery guidance in sequence. New head focused, regression, documentation parity and exact-head CI must be verified separately. No local checkout/test execution claimed. Current predecessor rc.25; fixed historical corrective transitions preserved.
 
 Native acceptance remains NOT RUN; A0/A2 exact populated ARM64 baseline and owner-mediated rc.26 adoption only after separate authorization; A3 fresh install/custody/activation on a separately approved blank-data ARM64 host; A4 installed handover, guide cancellation and day-2 observation; A5 separate isolated recovery/provider scope; A6 final source, protected state, schedules and readiness reconciliation. No production, release/tag, integration, destructive VM tests or UX-09 authorized. Stage remains HOLD until evidence is reconciled; exact candidate SHA and PR/CI receipt recorded externally rather than self-referentially.
+
+## UX-08 completed acceptance reconciliation — 2026-12-11
+
+**ACCEPTED — OPTION_B_SCOPE_LIMITED.** This append supersedes the preceding
+candidate checkpoint for the demonstrated scope; it preserves every original
+HOLD and accepted limitation. The administrator accepted all seven limitations
+and authorized exact-head squash-equivalent integration of
+[PR #451](https://github.com/killer23d/VaultWarden-OCI/pull/451).
+The [final receipt](https://github.com/killer23d/VaultWarden-OCI/pull/451#issuecomment-7636552817)
+and [supplementary audit](https://github.com/killer23d/VaultWarden-OCI/pull/451#issuecomment-7636801614)
+remain the external acceptance records.
+
+| Identity or validation | Accepted evidence |
+| --- | --- |
+| Accepted base / sole integration parent | `76af92e2b45479afed1bcb406191a2cbee16bde1` |
+| Development branch / reviewed head | `ux/08-documentation-handover` / `1f9d353439487ce243f4fd60af0f7ab2354ff87d` |
+| Accepted integration / identical tree | `79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7` / `aee46d2efb0c09079d2674dacca05ca04a4e9bba` |
+| Integration mechanism | Native squash disabled; non-forced exact-tree single-parent equivalent independently verified. The closed PR's native merged flag is not the integration authority. |
+| Final regression / focused behavior | 976/976; documentation/help parity, handover sanitization, current rc.25-to-rc.26 forward/coherent rollback and fixed historical corrective transitions passed. These are the recorded CI results, not a claim of a new local run. |
+| Final CI | [Candidate push](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48836158318), [candidate PR](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48836248657), [integration](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48886251618): 27/27 jobs PASS. |
+| Preserved branches | Baseline `03c3437b2191b052534718d94e2ce96f129c62aa`; default `main` at `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`. |
+
+Operator-returned Ubuntu 26.04 ARM64 VM10 evidence established native installed
+owner rc.25-to-rc.26 adoption, canonical ARM64 manifest, 66 immutable files,
+13 managed units and four timers. Six installed console/cancellation cases,
+direct and menu sanitized handover, same-source discovery and actual manual
+discovery passed. Manual discovery preserved scheduled history. A separately
+authorized manual systemd update-check dispatch refreshed persisted history;
+it did not establish natural timer dispatch. Natural current-source/current-boot
+health timer execution and independent fresh DNS completion were observed.
+Final operational state was OPERATIONAL with exit 0, doctor/readiness/automation
+PASS and no targeted troubleshooting exception. The 37 archives (36 originals
+plus the owner's pre-update snapshot), original encrypted kit, saved offsite
+policy, zero retention, protected bytes, boot, enablement and timer definitions
+were preserved; no recovery guard remained. Private host evidence was not
+independently accessed.
+
+A6 summary SHA-256:
+`29ec9d651619b90d2c94d19409026099aeeed5e89de906bf1d0c052b52b927ff`.
+A6R reconciliation SHA-256:
+`d42654b2ff2e43fdaca3ddb9cc2b304d38a1476ea0dccc763007abf70669d1c1`, exit 0.
+The A0 HOLD compared six inventory keys with 13; matching shared values,
+schedules and boot were unchanged. The malformed A6 checksum input was
+strictly reconciled. The original A6 ATTENTION/1 truthfully observed health
+`running_or_active` and execution `not_established`; a bracketed fresh
+OPERATIONAL/0 observation subsequently passed. These were reconciled
+acceptance-instrument findings, not a product correction or a successful first
+attempt. An active job never proves successful completion.
+
+The seven explicitly accepted native limits remain NOT RUN/unestablished:
+
+1. Fresh rc.26 blank-data ARM64 installation.
+2. Complete first-run custody, SMTP and guarded activation.
+3. Deliberately induced unhealthy CrowdSec interactive status failure.
+4. Additional adverse handover storage, guard and configuration-drift cases.
+5. Fresh disposable populated-data restore on rc.26.
+6. Natural rc.26 backup/maintenance and DNS/update-check source/dispatch
+   attribution. Separately observed rc.25 work does not establish rc.26 work.
+7. Independent current provider, external ingress and remote ciphertext
+   verification.
+
+All earlier accepted limitations and original receipts remain in force for
+their historical scopes. Stage acceptance did not authorize release publication
+or production deployment and does not waive mandatory final release evidence.
+
+## UX-09 integrated acceptance and release readiness — implementation
+
+The administrator authorized implementation on `ux/09-integrated-acceptance`
+from exact accepted integration `79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7`.
+The authoritative integrated native ARM64 contract and six supplementary findings
+govern this stage. The older handover's proposed branch name is superseded.
+Scope is final source/architecture/packaging review, semantic documentation
+corrections, acceptance-instrument consolidation and exact-candidate evidence
+reconciliation. Live host mutation, integration, stable version selection,
+publication, tags and production deployment remain separately authorized gates.
+
+### Accepted entry chain
+
+The entry review independently checked all candidate push, PR and integration
+jobs: 27 selected runs, 243/243 jobs. Exact candidate-tree equality and the
+uninterrupted single-parent chain were rechecked locally before implementation.
+All stages are accepted within their recorded scopes, including the explicit
+later Option B limitations. A historical scope limit is not missing acceptance
+of that stage, and is not an automatic waiver of this final release gate.
+
+| Stage / PR | Exact accepted integration | Integration CI | Accepted regression and native scope |
+| --- | --- | --- | --- |
+| UX-00 / #443 | `6e89d2feac53a9cc7ac69af07b8b10471b0d117d` | [45453795403](https://github.com/killer23d/VaultWarden-OCI/actions/runs/45453795403) | 588; documentation-only baseline, native not required. |
+| UX-01 / #444 | `d5e0e81b2a8f418511e75e04daa4fd04aff164f5` | [45469003357](https://github.com/killer23d/VaultWarden-OCI/actions/runs/45469003357) | 614; VM9 rc.17 installed status, readiness, health and scoped automation. |
+| UX-02 / #445 | `8cbe7bd00131990420f5bb82e4b4211376b7d761` | [45475850475](https://github.com/killer23d/VaultWarden-OCI/actions/runs/45475850475) | 662; VM9 rc.18 installed console/cancellation and immutable verification. |
+| UX-03 / #446 | `2126c845cb44322e8ae3ac5197d5de6c4210f5ff` | [45510179390](https://github.com/killer23d/VaultWarden-OCI/actions/runs/45510179390) | 692; VM10 rc.19 clean install/custody/SMTP/security/activation; two accepted native negatives remain limited. |
+| UX-04 / #447 | `6ecbc7cb421d05cb4caee117e26a9fdf105a4550` | [47444788402](https://github.com/killer23d/VaultWarden-OCI/actions/runs/47444788402) | 754; VM10 rc.20 local/remote verification, failure/cancel/retention preview and actual populated remote restore. |
+| UX-05 / #448 | `cf446b5138f0b5e7a606f296b67360f713b92e69` | [48147685988](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48147685988) | 871; rc.21 DNS regression and validated rc.22 correction, native scheduling/security/reboot; seven limits retained. |
+| UX-06 / #449 | `16961409bbc284799b3eecdd94a8a99faa520c06` | [48652233484](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48652233484) | 923; rc.23 canonical-manifest defect and validated rc.24 correction, maintenance/reboot/accelerated timers restored; six limits retained. |
+| UX-07 / #450 | `76af92e2b45479afed1bcb406191a2cbee16bde1` | [48673363396](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48673363396) | 965; VM10 rc.25 adoption/troubleshooting, 42 isolated native tests, disabled-alert safety and natural health; seven limits retained. |
+| UX-08 / #451 | `79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7` | [48886251618](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48886251618) | 976; VM10 rc.26 adoption/console/handover/history/natural health/final OPERATIONAL; seven limits reconciled above. |
+
+These totals describe their historical tested heads. They are not nine new
+suite runs. All original HOLDs and retries remain historical evidence. The
+preserved baseline is still `03c3437b2191b052534718d94e2ce96f129c62aa`;
+default `main` is still `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`.
+
+### Integrated audit and bounded decisions
+
+| Finding / area | Decision and reviewed boundaries |
+| --- | --- |
+| F01 acceptance ledger | Append completed UX-08 reconciliation above; preserve original candidate HOLD, A0/A6 findings and all accepted limits. |
+| F02 active jobs | Retain current runtime behavior. Existing evidence cannot safely classify an active job as normally progressing or overdue from completion freshness alone. Explain pending completion and bounded later observation in operations/tooling guidance; keep JSON states, readiness, nonzero exits, invocation/source/boot/dispatch gaps and genuine failure precedence unchanged. |
+| F03 guarded activation | Corrected first, before preparing new activation procedures. Normal guide and advanced `automation enable --yes` are alternatives in separate copyable blocks. Manual service execution, saved retention/remote policy, DNS, edge changes, apt and reboot retain distinct consent and evidence. |
+| F04 grouped instruments | Extend the existing read-only recovery preflight with optional `--console-smoke`, reusing the pinned console verifier/PTY cases. Explicit inventory scope compares shared/added/missing/changed entries; only full equality establishes preservation. Recheck source/storage/guard after observation. No poller, workflow framework or new mutation owner. |
+| F05 release matrix | Record exact-candidate gates below. Preserve VM10 and prepare separate blank-data ARM64 scope. Earlier stage acceptance does not turn missing final evidence into PASS. |
+| F06 semantic journey | Review command owners/arguments, menu/guide routes, operation order and cancellation. Correct generated offline-key custody wording: both local export and SMTP acceptance still require `SAVED`; SMTP acceptance is not mailbox or off-host proof. Align Worker guidance with current attestation, boot-disable owner, and failed/unattested diagnosis. Separate diagnostic reads from edge/backup mutations. |
+| Execution / configuration | Dashboard, CLI, setup, handover and guides continue to delegate mutations. One TOML, one encrypted SOPS document and immutable provider metadata; no new dependency, service, timer, database or authority. |
+| Storage / recovery | Dedicated-storage gates, separate operational/offline identities, `.vwrec` and encrypted ZIP boundaries, staging before restore, destination-specific readback, explicit retention and interruption/lock behavior retained. |
+| Lifecycle / updates | Systemd remains owner; independent DNS result and bounded lock waits retained. Immutable selection/controller handoff, canonical manifest validation, quarantine/guard revalidation and coherent rollback remain narrow. No apt rollback claim or automatic reboot. |
+| Security / notifications | Cloudflare-only origin filtering and CrowdSec INPUT-only ownership remain separate. Invocation-bound Worker policy/Fail Open, explicit boot opt-in and closed notification retry/fallback semantics retained. No credential wizard or periodic success mail. |
+
+The integrated comparison covers 98 changed paths from the original baseline,
+through exactly nine accepted integrations. No accidental temporary production
+artifact, unapproved owner or narrowly justified runtime cleanup was found.
+Historical corrective-transition fixtures remain test-only. Manuals and tests
+are not copied into the installed immutable release.
+
+### Candidate identity and packaging
+
+Retain **`0.1.0-rc.26`**: this stage changes only manuals and acceptance tests.
+No version-bearing file is modified. All installed release paths and executable
+modes are byte-identical to accepted integration
+`79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7` and its reviewed candidate
+`1f9d353439487ce243f4fd60af0f7ab2354ff87d`. The whole repository commit changes;
+the installed release identity does not. No same-version reinstall or fabricated
+rc.26-to-rc.26 update is required or authorized.
+
+Installer-owned packaging was exercised in temporary immutable trees for both
+canonical architecture manifests: **66 files, 13 unit fragments, four timers**.
+Git source archives contain the required new modules, manuals and entrypoints;
+the installer copies the complete production package and unit directory.
+The sorted `(relative path, installed mode, content SHA-256)` inventory,
+serialized as compact JSON, has digest:
+
+- ARM64: `c3ba1facc79833543057206d0422f027fabfee7decb17ad6ad069f2aecef2780`.
+- AMD64: `467f2633d704d4becaf60be2b1ee5c36caac20aae871b90b73971dda47a4dba7`.
+
+This is local packaging evidence, not a fresh native host inspection. The exact
+candidate repository SHA is frozen in the PR and the subsequent validation
+receipt; never embed a commit's own SHA inside that commit. The current CI
+predecessor remains accepted rc.25 so unchanged rc.26 still exercises that real
+distinct transition. Fixed dev.16-to-dev.17, rc.20/rc.21-to-rc.22 and
+rc.22/rc.23-to-rc.24 target-owned harnesses remain unchanged. Any later installed
+content correction requires separate rc.27 authorization and applicable
+revalidation before its acceptance can be claimed.
+
+### Grouped native sessions — prepared scope, NOT RUN
+
+The principal gate is Ubuntu 26.04 OCI ARM64. AMD64 live-host work is not
+required; existing best-effort automated coverage remains. The operator returns
+sanitized pasted output; private evidence stays on the named disposable host.
+Launchers must pin the repository/source and script checksums, verify host and
+passwordless sudo, and fail closed. No secret values, keys, passphrases or raw
+vault data are collected. A blank-host identity, attached blank disk, test-only
+domain/credentials and isolated remote destination must be identified before
+its mutation scripts can be finalized and approved.
+
+| Session | Contract groups | Grouped purpose and consent boundary |
+| --- | --- | --- |
+| 1 — read-only inventories | A/G preflight; VM10 D/F/G witness | On VM10, combine exact installed source/storage/protected baseline with six console cancellation cases and local status/handover. On the new blank-data host, use the existing fresh-install preflight. No install, service change, provider write, mail, backup, restore or reboot. These inventories establish scope, not mutation consent. |
+| 2 — first run and activation | A, B, initial G | On the separately approved blank host: guided install/dedicated storage/credentials and encrypted kit; independent custody acknowledgment; security owners, invocation-bound Worker Fail Open, trusted local HTTPS; separately approved DNS publication and guarded scheduling. Keep distinct consent prompts even when one session contains several operations. |
+| 3 — protection and operations | C, D, recovery portion of G | Test-only local/isolated offsite backup, independent ciphertext readback, guided verification/selection/cancellation and disposable populated restore; optional operational notification configuration/delivery/mailbox, relevant failure evidence, actual services and four timers. Preserve original VM10 data and historical remote objects. Manual/accelerated/natural execution remain different evidence. |
+| 4 — maintenance and reboot | E, applicable D/G | Group supported pre-reboot review with any separately approved host-package work. Reboot requires its own explicit authorization; after reconnecting, verify storage/lifecycle/Worker boot choice, automation and diagnostics without manual startup. Keep pre/post receipts and boot identities. |
+| 5 — update boundaries and final review | F and complete G | Reconcile accepted native rc.25-to-rc.26 adoption against unchanged installed bytes; run applicable installed discovery/handover/cancellation and final protected-state review. Retain automated handoff/quarantine/coherent recovery evidence separately. Do not create an unsupported predecessor or replace VM10 to manufacture live failure coverage. |
+
+Independent public/other-source ingress checks may accompany session 2 but must
+retain their external vantage and correlate Docker-filter observations without
+claiming that a timeout alone locates the denying layer. Natural timer windows
+can overlap other safe observations; never force a timer or repeat a backup
+solely to improve the display. Reboot's pre/reconnect split and off-host custody
+or mailbox acknowledgments cannot truthfully be eliminated by grouping.
+
+### Exact-candidate release evidence matrix
+
+The following is the implementation checkpoint, not final release acceptance.
+Historical evidence is reused only for explicitly unchanged installed behavior;
+all new native sessions are NOT RUN. PASS denotes the stated scope, not a
+blanket claim about the group.
+
+| Required evidence | Classification at implementation checkpoint | Evidence / remaining work |
+| --- | --- | --- |
+| Entry stages and source identity | PASS | Exact accepted chain/trees, previous CI and preserved branches checked. |
+| Integrated source, architecture and pins | PASS | Accepted 98-path diff and owners reviewed; no installed correction; exact upstream manifest/provider/Actions pins unchanged. |
+| Packaging / immutable integrity | PASS locally; native refresh NOT RUN | Both architecture comparison trees match; earlier exact rc.26 native inventory remains scoped; session 1 must establish current host state. |
+| Complete current software validation | HOLD pending exact-head CI receipt | Local focused/full/static/transition results are recorded separately below; prior CI is not new-head CI. |
+| UX09-A fresh guided installation | NOT RUN / HOLD | Earlier rc.19 clean installation is historical; fresh rc.26 blank-data install, custody and safe continuation remain required. |
+| UX09-B security and activation | NOT RUN / HOLD | Local source/security coverage retained; current independent external ingress, Worker provider readback, trusted HTTPS and authorized DNS/activation needed. |
+| UX09-C backup and recovery | NOT RUN / HOLD | Earlier populated restore does not establish fresh rc.26 disposable recovery; isolated remote readback, offline verification and restored-data outcome needed. |
+| UX09-D automation and notifications | HOLD | Historical rc.26 persistent scheduling, natural health and separate DNS completion PASS remain scoped. Current-source completion/dispatch distinctions and actual configured operational delivery/failure/mailbox remain NOT RUN/unestablished gaps. |
+| UX09-E reboot and maintenance | NOT RUN / HOLD | Earlier package/reboot evidence is historical. Current exact-byte lifecycle, storage/Worker boot and post-reboot diagnostics need the approved new-host session. |
+| UX09-F update and coherent recovery | PASS isolated; native forward PASS with applicability; live failure NOT RUN | Exact rc.25-to-rc.26 adoption is previously accepted and installed bytes are unchanged. Fixed/current isolated forward/rollback/handoff coverage is retained. A new same-version transition is SKIP, inapplicable; unavailable supported live failure coverage remains a limitation, not a fabricated PASS. |
+| UX09-G complete administrator UX | HOLD | Historical rc.26 console/handover/cancellation PASS retained; combined instrument prepared. Full novice first-run/recovery/maintenance journey and current installed output remain NOT RUN. |
+| Deployment-specific responsibility | NOT RUN / separate approval | Actual site network policy/private SSH, domain/provider account permissions, ciphertext/key/passphrase custody, real recipient/provider validation and retention choice remain the deployment administrator's responsibility. |
+| Release recommendation | HOLD | Mandatory native and exact-head evidence remains incomplete at this checkpoint. No stable selection, release/tag publication, integration or production approval implied. |
+
+Use PASS, FAIL, HOLD, SKIP or NOT RUN for each individual observed check in the
+final receipts. Rows with mixed historical/current coverage must be resolved
+per check before a final GO/HOLD/NO-GO decision.
+An approved later live session cannot retroactively erase an earlier HOLD.
+
+Proposed release-note scope is integrated administrator guidance, truthful
+operational outcomes, guided setup/recovery/security/maintenance, explicit
+automation and sanitized handover. These are proposed notes for review, not
+published release notes or a new product major version. All inherited Option B
+limitations, including actual alert fallback/suppression/reminders, unexpected
+power loss, disruptive drift/guard negatives, wrong-key/coherent rollback
+variants and positive-retention deletion, remain explicit unless applicable
+new evidence closes them.
+
+### Local implementation validation — 2026-12-11
+
+| Check actually performed | Result and scope |
+| --- | --- |
+| Focused runtime/evidence/alerts/console compatibility | PASS 263 tests across 16 existing suites, Python 3.12.16; active/failure precedence, source/boot/dispatch, cancellation, non-TTY, real isolated locks and immutable-bytecode behavior. |
+| Focused setup/recovery/security/update safety | PASS 241 tests across 15 existing suites, Python 3.12.16; real temporary files/locks and simulated external operations, no native claim. |
+| Documentation and owner/consent parity | PASS 87 tests across six suites, including 4 documentation tests; final narrow reboot wording clarification rechecked with 4/4 documentation tests. Ten additional public help entrypoints passed. |
+| Grouped read-only preflight and console helper | PASS 33 tests, including expanded/reduced/changed inventory scope, default no-console behavior, optional console isolation, output withholding and final source/storage/guard checks. |
+| Complete repository regression | PASS **984/984**, Python 3.12.16, 14.622 seconds reported by unittest (15.224 seconds wall clock), exit 0. Focused counts overlap this full suite and must not be added together. |
+| Static and supported command checks | PASS compilation, shell parsing, all 30 workflow shell blocks/nine jobs, existing authoritative CLI help step, existing release-neutral path/content/complexity/local-link audit and whitespace checks. |
+| Current and historical transitions | PASS all three unchanged quality-unit workflow steps: exact dev.16-to-dev.17 and current rc.25-to-rc.26, rc.20/rc.21-to-rc.22, rc.22/rc.23-to-rc.24. 37 phase PASS markers, not additional unit tests. Real temporary immutable layouts; application/runtime/provider effects simulated. Fixture cleanup independently checked. |
+| Historical evidence / pins | PASS previous HOST-ACCEPTANCE transcript prefix unchanged; prior UX-DEVELOPMENT content unchanged; no installed files, systemd fragments, provider catalog, upstream pins or workflow pins changed. |
+| Local environment limits | Docker/image/package/packet/crypto integrations NOT RUN locally; required existing CI jobs must establish those environments. Native Ubuntu 26.04/Python 3.14/ARM64 not available locally. Root `setup.sh install --help` NOT RUN because sudo is unavailable; expected unprivileged refusal observed. No native host/provider/mailbox/reboot/restore exercised. |
+
+**Checkpoint verdict: HOLD.** The implementation is prepared for exact-head
+push/PR CI and separately authorized native acceptance. CI run references,
+implementation SHA and PR reference belong in the subsequent non-self-referential
+receipt and external PR handover. No new stable version or native mutation is
+implied by these local tests.
+
+### Exact implementation-head CI receipt — 2026-12-11
+
+Implementation head `b12777a22d4a19e95526074c13a8b71556a101dc`, tree
+`ab3cb2d02b3c7c88be83bc5411c575073521153a`, is the single-parent child of
+accepted base `79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7`.
+[Draft PR #452](https://github.com/killer23d/VaultWarden-OCI/pull/452)
+targets `v3` exclusively from `ux/09-integrated-acceptance`.
+
+- [Push CI 48890980608](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48890980608):
+  **9/9 jobs PASS**, exact head and branch independently checked, attempt 1.
+- [PR CI 48891046131](https://github.com/killer23d/VaultWarden-OCI/actions/runs/48891046131):
+  **9/9 jobs PASS**, exact head and branch independently checked, attempt 1.
+- Both runs' individual job conclusions were checked. Quality-unit,
+  Ubuntu 26.04 compatibility and native ARM64 compatibility, Caddy build/config,
+  admin exact-image, CrowdSec package, Resolute security, recovery crypto/ZIP and
+  Docker packet integrations all succeeded. PR quality-unit job `150357372846`
+  independently reports **984/984 tests, 19.079 seconds**. These automated
+  integrations are not native disposable-host acceptance.
+
+Changed files are the five current manuals (`HOST-ACCEPTANCE`, `INSTALL`,
+`OPERATIONS`, `RECOVERY`, `TROUBLESHOOTING`), this development ledger,
+`tests/host-acceptance/README.md`, `guided-recovery-preflight.py`,
+`tests/test_administrator_documentation.py` and
+`tests/test_guided_recovery_preflight.py`. The complete integrated diff review
+included all 44 changed test/instrument paths as well as the production owners,
+documentation and packaging/CI paths. No installed immutable content changes.
+
+This later receipt commit changes only the ledger. Its own exact head, tree and
+push/PR CI are supplied in the PR/handover after independent verification,
+avoiding self-reference. Before any native session, use that frozen instrument
+commit and checksums while retaining the exact historical installed source as a
+separate expectation. Prepared copy-and-paste launchers combine VM10 baseline,
+console and handover, and separately inspect a named blank-data ARM64 host.
+Their current scope is read-only; mutation-session details remain blocked until
+host, disk, test credentials/domain, destination and permitted operations are
+identified and approved.
+
+**Software implementation validation: PASS at the stated head. Stage/release
+verdict: HOLD for mandatory integrated native evidence.** No live mutation,
+integration, stable-version selection, release publication, tag or production
+deployment has been performed. Next action is to review PR #452 and the grouped
+read-only host inventories, then authorize only the concrete disposable-host
+mutation session whose prerequisites and boundaries have been verified.

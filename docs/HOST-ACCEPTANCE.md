@@ -497,6 +497,14 @@ was made by this acceptance-only branch.
 
 ## Acceptance record
 
+Before each native session, identify the disposable host, exact immutable source,
+dedicated storage and permitted mutation scope. Require passwordless sudo with
+`sudo -n true`; do not collect a sudo password. Keep detailed receipts in an
+owner-only evidence directory with mode `0700` and files `0600` (`umask 077`).
+Paste only sanitized summaries and checksums. A grouped test plan is not consent
+to format storage, send mail, change DNS/Worker policy, restore data, upgrade
+packages or reboot; obtain the applicable explicit authorization first.
+
 ```text
 release/ref:
 commit:
@@ -544,15 +552,47 @@ Record `findmnt`, UUID/type, `/etc/vaultwarden-oci/storage-identity.json`, and t
 
 ### Normal reboot persistence
 
-After the candidate is installed or reached through the supported current-predecessor update path, record `vwctl versions`, `vwctl status`, `vwctl doctor`, `systemctl is-enabled vaultwarden-oci.target`, `systemctl is-active vaultwarden-oci.target`, `systemctl status vaultwarden-oci.service --no-pager`, and `stat -c '%U:%G %a %n' /run/vaultwarden-oci`. Perform a genuine `sudo reboot`.
+After the candidate is installed or reached through the supported current-predecessor update path, record `vwctl versions`, `vwctl status`, `vwctl doctor`, `systemctl is-enabled vaultwarden-oci.target`, `systemctl is-active vaultwarden-oci.target`, `systemctl status vaultwarden-oci.service --no-pager`, and `stat -c '%U:%G %a %n' /run/vaultwarden-oci`. Use `sudo vwctl guide reboot` for the pre-reboot review and retain the boot identity off-host. Perform a genuine `sudo reboot` only after separate administrator authorization for this host and maintenance window.
 
 After reconnecting, **do not** manually create `/run/vaultwarden-oci`, run `vwctl start`, or manually start the lifecycle service. SSH may become available before the normal boot transaction has reached the appliance target. Allow the boot-owned lifecycle path to converge naturally for up to the service's existing `TimeoutStartSec=600`; while waiting, use `systemctl is-active vaultwarden-oci.target`, `systemctl is-active vaultwarden-oci.service`, and `systemctl is-failed vaultwarden-oci.service` to distinguish normal activation from an actual failure. Do not judge a still-activating boot as failed merely because the runtime root or containers are not present yet.
 
 After the target has converged or the lifecycle service has failed, re-run the version/status/doctor and target/service checks, inspect both managed containers, and require `root:root 700 /run/vaultwarden-oci`. Inspect `journalctl -b -u vaultwarden-oci.service --no-pager` and require that `226/NAMESPACE`, `Failed to set up mount namespacing`, and `/run/vaultwarden-oci: No such file or directory` are absent and that the current-boot lifecycle invocation completed successfully.
 
-The supported CrowdSec Cloudflare Worker is intentionally boot-disabled. Immediately after a genuine reboot, `crowdsec.cloudflare` may therefore be the only doctor `FAIL`, and a health-timer invocation during that expected unarmed window may be recorded failed. First prove the lifecycle/runtime-directory reboot boundary above. Then run `sudo vwctl crowdsec remediation-start`, set every recreated bouncer Worker Route to Fail Open in Cloudflare, run `sudo vwctl crowdsec confirm-fail-open`, clear any health/notification failure recorded during the unarmed window, and re-run the health service. Finally inspect `systemctl --failed --no-pager`, `vwctl timers`, and the appliance timers; require no remaining unexpected failure; then run a real `vwctl backup` followed by final status and doctor.
+The package CrowdSec Cloudflare Worker remains boot-disabled. If the
+administrator previously enabled the supported optional boot-reconciliation
+one-shot, verify its actual current-boot completion and the new Worker
+invocation/policy/Fail Open evidence. A failed one-shot or unattested active
+Worker needs diagnosis; do not reset or restart it to manufacture a successful
+receipt. If optional boot reconciliation was not enabled, record the unarmed
+Worker and any resulting genuine health failure. Use `sudo vwctl guide security`
+for separately authorized manual re-arm and fresh invocation-bound Fail Open
+verification. A local confirmation is not independent current Cloudflare proof.
 
-**PASS:** dedicated storage remounts; immutable release selection survives; systemd recreates the volatile runtime root before the appliance service executes; `vaultwarden-oci.service` is active with successful current-boot `ExecStart`; Vaultwarden and Caddy are running, unpaused, and healthy; the original namespace failure is absent; the intentionally boot-disabled Cloudflare Worker can be explicitly re-armed and returns CrowdSec/health automation to the expected state; status/doctor are truthful; and the post-reboot backup creates and verifies a new `.vwrec` without degrading either container. **FAIL:** manual runtime-directory or lifecycle recovery is required, the namespace failure recurs, release/storage selection changes, service/container health is not restored after the bounded boot convergence window, CrowdSec cannot be safely re-armed, an unexpected failed unit/timer remains, or post-reboot backup fails.
+Inspect `systemctl --failed --no-pager`, `sudo vwctl automation status` and
+`sudo vwctl timers`, and reopen `sudo vwctl guide reboot` after reconnecting.
+Preserve the original failed/incomplete observations and any subsequent recovery
+as distinct evidence. Observe required jobs on their normal schedule; source-
+unbound or previous-boot receipts do not establish exact current-source/current-
+boot execution. Missing current-boot completion remains HOLD. A separately
+authorized manual service dispatch or temporary timer acceleration must be
+labelled accordingly and cannot establish natural cadence. Do not repeat a
+preserved backup solely to make the post-reboot display green.
+
+**PASS:** dedicated storage remounts; immutable release selection survives;
+systemd recreates the volatile runtime root before the appliance service
+executes; `vaultwarden-oci.service` is active with successful current-boot `ExecStart`;
+Vaultwarden and Caddy are running, unpaused and healthy; the original namespace
+failure is absent; the deliberately selected Worker boot policy has its required
+current-invocation evidence; required current-boot service completion is recorded,
+including a new verified post-reboot `.vwrec` backup that does not degrade either
+container; and status/doctor/automation truthfully report the observed scope.
+**FAIL:** manual runtime-directory or lifecycle recovery is
+required, the namespace failure recurs, release/storage selection changes,
+service/container health is not restored after bounded boot convergence, or
+security/automation has a genuine unresolved failure, or the post-reboot backup
+fails or degrades either container. Incomplete verification remains HOLD rather
+than PASS; the required backup may be an already preserved, separately authorized
+or scheduled post-reboot execution.
 
 ## 3. Config/secrets, existing Admin policy, restart UX, and plaintext leakage
 
@@ -595,7 +635,7 @@ Also inspect the volatile runtime admin value only by shape: it must be an Argon
 ```bash
 sudo vwctl start
 sudo vwctl status
-sudo vwctl doctor --json | tee /tmp/vwoci-doctor.json
+sudo vwctl doctor --json
 sudo vwctl logs --tail 50
 sudo /opt/vaultwarden-oci/current/vaultwarden_oci/dashboard.sh
 ```
@@ -625,10 +665,18 @@ Run complete export both through the interactive shared identity chooser and wit
 
 ## 9. Stable update, supported-predecessor handoff, config-owner transition, and rollback boundary
 
-From a healthy installed release:
+From a healthy installed release, use `sudo vwctl guide update` for the normal
+human review. The following advanced discovery command contacts the release
+source but does not apply a candidate:
 
 ```bash
 sudo vwctl update check
+```
+
+After separate approval of the exact displayed candidate and update/outage
+scope, apply through the installed owner, then inspect the resulting state:
+
+```bash
 sudo vwctl update apply
 sudo vwctl versions
 sudo vwctl status
@@ -667,7 +715,10 @@ When the release deliberately supports a predecessor compatibility transition, e
 
 ## 10. Explicit `--use-latest` exact freeze and source-aware identity
 
-On separate disposable state:
+This is a separate, explicitly authorized pin-refresh exercise on disposable
+state. It does not preserve the pinned candidate's component snapshot and must
+not be run merely to obtain evidence for unchanged release bytes. Record the
+resolved identity independently; retain NOT RUN when this scope is not approved.
 
 ```bash
 sudo vwctl update check --use-latest
@@ -696,17 +747,54 @@ OS package transaction. A changed guard, storage or reviewed source must block
 package work, and a failure after apt begins must report possible partial host
 state instead of claiming application recovery undid it.
 
+Activate persistent scheduling through the guarded owner after reviewing
+readiness, the verified local backup, the saved offsite destination and retention
+policy, and the already authorized matching DNS record. Enabling can immediately
+dispatch backups/pruning under that saved policy and recurring DNS synchronization
+that can move public traffic. Obtain explicit consent for this scope:
+
 ```bash
-sudo systemctl enable --now vaultwarden-oci.target
+sudo vwctl guide automation
+```
+
+The advanced equivalent below is an **alternative**, not a second activation
+step. Use it only after the same separate policy and recurring-DNS review and
+explicit administrator consent; `--yes` supplies that consent to the owner:
+
+```bash
+sudo vwctl automation enable --yes
+```
+
+Observe the target and four timers using `sudo vwctl automation status` and
+`sudo vwctl timers`. Activation does not establish completed service execution.
+For a separately authorized manual edge-maintenance exercise, record the
+Cloudflare last-known-good age before dispatch, then run:
+
+```bash
 sudo systemctl start vaultwarden-oci-maintenance.service
 sudo systemctl show vaultwarden-oci-maintenance.service -p Result --value
 sudo vwctl doctor --json
 sudo vwctl timers
-sudo vwctl host-upgrade check
-sudo vwctl host-upgrade apply
 ```
 
-Exercise the five-minute health service's **independent** DNS synchronization path. Check pre-start `dns update --dry-run` (no write), post-start `dns update` with verified read-back, and clean `dns status`. Require exactly one proxied A record for the validated public IPv4 and no explicit AAAA ownership; prove a temporary DNS failure does not fail local health. Record the Cloudflare last-known-good age immediately before and after the maintenance invocation. The maintenance unit must refresh the origin policy through `vwctl edge refresh` before running doctor, and the installed maintenance timer must be daily so a continuously running host does not age past the 72-hour last-known-good validity window merely because no operator restarted or manually refreshed it.
+This direct service start is manual execution, not natural timer dispatch.
+Record the resulting invocation and refreshed policy separately. The service
+uses the existing `vwctl edge refresh` owner before doctor; no separate firewall
+mutation is needed. The maintenance timer must remain daily so a continuously
+running host does not age past the 72-hour last-known-good validity window.
+
+The supported advanced host-package commands are `sudo vwctl host-upgrade check`
+and `sudo vwctl host-upgrade apply`. Use them instead of the guided package
+workflow only after separate authorization for index writes and, if selected,
+package installation. Do not append them to the automation/edge observation
+block. Package changes are forward-only host state and never imply reboot consent.
+
+Exercise the five-minute health service's **independent** DNS synchronization
+path. Check `sudo vwctl dns update --dry-run` (provider read-only), then separately
+authorize any `sudo vwctl dns update` publication and verify its authoritative
+readback with `sudo vwctl dns status`. Require exactly one proxied A record for
+the validated public IPv4 and no explicit AAAA ownership. A temporary DNS
+failure exercise needs its own isolated scope and must not fail local health.
 
 **PASS:** the maintenance service reports `success`, the Cloudflare CIDR and iptables checks pass with a newly refreshed policy, all four appliance timers remain healthy, automatic project **check/notification** works without unattended application apply, host package workflow remains separate except for an explicitly documented/tested supported-predecessor compatibility dependency transition from section 9, reboot-required state is surfaced when applicable, and no supported path auto-reboots.
 
@@ -721,14 +809,18 @@ do not repeat a preserved backup solely to refresh a screen.
 
 ## 12. CrowdSec split remediation and representative notification path
 
-Exercise the supported small-team protection split with real systemd/CrowdSec state:
+Exercise the supported small-team protection split with real systemd/CrowdSec
+state. Review `sudo vwctl guide security` first. Setup/reconfiguration, Worker
+start and external Route/Fail Open changes each require their applicable explicit
+consent. The advanced sequence below applies to that separately approved scope;
+do not re-run setup or restart an already attested healthy Worker for observation:
 
 ```bash
 sudo vwctl crowdsec setup
 sudo vwctl crowdsec remediation-start
 # Set every bouncer-created Cloudflare Worker Route to Fail Open.
 sudo vwctl crowdsec confirm-fail-open
-sudo vwctl doctor --json | tee /tmp/vwoci-crowdsec-doctor.json
+sudo vwctl doctor --json
 sudo systemctl is-active crowdsec.service
 sudo systemctl is-active crowdsec-firewall-bouncer.service
 sudo systemctl is-enabled crowdsec-firewall-bouncer.service

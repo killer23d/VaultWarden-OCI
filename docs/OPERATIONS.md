@@ -173,6 +173,16 @@ take precedence; neither label establishes the administrator's intent.
   and non-TTY health-service exit contracts. The optional CrowdSec boot reconciliation
   unit is reported independently; recorded confirmation for the observed Worker
   invocation is not current Cloudflare API readback.
+- During an active required job, ATTENTION can mean that completion is pending.
+  `running_or_active` alone proves neither timely progress nor successful work.
+  Inspect the existing service's invocation, start time, result and configured
+  timeout; retain unknown timing, previous-boot and source-unbound evidence as
+  unestablished. Observe completion within that existing bounded service window,
+  then take a fresh status reading. If the unit fails or exceeds its allowed
+  window, investigate it; other genuine failures remain actionable throughout.
+  Do not reset failures, start another job or rerun a backup just to obtain a
+  green display. Completion does not establish natural timer dispatch or exact
+  current-source execution unless the corresponding evidence also proves it.
 - Application SMTP configuration, optional operational alert configuration and
   past delivery results are different. A successful receipt for another provider
   is historical and cannot establish success for the configured provider.
@@ -249,7 +259,7 @@ An upgrade that finds a pre-existing `/data/config.json` does **not** silently i
 
 ## Recovery custody after setup
 
-The operational Age private identity is normal root-only appliance state. The offline recovery private identity is not. If first-run setup generated the offline identity because a terminal-driven install, including `--auto`, omitted `--offline-recipient`, that private identity exists only temporarily under root-owned volatile `/run/vaultwarden-oci` while the verified recovery-kit handoff is in progress. After successful custody acknowledgement or successful authenticated email handoff, it must be absent from the appliance.
+The operational Age private identity is normal root-only appliance state. The offline recovery private identity is not. If first-run setup generated the offline identity because a terminal-driven install, including `--auto`, omitted `--offline-recipient`, that private identity exists only temporarily under root-owned volatile `/run/vaultwarden-oci` while the verified recovery-kit handoff is in progress. Both local export and SMTP acceptance require the exact `SAVED` off-host custody acknowledgment before that transient identity is removed. SMTP acceptance alone does not establish mailbox receipt or off-host custody.
 
 If setup reported a failed or unacknowledged handoff and displayed the transient identity path, secure that exact identity before reboot. Do not delete it and do not rerun setup in a way that creates a different offline identity for config/secrets already addressed to the original recipient. For normal later recovery-kit export, use the off-host identity already in operator custody.
 
@@ -290,7 +300,9 @@ Accept the restart prompt, or run `sudo vwctl restart` later if you decline it. 
 
 To **disable** `/admin`, run `sudo vwctl secrets edit` and remove both `vaultwarden_admin_token` and `admin_basic_auth_password`, then validate and restart when prompted. Do not place either plaintext value in `config.toml`.
 
-Refresh or diagnose the separate Cloudflare origin policy with:
+Diagnose the separate Cloudflare origin policy with `sudo vwctl doctor --json`.
+If its findings require a refresh, separately authorize the existing owner to
+fetch validated ranges and change the host filter, then verify the result:
 
 ```bash
 sudo vwctl edge refresh
@@ -334,7 +346,10 @@ sudo vwctl crowdsec remediation-start --auto-fail-open
 sudo vwctl crowdsec status
 ```
 
-For an **already running** invocation (including after manually starting the bouncer), do **not restart it** just to set the mode:
+For an **already running, policy-attested** invocation, do **not restart it** just
+to set the mode. An unsupported manual start has no valid source-policy
+attestation; diagnose that state through `sudo vwctl guide security` instead of
+using Fail Open confirmation to bless it:
 
 ```bash
 sudo vwctl crowdsec ensure-fail-open
@@ -383,7 +398,15 @@ sudo vwctl doctor --json
 
 For an **intentional stop**, prefer the supported `sudo vwctl crowdsec remediation-stop`. Upstream CrowdSec's `HandleSignals` treats SIGTERM as an error and can terminate with exit status `1` even after successful Cloudflare Route cleanup. This owner first verifies the exact current confirmed Route and invocation, then issues **one** systemd stop, proves no running process / no automatic restart, independently verifies that the prior Cloudflare Route was removed, and **only then** runs `systemctl reset-failed` for the specific Worker unit if it ended with the recognized `exit-code 1`. Unknown exit statuses, unexpected restart or incomplete provider cleanup remain visible as FAIL: there is deliberately **no** global `SuccessExitStatus=1` workaround, and crashes are not normalized.
 
-Disable unattended re-arm if desired with `sudo systemctl disable vaultwarden-oci-crowdsec-boot.service`; the bouncer remains disabled. **Before rolling back to rc.13**, disable this rc.14-only unit, because rc.13 does not implement `boot-reconcile`. This boot service is independent of `vaultwarden-oci.target` and does not prove production automatic Caddy/Vaultwarden startup or the four scheduled operations; those must be separately accepted with DNS-writing isolation on a disposable host.
+Disable unattended re-arm if desired with `sudo vwctl crowdsec boot-disable --yes`
+after reviewing that separate change; the current Worker remains running and the
+upstream bouncer remains boot-disabled. The historical rc.14-to-rc.13 rollback
+boundary also requires disabling the rc.14-only boot unit because rc.13 does not
+implement `boot-reconcile`; that historical compatibility rule is not a general
+upgrade or rollback recipe. This boot service is independent of
+`vaultwarden-oci.target` and does not prove production automatic Caddy/Vaultwarden
+startup or the four scheduled operations; those must be separately accepted with
+DNS-writing isolation on a disposable host.
 
 A healthy final state has four CrowdSec doctor checks: `crowdsec.engine`, `crowdsec.hub`, `crowdsec.firewall`, and `crowdsec.cloudflare`, all `PASS`. The firewall bouncer should be active/enabled; the Cloudflare Worker should be active for the current explicit invocation but remain disabled at boot.
 
@@ -510,8 +533,19 @@ systemd owns scheduling. The enabled `vaultwarden-oci.target` wants the health, 
 
 ```bash
 sudo vwctl guide automation
-# Explicit equivalent after reviewing saved policy and recurring DNS impact:
+```
+
+The advanced command below is an **alternative** after reviewing the saved
+backup/retention policy and recurring-DNS impact and explicitly consenting to
+activation. Do not run both activation commands:
+
+```bash
 sudo vwctl automation enable --yes
+```
+
+Observe activation and execution evidence separately:
+
+```bash
 sudo vwctl timers
 sudo vwctl timers --json
 sudo vwctl automation status --json

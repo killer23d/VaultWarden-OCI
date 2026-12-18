@@ -14,6 +14,10 @@ The default retains the original local-only, zero-retention baseline assertion.
 approving it, contacting its remote, or changing it. The checksum-pinned
 instrument may come from a newer reviewed checkout than --source, which always
 identifies the exact currently installed release.
+--console-smoke additionally runs the existing installed console exit/default-No
+checks within the same protected snapshot. It does not execute a guided operation
+or retain terminal output. Inventory comparisons identify expanded, reduced or
+changed scope; matching only shared entries never establishes full preservation.
 """
 from __future__ import annotations
 
@@ -27,7 +31,7 @@ import sys
 import types
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 sys.dont_write_bytecode = True
 
@@ -254,6 +258,23 @@ def require_no_plaintext_workspaces(directory: Path) -> None:
             raise Hold("an existing plaintext custody workspace requires review; it was not read or removed")
 
 
+def compare_inventory(before: Mapping[str, object], after: Mapping[str, object]) -> dict[str, object]:
+    """Compare declared snapshot scope without publishing file values or digests."""
+    previous, current = set(before), set(after)
+    shared = previous & current
+    added, missing = sorted(current - previous), sorted(previous - current)
+    changed = sorted(path for path in shared if before[path] != after[path])
+    scope_change = "mixed" if added and missing else "expanded" if added else "reduced" if missing else "unchanged"
+    return {
+        "schema_version": 1,
+        "scope": "installed release tree, selected links, systemd fragments and protected configuration/custody",
+        "before_entries": len(previous), "after_entries": len(current), "shared_entries": len(shared),
+        "shared_unchanged": not changed, "scope_change": scope_change,
+        "added_paths": added, "missing_paths": missing, "changed_paths": changed,
+        "full_match": not (added or missing or changed),
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-host", required=True)
@@ -267,11 +288,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--domain", required=True)
     parser.add_argument("--observe-saved-policy", action="store_true",
                         help="inventory the current saved backup policy and operational evidence without approving or changing it")
+    parser.add_argument("--console-smoke", action="store_true",
+                        help="also run the existing installed console exit/default-No checks without executing workflows")
     args = parser.parse_args(argv)
     receipt: dict[str, Any] = {
         "schema_version": 1, "scope": "read-only installed recovery baseline", "verdict": "HOLD",
         "observed_at": datetime.now(timezone.utc).isoformat(),
         "limits": "No candidate installation, recovery exercise, remote readback, off-host custody, provider policy, or production acceptance. Existing automation remains unchanged and may run during observation.",
+        "console_smoke": {"requested": args.console_smoke, "result": "NOT RUN", "checks": []},
     }
     helper = None
     try:
@@ -338,14 +362,28 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise Hold("installed doctor or required security/custody foundations need review")
             if observation["automation_overall"] != "PASS" or observation["automation_enabled"] != "enabled":
                 raise Hold("accepted persistent automation is no longer established; no scheduling changes were made")
+            if args.console_smoke:
+                smoke = receipt["console_smoke"]
+                smoke["result"] = "HOLD"
+                for name, command, response, markers in helper.smoke_cases(install.VWCTL_LINK, selected):
+                    code, output = helper.terminal(command, response)
+                    helper.require_terminal_result(name, code, output, markers)
+                    smoke["checks"].append({"name": name, "result": "PASS", "exit_code": code})
+                smoke["result"] = "PASS"
         finally:
-            unchanged = helper.snapshot([*installed_paths, *protected]) == before
-            receipt["immutable_and_custody_unchanged"] = unchanged
-            if not unchanged:
+            comparison = compare_inventory(before, helper.snapshot([*installed_paths, *protected]))
+            receipt["inventory_comparison"] = comparison
+            receipt["immutable_and_custody_unchanged"] = comparison["full_match"]
+            if not comparison["full_match"]:
                 raise Hold("installed release, units, launcher or protected custody changed during observation")
-        helper.verified_source(args.source, args.expected_sha, account)
-        if guard.exists() or guard.is_symlink():
-            raise Hold("an update-recovery guard appeared during observation")
+            helper.verified_source(args.source, args.expected_sha, account)
+            receipt["dedicated_storage"] = "HOLD"
+            if storage.verify(runner=storage_read) != identity:
+                raise Hold("dedicated storage identity changed during observation")
+            receipt["dedicated_storage"] = "PASS"
+            if guard.exists() or guard.is_symlink():
+                receipt["recovery_guard"] = "present"
+                raise Hold("an update-recovery guard appeared during observation")
         receipt.update(verdict="PASS", recovery_guard="absent")
     except Hold as exc:
         receipt["reason"] = str(exc)

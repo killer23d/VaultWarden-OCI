@@ -289,6 +289,8 @@ This is intentionally a different procedure from same-host restore.
 
 4. Run the trusted `setup.sh install` from [Install](INSTALL.md) with your domain/URL/email and **`--offline-recipient` set to that existing public value**. Choose and explicitly confirm the new **dedicated data disk**. Setup must preserve the existing offline identity instead of generating a new one. **Do not move the public Cloudflare A record to this server yet.**
 
+   Before continuing, check that `sudo stat -c '%u:%a' /var/lib/vaultwarden-oci/backups` reports `0:700` on the verified dedicated volume. Fresh setup prepares this empty directory for verification and restore. If it is missing, stop and check the installed release and storage identity. Verification deliberately refuses to initialize missing storage. Keep the vault stopped and preserve the off-host archive.
+
 5. Make the desired `.vwrec` available under a secure local path (such as `/secure/recovery.vwrec`). If it exists only in cloud storage, reconfigure **root's** rclone remote or retrieve the file via a trusted workstation and securely transfer it. Root's rclone config and access credentials are **not inside the `.vwrec` or recovery kit**. Preserve the original remote object and identity.
 
 6. Verify **decryption** of the archive before modifying the freshly installed state:
@@ -326,7 +328,7 @@ A complete kit contains exactly:
 - `operational-age-identity.txt`
 - `offline-recovery-identity.txt`
 
-During first-run setup from an interactive terminal, including terminal-driven `--auto`, omitting `--offline-recipient` asks setup to establish this recovery custody for you. Setup generates the separate offline Age private identity only under root-owned volatile `/run/vaultwarden-oci`, passes only its public recipient into the installer, creates and verifies the recovery-kit ZIP, and removes the transient private identity only after successful email handoff or the exact local off-host custody acknowledgement. The recovery-kit passphrase remains an independent interactive secret even when the installation steps use `--auto`.
+During first-run setup from an interactive terminal, including terminal-driven `--auto`, omitting `--offline-recipient` asks setup to establish this recovery custody for you. Setup generates the separate offline Age private identity only under root-owned volatile `/run/vaultwarden-oci`, passes only its public recipient into the installer, creates and verifies the recovery-kit ZIP, and removes the transient private identity only after the exact `SAVED` off-host custody acknowledgment. That acknowledgment is required after both local export and SMTP acceptance; SMTP acceptance alone is not mailbox or off-host custody proof. The recovery-kit passphrase remains an independent interactive secret even when the installation steps use `--auto`.
 
 A fully headless `--auto` run cannot use that generated-key handoff because no operator is present to receive the private identity and passphrase. It must use a pre-existing off-host identity and pass only its public `--offline-recipient`. An explicitly supplied recipient always wins; setup does not silently generate another recovery identity.
 
