@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from . import restore_transaction
 from . import cli, cloudflare_route_mode, crowdsec_worker_policy, edge, storage, update_guard
 
 BOOT_SERVICE = "vaultwarden-oci-crowdsec-boot.service"
@@ -56,7 +57,7 @@ def _boot_properties(runner) -> dict[str, str]:
 
 def _enable_prerequisites(paths, runner, expected_invocation) -> str:
     storage.verify()
-    if update_guard.load() is not None:
+    if restore_transaction.pending() or update_guard.load() is not None:
         raise edge.EdgeError("Complete recorded update recovery before enabling Worker boot reconciliation")
     for unit in (edge.CROWDSEC_SERVICE, edge.FIREWALL_BOUNCER_SERVICE):
         if not edge._active(unit, runner):

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from . import durability, edge, operator_settings, secrets
+from . import durability, edge, operator_settings, restore_transaction, secrets, update_guard
 from .cli import CommandResult, DoctorCheck, mutation_lock, run_command
 from .update_versions import FrozenVersions, UpdateError, resolve_pinned_file
 
@@ -358,6 +358,8 @@ def set_backup_remote(
     if path == CONFIG and os.geteuid() != 0:
         raise RuntimeConfigError("offsite configuration must run as root")
     with mutation_lock(lock_path):
+        if path == CONFIG and restore_transaction.pending():
+            raise RuntimeConfigError("ordinary restore transaction unresolved; reconcile before editing configuration")
         if path.is_symlink() or not path.is_file() or path.lstat().st_uid != os.geteuid():
             raise RuntimeConfigError(f"operator config must be a regular owned file: {path}")
         load_config(path)
@@ -420,6 +422,8 @@ def set_backup_retention(
     if path == CONFIG and os.geteuid() != 0:
         raise RuntimeConfigError("retention configuration must run as root")
     with mutation_lock(lock_path):
+        if path == CONFIG and restore_transaction.pending():
+            raise RuntimeConfigError("ordinary restore transaction unresolved; reconcile before editing configuration")
         if path.is_symlink() or not path.is_file() or path.lstat().st_uid != os.geteuid():
             raise RuntimeConfigError(f"operator config must be a regular owned file: {path}")
         original = path.read_bytes()
@@ -505,6 +509,8 @@ def edit_config(
     if not command or any(not isinstance(item, str) or not item or "\x00" in item for item in command):
         raise RuntimeConfigError("editor command is invalid")
     with mutation_lock(lock_path):
+        if path == CONFIG and restore_transaction.pending():
+            raise RuntimeConfigError("ordinary restore transaction unresolved; reconcile before editing configuration")
         if path.is_symlink() or not path.is_file():
             raise RuntimeConfigError(f"operator config is not a regular file: {path}")
         descriptor, name = tempfile.mkstemp(
@@ -938,6 +944,20 @@ def lifecycle(
                 raise RuntimeOperationError("Docker container removal failed after stop")
             return
 
+        if default_paths:
+            from . import storage
+            try:
+                storage.verify()
+            except (storage.StorageError, OSError) as exc:
+                raise RuntimeOperationError("dedicated storage cannot be verified; activation blocked") from exc
+        journal = paths.data.parent / "state" / restore_transaction.NAME
+        if restore_transaction.pending(journal):
+            raise RuntimeOperationError("ordinary restore transaction unresolved; run sudo vwctl recovery reconcile --confirm RECONCILE")
+        try:
+            if update_guard.load(journal.parent / update_guard.RECOVERY_REQUIRED_STATE.name) is not None:
+                raise RuntimeOperationError("coherent update recovery is required before activation")
+        except (update_guard.UpdateGuardError, OSError) as exc:
+            raise RuntimeOperationError("update recovery guard cannot be verified; activation blocked") from exc
         if not tools(runner):
             raise RuntimeOperationError("Docker Engine + Compose with up --wait --wait-timeout are required")
         ensure_paths(

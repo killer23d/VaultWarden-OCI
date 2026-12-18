@@ -180,6 +180,10 @@ def load(path: Path = RECOVERY_REQUIRED_STATE) -> dict[str, object] | None:
 
 def status_snapshot(path: Path = RECOVERY_REQUIRED_STATE) -> dict[str, str]:
     """Report guard evidence without clearing it or exposing recovery material."""
+    from . import restore_transaction
+    ordinary = restore_transaction.status_snapshot(path.parent / restore_transaction.NAME)
+    if ordinary is not None:
+        return ordinary
     try:
         value = load(path)
     except (UpdateGuardError, OSError):

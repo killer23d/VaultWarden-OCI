@@ -473,6 +473,9 @@ def install_layout(
     lock_path = ensure_lock_path(layout)
     try:
         with mutation_lock(lock_path):
+            from . import restore_transaction
+            if restore_transaction.pending(layout.path(restore_transaction.PATH)):
+                raise InstallError("ordinary restore transaction unresolved or expected directory unavailable; reconcile before installing")
             return _install_layout_locked(
                 source_root,
                 layout,

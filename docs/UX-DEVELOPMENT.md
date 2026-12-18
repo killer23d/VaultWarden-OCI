@@ -2412,3 +2412,67 @@ integration, stable-version selection, release publication, tag or production
 deployment has been performed. Next action is to review PR #452 and the grouped
 read-only host inventories, then authorize only the concrete disposable-host
 mutation session whose prerequisites and boundaries have been verified.
+
+## UX-09 formal acceptance and integration reconciliation — 2026-12-17
+
+Append-only record. UX-09 was accepted under administrator-authorized Option B
+at exact candidate `855f8d32c0823f75da897820675cfd3f2bb10142`, tree
+`c3c2d1e430cc4e71671fa295cac5efa2b3f17163`, rc.27. PR #452 was closed
+after verified squash-equivalent integration at
+`f03897d0ab73281acb8a254917533bf89b7bc096`, sole parent
+`79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7`. Integration CI 50232206536
+passed all nine jobs; full regression 987 tests. The
+[formal acceptance](https://github.com/killer23d/VaultWarden-OCI/pull/452#issuecomment-7831224384)
+and [integration/audit reconciliation](https://github.com/killer23d/VaultWarden-OCI/pull/452#issuecomment-7831302158)
+remain authoritative for the full scope, HOLD/retry records and earlier
+limitations. The rc.26 recovery-staging defect was corrected in rc.27; fresh
+native ARM64 stopped installation, offline verification, restoration of the
+populated fixture and subsequent approved operational activation were reported
+PASS. Historical isolated backup retrieved independently; new isolated
+publication and readback verified. The previous credential-custody incident
+and operator-attested revocation/reauthentication and subsequent read-only
+reconciliation remain recorded without sensitive details. All 28 required
+readiness checks PASS; five required services successful current boot; final
+ATTENTION solely optional notification delivery warning.
+
+Preserve all seven final P4F limitations without upgrading their evidence:
+1. Optional alert/mailbox delivery not established.
+2. Update-check dispatch and source attribution not established.
+3. DNS dispatch and source attribution not established.
+4. Health/backup/maintenance dispatch only best-effort systemd-reported.
+5. Worker boot successful completion but source attribution not established.
+6. Local Worker Fail Open history distinct from independent provider Route readback.
+7. Actual stable discovery not exercised; no stable project release existed.
+
+All prior accepted UX-09 and earlier Option B limitations remain as recorded,
+including actual mailbox/failure paths, natural execution versus dispatch,
+effective loaded-unit scope and unsupported stable predecessor/provenance.
+P4F receipt bytes remain operator-held. Native operational acceptance is not
+stable-release safety acceptance. R-01 and R-02 remain stable blockers until
+corrective candidate and applicable native acceptance; R-03 previously
+deferred; S-01/S-02 remain stable-specific gates and S-03 conditional.
+
+## Recovery safety correction — implementation checkpoint
+
+Authorized from the exact integrated rc.27 tree, proposed rc.28. The baseline
+temporary fixture replay reproduced R-01 (backup exit 0, active guard digest
+unchanged, aged bound archive deleted), R-02 (interruption escaped the promotion
+handler with restored config/original data), and R-03 (malformed receipt
+marker remained after successful new backup). See the original audit receipts
+and the candidate's focused recovery safety regression suite. External effects
+in local fixtures are simulated; actual temporary files, lock, rename,
+process SIGKILL and fsync calls are exercised. No native host fault injection
+was performed.
+
+R-01 binds deletion to the validated guarded local archive and protects its
+name in both age and explicit remote keep-last policies; verifies the current
+backup before automatic retention; refuses ambiguous recovery state. The update
+owner revalidates snapshot bytes under its mutation lock before binding.
+R-02 separates ordinary restore from release rollback; durable journal and
+explicit reconciliation preserve original state until the commit decision,
+block admission while unresolved, and fail closed on identity ambiguity.
+No new archive format, dependency, systemd unit, upstream pin, or provider
+interface. R-03 deferred: receipt-history convergence is not required for
+R-01/R-02 and preserving corrupt historical state needs its own bounded policy.
+No stable publication, native corrective acceptance or integration authorized.
+The exact candidate commit/tree and CI receipts are external to the tree.

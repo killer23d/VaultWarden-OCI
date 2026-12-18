@@ -202,6 +202,14 @@ def classify(payload: dict[str, object]) -> tuple[Issue, ...]:
             "Run sudo vwctl doctor and inspect the expected mount; do not initialize replacement state on the root filesystem.",
             "Restore and verify the original dedicated storage before any ordinary operation.",
         ))
+    elif str(guard.get("detail", "")).startswith("ordinary restore transaction"):
+        issues.append(Issue(
+            "update.guard", "CRITICAL", "Interrupted ordinary restore requires reconciliation",
+            ("A restore transaction is recorded or its absence could not be verified.",),
+            "Runtime activation and backup retention remain inhibited.",
+            "Keep services stopped. Run sudo vwctl recovery reconcile --confirm RECONCILE.",
+            "If reconciliation fails, preserve the journal and all staged/rollback objects; do not manually clear the journal.",
+        ))
     elif guard.get("state") != "absent":
         issues.append(Issue(
             "update.guard", "CRITICAL", "Update recovery requires review",
@@ -335,5 +343,5 @@ def allowed_guide(issue: Issue, payload: dict[str, object]) -> str | None:
         return None
     guard = _object(_object(payload.get("operational")).get("update_guard"))
     if guard.get("state") != "absent":
-        return "update-recovery" if issue.id == "update.guard" else None
+        return "update-recovery" if issue.id == "update.guard" and not str(guard.get("detail", "")).startswith("ordinary restore transaction") else None
     return issue.guide

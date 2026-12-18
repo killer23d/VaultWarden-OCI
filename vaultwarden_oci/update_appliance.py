@@ -23,6 +23,7 @@ from . import (
     install,
     notification,
     recovery,
+    restore_transaction,
     runtime,
     secrets,
     storage,
@@ -727,6 +728,8 @@ def apply_prepared(
         raise UpdateError("vwctl update apply must run as root")
 
     def revalidate() -> None:
+        if restore_transaction.pending(layout.path(restore_transaction.PATH)):
+            raise UpdateError("ordinary restore transaction unresolved; reconcile before updating")
         if update_guard.load(path=guard_path) is not None:
             raise UpdateError("coherent update recovery is required; refusing to replace the existing guard")
         if expected_configuration is not None:
@@ -766,6 +769,11 @@ def apply_prepared(
                     # Refuse drift before staging or entering rollback cleanup:
                     # another transaction's guard must never be overwritten.
                     revalidate()
+                    # The prior snapshot owner released the lock. Revalidate
+                    # the exact recovery bytes under our lock before binding.
+                    _durable_recovery_artifact(verified)
+                    if recovery._sha256(verified.artifact) != verified.sha256:
+                        raise UpdateError("verified recovery point changed before guard publication")
                     snapshot: dict[Path, tuple[bytes, int]] | None = None
                     switched = False
                     state_change_possible = False
@@ -933,6 +941,8 @@ def coherent_rollback(
         "recovery_artifact": str(failure.verified.artifact),
         "recovery_sha256": failure.verified.sha256,
     }
+    if restore_transaction.pending(layout.path(restore_transaction.PATH)):
+        raise UpdateError("ordinary restore transaction unresolved; reconcile before update rollback")
     original_guard = _checked_recovery_guard(
         guard_path, expected_guard, required=failure.recovery_guard_required,
     )
@@ -959,6 +969,8 @@ def coherent_rollback(
             runner=runner,
         ) as prepared_restore:
             with cli.mutation_lock(lock_path):
+                if restore_transaction.pending(layout.path(restore_transaction.PATH)):
+                    raise UpdateError("ordinary restore transaction unresolved; reconcile before update rollback")
                 if _rollback_selection(layout, plan) != original_target:
                     raise UpdateError("current selection changed while coherent rollback was being prepared")
                 if plan.root == Path("/"):
@@ -1294,6 +1306,8 @@ def _host_lock() -> Path:
 def host_upgrade_identity() -> tuple[str, str]:
     """Bind host-maintenance consent to selected code and exact configuration."""
     storage.verify()
+    if restore_transaction.pending():
+        raise UpdateError("ordinary restore transaction unresolved; reconcile before host maintenance")
     try:
         if update_guard.load() is not None:
             raise UpdateError("complete recorded update recovery before host maintenance")

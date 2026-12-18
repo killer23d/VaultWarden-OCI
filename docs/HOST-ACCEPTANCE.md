@@ -882,3 +882,21 @@ not automatically become defects or candidate validation.
 Collect only secret-free evidence: commit/version, architecture/Ubuntu build, storage identity/mount evidence, exact resolved pins, command/result, doctor JSON, artifact hashes, systemd invocation IDs, nftables hook names, reconciliation-marker digest/state (not secret values), and external verification notes. Do not record generated private identities, recovery-kit passphrases, admin plaintext credentials, SMTP passwords, bouncer API keys, or other plaintext secrets as acceptance evidence. Remove acceptance-only hosts/remote objects explicitly and rotate test credentials as appropriate.
 
 Report each architecture and each external-provider section as `PASS`, `FAIL`, or `NOT RUN`. CI integration that builds Caddy, uses real Age/SOPS/rclone on temporary data, verifies an AES ZIP, or exercises Docker packet rules is valuable, but it is not a substitute for this disposable real-host gate.
+
+## Corrective recovery-safety acceptance
+
+Reuse historical positive provider, security, DNS/readback, notification and
+recovery-kit evidence only in its recorded scope. The recovery correction
+requires new exact-candidate ARM64 evidence: fresh stopped installation or
+approved supported adoption, guarded retention with an unrelated eligible
+synthetic archive, interrupted ordinary restore, persistent activation
+inhibition, explicit reconciliation, successful known-populated restore, current
+installed Doctor/readiness/handover, and post-correction runtime/automation.
+Use a separately approved disposable dedicated-storage host, isolated test
+fixtures and off-host copies; never fault-inject a preserved operational host.
+Prove ordinary retention and explicit remote retention separately; a simulated
+provider exercise is not independent remote retrieval. Prove process termination
+and reboot separately from sudden power loss; do not perform a destructive
+power-loss test solely for evidence. The final native plan and exact source
+checksums are delivered outside the immutable candidate. Native corrective
+acceptance is NOT RUN until separately authorized.

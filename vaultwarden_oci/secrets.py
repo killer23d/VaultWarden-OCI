@@ -270,6 +270,9 @@ def edit_encrypted(
         raise SecretsError("SOPS editor command is invalid")
     original = paths.encrypted
     with mutation_lock(lock_path):
+        from . import restore_transaction
+        if paths == SecretPaths() and restore_transaction.pending():
+            raise SecretsError("ordinary restore transaction unresolved; reconcile before editing secrets")
         if original.is_symlink() or not original.is_file():
             raise SecretsError(f"encrypted secrets are not a regular file: {original}")
         descriptor, name = tempfile.mkstemp(
