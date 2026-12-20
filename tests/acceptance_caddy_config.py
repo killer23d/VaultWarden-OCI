@@ -1,20 +1,23 @@
 from __future__ import annotations
 
+import base64
+import http.client
+import http.server
+import json
 import os
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from vaultwarden_oci import runtime, update_candidate
+from vaultwarden_oci import edge, runtime, update_candidate
 
 OFFLINE = "age1" + "q" * 58
 
@@ -47,18 +50,6 @@ def wait_for_port(host: str, port: int) -> None:
         except OSError:
             time.sleep(0.1)
     raise SystemExit(f"Caddy rate-limit smoke listener did not become ready on {host}:{port}")
-
-
-def http_status(url: str) -> int:
-    try:
-        response = urllib.request.urlopen(url, timeout=5)
-    except urllib.error.HTTPError as exc:
-        try:
-            return exc.code
-        finally:
-            exc.close()
-    with response:
-        return response.status
 
 
 def main() -> None:
@@ -115,59 +106,128 @@ def main() -> None:
             if module not in modules:
                 raise SystemExit(f"required Caddy module missing: {module}")
 
-        smoke = root / "RateLimit.Caddyfile"
-        smoke.write_text(
-            """{
- auto_https off
- admin off
-}
-:8080 {
- route {
-  rate_limit {
-   zone smoke {
-    key {client_ip}
-    events 2
-    window 10m
-   }
-  }
-  respond "ok"
- }
-}
-""",
-            encoding="utf-8",
-        )
-        name = f"vwoci-caddy-rate-limit-{os.getpid()}"
-        try:
-            run([
-                "docker", "run", "-d", "--name", name,
-                "-p", "127.0.0.1::8080",
-                "-v", f"{smoke}:/etc/caddy/Caddyfile:ro",
-                "--entrypoint", "caddy", image,
-                "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile",
-            ])
-            mapping = output(["docker", "port", name, "8080/tcp"]).strip()
-            if not mapping.startswith("127.0.0.1:"):
-                raise SystemExit(f"unexpected Caddy smoke port mapping: {mapping!r}")
-            port = int(mapping.rsplit(":", 1)[1])
-            wait_for_port("127.0.0.1", port)
-            statuses = [http_status(f"http://127.0.0.1:{port}/") for _ in range(3)]
-            if statuses != [200, 200, 429]:
-                logs = output(["docker", "logs", name])
-                raise SystemExit(
-                    f"rate-limit smoke expected [200, 200, 429], got {statuses}\n{logs}"
-                )
-        finally:
-            subprocess.run(
-                ["docker", "rm", "-f", name],
-                check=False,
-                text=True,
-                capture_output=True,
-            )
+        # Adapt the full production render first. Then run exactly those HTTP
+        # route graphs, changing only transport/logging/provider infrastructure
+        # for an isolated loopback test against a deterministic upstream.
+        # Never contact a real Cloudflare zone or issue an ACME certificate.
+        class Upstream(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"fixture upstream")
 
-        print(
-            "PASS: exact custom Caddy build, representative Caddyfile, module set, "
-            "and rate-limit threshold validated"
-        )
+            def do_POST(self):
+                size = int(self.headers.get("Content-Length", "0"))
+                if len(self.rfile.read(size)) == size:
+                    self.do_GET()
+
+            def log_message(self, *_args):
+                pass
+
+        def free_port():
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                return sock.getsockname()[1]
+
+        password = "fixture-only-caddy-password"
+        generated = output(["docker", "run", "--rm", "--entrypoint", "caddy", image,
+                            "hash-password", "--plaintext", password]).strip()
+        env_args[-1] = "ADMIN_BASIC_AUTH_HASH=" + generated
+        upstream = http.server.ThreadingHTTPServer(("127.0.0.1", 8080), Upstream)
+        thread = threading.Thread(target=upstream.serve_forever, daemon=True)
+        thread.start()
+
+        def adapt():
+            return json.loads(output([
+                "docker", "run", "--rm", *env_args,
+                "-v", f"{paths.caddyfile}:/etc/caddy/Caddyfile:ro",
+                "--entrypoint", "caddy", image, "adapt", "--config", "/etc/caddy/Caddyfile",
+                "--adapter", "caddyfile",
+            ]))
+
+        def serve(document, disabled, *, historical=False):
+            servers = document["apps"]["http"]["servers"]
+            assert edge._effective_admin_policy(servers, disabled=disabled) is not historical, (
+                "effective full production adaptation did not establish expected admin policy")
+            # Preserve all routes, matchers, groups, handlers and upstreams.
+            port, admin_port = free_port(), free_port()
+            document["admin"] = {"listen": f"127.0.0.1:{admin_port}", "config": {"persist": False}}
+            document.pop("logging", None)
+            document["apps"].pop("tls", None)
+            for server in servers.values():
+                server["listen"] = [f"127.0.0.1:{port}"]
+                server["automatic_https"] = {"disable": True}
+                for key in ("tls_connection_policies", "trusted_proxies", "logs"):
+                    server.pop(key, None)
+            fixture = root / "loopback.json"
+            fixture.write_text(json.dumps(document), encoding="utf-8")
+            name = f"vwoci-caddy-admin-{os.getpid()}"
+            def request(path, *, authenticated=False, body=None):
+                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                headers = {"Host": "vault.example.net"}
+                if authenticated:
+                    headers["Authorization"] = "Basic " + base64.b64encode(
+                        ("admin:" + password).encode()).decode()
+                try:
+                    connection.request("GET" if body is None else "POST", path, body=body, headers=headers)
+                    response = connection.getresponse()
+                    response.read()
+                    return response.status
+                finally:
+                    connection.close()
+            try:
+                run(["docker", "run", "-d", "--name", name, "--network", "host",
+                     "--add-host", "vaultwarden:127.0.0.1", *env_args,
+                     "-v", f"{fixture}:/etc/caddy/fixture.json:ro", "--entrypoint", "caddy", image,
+                     "run", "--config", "/etc/caddy/fixture.json"])
+                wait_for_port("127.0.0.1", port)
+                live = json.loads(output(["docker", "exec", name, "curl", "--fail", "--silent",
+                                          f"http://127.0.0.1:{admin_port}/config/apps/http/servers/"]))
+                assert edge._effective_admin_policy(live, disabled=disabled) is not historical
+                assert request("/") == 200 and request("/api/config") == 200
+                if historical:
+                    assert request("/admin") == 200 and request("/admin/") == 200
+                    print("PASS: historical standalone respond demonstrably bypassed; live graph rejects it")
+                    return
+                for path in ("/admin", "/admin/", "/admin/login", "/admin/users", "/administrator",
+                             "/ADMIN", "/%61dmin/", "/admin?probe=1"):
+                    actual = request(path)
+                    assert actual == (404 if disabled else 401), (path, actual)
+                assert request("/api/admin") == 200 and request("/not-admin") == 200
+                if not disabled:
+                    assert request("/admin/", authenticated=True) == 200
+                    assert request("/admin/users", authenticated=True, body=b"x" * 32) == 200
+                # All three configured authentication paths share a budget;
+                # ordinary requests must not consume it.
+                endpoints = ("/identity/connect/token", "/api/accounts/prelogin", "/api/accounts/register")
+                actual = [request(endpoints[i % 3]) for i in range(11)]
+                assert actual == [200] * 10 + [429], actual
+                assert request("/") == 200
+                print(f"PASS: {'disabled' if disabled else 'enabled'} admin HTTP enforcement, matcher coverage, normal proxy and shared auth rate limit")
+            finally:
+                subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True)
+
+        try:
+            for disabled in (True, False):
+                runtime.render(config, ROOT / "versions.toml", paths, admin_enabled=not disabled)
+                run(["docker", "run", "--rm", *env_args,
+                     "-v", f"{paths.caddyfile}:/etc/caddy/Caddyfile:ro",
+                     "--entrypoint", "caddy", image, "validate", "--config",
+                     "/etc/caddy/Caddyfile", "--adapter", "caddyfile"])
+                serve(adapt(), disabled)
+            runtime.render(config, ROOT / "versions.toml", paths, admin_enabled=False)
+            original = paths.caddyfile.read_text()
+            fixed = " handle @admin {\n  respond 404\n }"
+            assert fixed in original
+            paths.caddyfile.chmod(0o600)
+            paths.caddyfile.write_text(original.replace(fixed, " respond @admin 404"))
+            serve(adapt(), True, historical=True)
+        finally:
+            upstream.shutdown()
+            upstream.server_close()
+            thread.join(timeout=5)
+
+        print("PASS: exact custom Caddy build, full adapted routes and real HTTP behaviour")
 
 
 if __name__ == "__main__":

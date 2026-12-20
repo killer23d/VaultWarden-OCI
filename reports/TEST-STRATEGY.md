@@ -57,3 +57,5 @@ Exercise documented CLI and guide routing, console entry and cancellation, first
 ## Required validation statement
 
 Every PR/release report states behavior changed, exact tests run, tests not run and why, real-host/provider/architecture evidence, any new test/support file and its ownership reason, and out-of-scope follow-ups. Never convert unavailable destructive/external evidence into `PASS`.
+
+The pinned custom Caddy integration adapts both complete rendered admin modes, validates effective handle precedence, and serves their actual route graphs on isolated loopback with a fixture upstream. Provider/TLS infrastructure is replaced only for this HTTP behaviour test. Native trusted HTTPS and provider enforcement remain separate gates.

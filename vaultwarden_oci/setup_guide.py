@@ -20,7 +20,10 @@ _PRESTART = {
         ("FAIL", "runtime paths are only partially materialized"),
     },
     "edge.caddy.trusted_proxy": {("SKIP", "rendered Caddy config is not present; service may be stopped")},
-    "edge.admin.protection": {("SKIP", "rendered Caddy admin policy is not present; service may be stopped")},
+    "edge.admin.protection": {
+        ("SKIP", "rendered Caddy admin policy is not present; service may be stopped"),
+        ("SKIP", "rendered Caddy admin policy is not live; service may be stopped"),
+    },
     "edge.caddy.health": {("SKIP", "Caddy container is not present; service may be stopped")},
 }
 

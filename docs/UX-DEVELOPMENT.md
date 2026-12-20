@@ -2497,3 +2497,28 @@ No upstream pin, archive schema, CLI grammar, provider ownership, or
 historical acceptance change. R-03 remains deferred; S-01/S-02 and
 conditional S-03 remain for release preparation. Native rc.29 isolated
 regression and all destructive and integration gates remain separate.
+
+
+## RS-02 Phase H security correction (rc.32 development checkpoint)
+
+RS02-H-SEC-I05 is a confirmed release blocker. Immutable rc.31
+`9af5e3202ddfdf5a02f98a62da7f66cb7d7025d6` (tree
+`fa80a3c2662bc1e12ee78e4a305c44833ec8a12e`) passed 1,026 native
+ARM64 tests and the accepted A–G recovery boundaries. VM4 preparation,
+runtime activation, CrowdSec setup and Worker invocation were observed;
+manual Fail Open confirmation was required after the experimental API path
+failed. Both formal security rechecks failed: trusted TLS, root and API
+passed, but bare and slash admin URLs returned upstream HTTP 200 while
+Doctor incorrectly reported PASS. The adapted catch-all proxy preceded
+the standalone disabled-admin response. This is ineffective edge
+enforcement, not evidence of successful unauthorized admin login.
+The same rendering defect existed before RS-02 (v2, earlier UX integration,
+v3 and rc.30); preserve earlier acceptance as scoped historical evidence.
+
+The correction groups disabled-admin denial with the other exclusive
+Caddy handles and validates the supported live route graph in Doctor.
+The existing explicit trusted HTTPS readiness contract is retained.
+No upstream pins, recovery/retention/update/mutation-lock owners,
+provider ownership or systemd schedules change. Exact-head behavioural
+CI and native stopped adoption/reconciliation are separate gates;
+no new destructive recovery replay, stable release or integration is authorized.

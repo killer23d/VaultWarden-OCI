@@ -392,7 +392,7 @@ sudo vwctl secrets validate
 sudo vwctl logs caddy --tail 200
 ```
 
-A deliberate disabled/closed admin route is healthy. When enabled, both `vaultwarden_admin_token` and `admin_basic_auth_password` must be present.
+A deliberate disabled/closed admin route is healthy when the live Caddy policy is verified. If Doctor reports ineffective or unverifiable admin routing, inspect the supported runtime and configuration and restart only through the supported appliance workflow; do not bypass the edge or expose the raw management endpoint. Explicit readiness checks real trusted HTTPS responses independently. When enabled, both `vaultwarden_admin_token` and `admin_basic_auth_password` must be present.
 
 If the browser Admin SMTP test returns HTTP `429` followed by a JSON parse error, test SMTP independently:
 

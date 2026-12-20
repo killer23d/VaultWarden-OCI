@@ -756,7 +756,9 @@ networks:
   {proxy}
  }}
 ''' if admin_enabled else ''' @admin path /admin*
- respond @admin 404
+ handle @admin {
+  respond 404
+ }
 '''
     caddyfile = f'''{{
  email {{$ACME_EMAIL}}

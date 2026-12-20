@@ -1474,7 +1474,7 @@ def _caddy_trust_configured(caddy_text: str) -> bool:
 
 
 def _caddy_admin_disabled(caddy_text: str) -> bool:
-    return "@admin path /admin*" in caddy_text and "respond @admin 404" in caddy_text
+    return "@admin path /admin*\n handle @admin {\n  respond 404\n }" in caddy_text
 
 
 def _caddy_admin_protected(caddy_text: str) -> bool:
@@ -1499,6 +1499,111 @@ def _caddy_admin_protected(caddy_text: str) -> bool:
     )
 
 
+def _effective_admin_policy(servers: object, *, disabled: bool) -> bool:
+    """Verify the supported live HTTP route graph, not Caddyfile marker order.
+
+    Reject unknown route shapes, competing routes and conditional admin
+    handlers. The pinned adapter groups the three mutually exclusive handles.
+    No credentials or raw admin API responses leave this check.
+    """
+    try:
+        if not isinstance(servers, dict) or len(servers) != 1:
+            return False
+        server = next(iter(servers.values()))
+        if server.get("errors"):
+            return False
+        site, = server["routes"]
+        matcher, = site["match"]
+        host, = matcher["host"]
+        if set(matcher) != {"host"} or not isinstance(host, str) or not host:
+            return False
+        outer, = site["handle"]
+        if outer["handler"] != "subroute" or not site.get("terminal"):
+            return False
+        routes = outer["routes"]
+        # Only unconditional, non-terminal header/encoding middleware may
+        # precede the three supported policy branches.
+        branches = []
+        for route in routes:
+            if not branches and not route.get("match") and not route.get("group") and not route.get("terminal"):
+                if route["handle"] and all(h["handler"] in {"headers", "encode"} for h in route["handle"]):
+                    continue
+            branches.append(route)
+        if len(branches) != 3:
+            return False
+        first, second, fallback = branches
+        group = first.get("group")
+        if not group or any(r.get("group") != group for r in branches):
+            return False
+        auth_match = [{"path": ["/identity/connect/token*", "/api/accounts/prelogin*", "/api/accounts/register*"]}]
+        admin_match = [{"path": ["/admin*"]}]
+        # Adapter may sort the two disjoint named matchers either way.
+        admin, auth = (first, second) if first.get("match") == admin_match else (second, first)
+        auth_actual, = auth["match"]
+        if (admin.get("match") != admin_match or set(auth_actual) != {"path"}
+                or sorted(auth_actual["path"]) != sorted(auth_match[0]["path"]) or fallback.get("match")):
+            return False
+
+        def handlers(branch):
+            sub, = branch["handle"]
+            if sub["handler"] != "subroute" or sub.get("errors"):
+                raise ValueError
+            result = []
+            for route in sub["routes"]:
+                if route.get("match") or route.get("group") or route.get("terminal"):
+                    raise ValueError
+                result.extend(route["handle"])
+            return result
+
+        def proxy(handler):
+            return (handler["handler"] == "reverse_proxy"
+                    and handler.get("upstreams") == [{"dial": "vaultwarden:8080"}])
+
+        def limiter(handler, zone):
+            limits = handler["rate_limits"]
+            rule = limits[zone]
+            return (handler["handler"] == "rate_limit" and set(limits) == {zone}
+                    and rule["key"] in {"{client_ip}", "{http.vars.client_ip}", "{http.request.client_ip}"}
+                    and not rule.get("match") and type(rule["max_events"]) is int
+                    and rule["max_events"] > 0 and bool(rule["window"]))
+
+        normal, = handlers(fallback)
+        auth_first, auth_second, auth_proxy = handlers(auth)
+        auth_rate, auth_body = (auth_first, auth_second) if auth_first["handler"] == "rate_limit" else (auth_second, auth_first)
+        if not (proxy(normal) and proxy(auth_proxy) and limiter(auth_rate, "auth")
+                and auth_rate["rate_limits"]["auth"]["max_events"] == 10
+                and auth_body["handler"] == "request_body" and auth_body["max_size"] == 512000):
+            return False
+        if disabled:
+            deny, = handlers(admin)
+            return deny["handler"] == "static_response" and str(deny.get("status_code")) == "404"
+        first, second, gate, upstream = handlers(admin)
+        rate, body = (first, second) if first["handler"] == "rate_limit" else (second, first)
+        accounts = gate["providers"]["http_basic"]["accounts"]
+        account, = accounts
+        return (limiter(rate, "admin") and body["handler"] == "request_body"
+                and body["max_size"] == 2000000 and gate["handler"] == "authentication"
+                and set(gate["providers"]) == {"http_basic"} and account["username"] == "admin"
+                and bool(account["password"]) and proxy(upstream))
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError):
+        return False
+
+
+def _live_admin_policy(runner: Runner, *, disabled: bool) -> bool:
+    # Local container management API only, bounded response and request time.
+    # Do not print stdout/stderr: enabled-admin config may contain a hash.
+    result = runner(["docker", "exec", CADDY_CONTAINER, "curl", "-q", "--noproxy", "*",
+                     "--fail", "--silent", "--connect-timeout", "2", "--max-time", "4",
+                     "--max-filesize", str(MAX_RESPONSE_BYTES),
+                     "http://127.0.0.1:2019/config/apps/http/servers/"])
+    if not result.ok or len(result.stdout) > MAX_RESPONSE_BYTES:
+        return False
+    try:
+        return _effective_admin_policy(json.loads(result.stdout), disabled=disabled)
+    except (ValueError, RecursionError):
+        return False
+
+
 def doctor_checks(
     *,
     paths: EdgePaths = EdgePaths(),
@@ -1520,14 +1625,6 @@ def doctor_checks(
             "Caddy uses strict Cloudflare trusted proxies with a bounded refresh and CF-Connecting-IP" if trusted
             else "Caddy trusted-proxy strictness/timeout/CF-Connecting-IP configuration is missing or duplicated with static CIDRs",
         ))
-        admin_disabled = _caddy_admin_disabled(caddy_text)
-        admin_gated = _caddy_admin_protected(caddy_text)
-        if admin_disabled:
-            checks.append(DoctorCheck("edge.admin.protection", "PASS", "Vaultwarden admin route is disabled at Caddy"))
-        elif admin_gated and ADMIN_TOKEN_FILE.exists() and ADMIN_HASH_FILE.exists():
-            checks.append(DoctorCheck("edge.admin.protection", "PASS", "admin token capability, per-client rate limit, and outer Basic Auth gate are active"))
-        else:
-            checks.append(DoctorCheck("edge.admin.protection", "FAIL", "admin route is missing Vaultwarden token capability, rate limit, or outer Basic Auth gate"))
 
     caddy_state = runner(["docker", "container", "inspect", "--format", "{{json .State}}", CADDY_CONTAINER])
     healthy = False
@@ -1540,6 +1637,27 @@ def doctor_checks(
         except (json.JSONDecodeError, TypeError, AttributeError):
             healthy = False
     caddy_absent = (not caddy_state.ok) and "no such" in (caddy_state.stderr + caddy_state.stdout).lower()
+    if not any(check.check_id == "edge.admin.protection" for check in checks):
+        try:
+            token_present, hash_present = ADMIN_TOKEN_FILE.exists(), ADMIN_HASH_FILE.exists()
+            disabled = _caddy_admin_disabled(caddy_text) and not token_present and not hash_present
+            gated = _caddy_admin_protected(caddy_text) and token_present and hash_present
+        except OSError:
+            disabled = gated = False
+        if not (disabled or gated):
+            status, message = "FAIL", "rendered admin policy is missing or ineffective"
+        elif caddy_absent:
+            status, message = "SKIP", "rendered Caddy admin policy is not live; service may be stopped"
+        elif healthy and _live_admin_policy(runner, disabled=disabled):
+            status, message = ("PASS", "Vaultwarden admin route is disabled at Caddy (live route policy verified)") if disabled else (
+                "PASS", "admin token capability, per-client rate limit, and outer Basic Auth gate are active (live route policy verified)")
+        else:
+            status, message = "FAIL", "effective Caddy admin route policy could not be verified"
+        checks.append(DoctorCheck("edge.admin.protection", status, message))
+    elif not caddy_absent:
+        # A running or uninspectable service without rendered policy is not a
+        # verified admin boundary.
+        checks[-1] = DoctorCheck("edge.admin.protection", "FAIL", "rendered Caddy admin policy is unavailable")
     checks.append(DoctorCheck(
         "edge.caddy.health",
         "PASS" if healthy else "SKIP" if caddy_absent else "FAIL",
