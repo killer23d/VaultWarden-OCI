@@ -481,8 +481,12 @@ its contents or private identities as evidence.
 
 ### Retention during recovery
 
-Under the same mutation lock as update guard publication/clear, retention now
-validates the guard's canonical local archive path and SHA-256. Both routine
+Under the same mutation lock as update guard publication/clear, backup and
+retention first verify dedicated storage and its recovery state directory.
+Retention rechecks that identity after inventory enumeration and before each
+deletion; loss or drift stops further deletion and reports failure. A provider
+request already issued cannot be undone, so partial pruning is possible.
+Retention validates the guard's canonical local archive path and SHA-256. Both routine
 local/remote age deletion and explicit remote keep-last pruning preserve that
 archive and any matching remote name (including case variants) regardless of
 age or count. Unrelated eligible points still follow the approved policy.

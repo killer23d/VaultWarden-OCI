@@ -788,6 +788,7 @@ class RcloneTests(unittest.TestCase):
                 recovery.prune_remote(
                     "offsite:recovery", 1, confirm=True,
                     runner=runner_with_change, lock_path=Path(directory) / "lock",
+                    paths=make_paths(Path(directory)),
                 )
         self.assertEqual(calls, 2)
         self.assertFalse(any(call[:2] == ("rclone", "deletefile") for call in runner.calls))
@@ -804,6 +805,7 @@ class RcloneTests(unittest.TestCase):
             decision = recovery.prune_remote(
                 "offsite:recovery", 1, confirm=True,
                 runner=runner, lock_path=Path(directory) / "lock",
+                paths=make_paths(Path(directory)),
             )
         self.assertEqual(decision.delete, ("recovery-20260820T020000Z-old.vwrec",))
         deletes = [call for call in runner.calls if call[:2] == ("rclone", "deletefile")]
@@ -819,7 +821,9 @@ class RcloneTests(unittest.TestCase):
 
     def test_explicit_pruning_plan_and_delete_argv(self) -> None:
         runner = FakeRunner()
-        plan = recovery.prune_remote("offsite:recovery", 2, confirm=False, runner=runner)
+        with tempfile.TemporaryDirectory() as directory:
+            plan = recovery.prune_remote("offsite:recovery", 2, confirm=False, runner=runner,
+                                         paths=make_paths(Path(directory)), lock_path=Path(directory) / "lock")
         self.assertEqual(
             plan.keep,
             ("recovery-20260820T030000Z-c.vwrec", "recovery-20260820T020000Z-b.vwrec"),
@@ -833,6 +837,7 @@ class RcloneTests(unittest.TestCase):
                 confirm=True,
                 runner=runner,
                 lock_path=Path(directory) / "lock",
+                paths=make_paths(Path(directory)),
             )
         deletes = [call for call in runner.calls if call[:2] == ("rclone", "deletefile")]
         self.assertEqual(

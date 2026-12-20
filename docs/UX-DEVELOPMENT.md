@@ -2476,3 +2476,24 @@ interface. R-03 deferred: receipt-history convergence is not required for
 R-01/R-02 and preserving corrupt historical state needs its own bounded policy.
 No stable publication, native corrective acceptance or integration authorized.
 The exact candidate commit/tree and CI receipts are external to the tree.
+
+## RS-02 corrective checkpoint
+
+The immutable rc.28 candidate `aaca8d305f68b892748cb5445151c955134bba60`
+(tree `9538aaf8375aceaf4da9f38b57ae35d7406bac2e`) remains historical
+evidence. Operator-reported native ARM64 isolated regression passed 1,000
+methods including all 13 recovery safety methods. This was not a stopped
+installation or destructive acceptance.
+
+Independent source review identified RS02-A0-F01: the dedicated state mount
+could disappear after the CLI preflight but before the recovery owner read
+an absent guard, permitting destructive remote pruning. The exact rc.28
+reproduction used a simulated remote; no provider mutation occurred.
+The rc.29 corrective candidate establishes storage identity before guard
+interpretation under the existing mutation lock, rechecks after enumeration
+and before each deletion, and blocks further deletion on loss or drift.
+Already-issued provider requests are not atomic with local mount checks.
+No upstream pin, archive schema, CLI grammar, provider ownership, or
+historical acceptance change. R-03 remains deferred; S-01/S-02 and
+conditional S-03 remain for release preparation. Native rc.29 isolated
+regression and all destructive and integration gates remain separate.

@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, Sequence
 
-from . import durability, restore_transaction, runtime, runtime_health, secrets, update_guard
+from . import durability, restore_transaction, runtime, runtime_health, secrets, storage, update_guard
 from .cli import CommandResult, DoctorCheck, mutation_lock, run_command
 
 FORMAT_VERSION = 2
@@ -60,13 +60,44 @@ def _restore_targets(paths: RecoveryPaths) -> tuple[Path, ...]:
             paths.caddy_config, paths.operational_age_key)
 
 
-def _verify_production_storage(paths: RecoveryPaths) -> None:
+def _verify_production_storage(paths: RecoveryPaths) -> storage.StorageIdentity | None:
     if paths == RecoveryPaths():
-        from . import storage
         try:
-            storage.verify()
+            return storage.verify()
         except (storage.StorageError, OSError) as exc:
             raise RecoveryError("dedicated persistent storage cannot be verified") from exc
+    return None
+
+
+def _retention_storage_identity(paths: RecoveryPaths) -> tuple[storage.StorageIdentity, int, int, int] | None:
+    """Bind state and backup locations to the verified mounted volume."""
+    identity = _verify_production_storage(paths)
+    if identity is None:  # Explicit isolated fixture paths only.
+        return None
+    state_dir = paths.state_file.parent
+    _ensure_directory(state_dir, "recovery state directory")
+    _ensure_directory(paths.backups, "recovery backup directory")
+    try:
+        volume = state_dir.parent.stat()
+        state = state_dir.lstat()
+        backups = paths.backups.lstat()
+        if (state.st_dev != volume.st_dev or backups.st_dev != volume.st_dev
+                or state_dir.is_mount() or paths.backups.is_mount()):
+            raise RecoveryError("recovery state or backup directory is on a different mount")
+    except OSError as exc:
+        raise RecoveryError("recovery directories cannot be verified") from exc
+    return identity, volume.st_dev, state.st_ino, backups.st_ino
+
+
+def _retention_gate(paths: RecoveryPaths) -> Callable[[], None]:
+    """Create and use only inside the common mutation lock."""
+    expected = _retention_storage_identity(paths)
+
+    def check() -> None:
+        if _retention_storage_identity(paths) != expected:
+            raise RecoveryError("dedicated recovery storage identity changed; further retention withheld")
+
+    return check
 
 
 def _require_restore_clear(paths: RecoveryPaths) -> None:
@@ -576,8 +607,6 @@ def create_recovery(
         secrets.validate_recipient(offline_recipient)
     except secrets.SecretsError as exc:
         raise RecoveryError(str(exc)) from exc
-    paths.backups.mkdir(parents=True, exist_ok=True)
-    os.chmod(paths.backups, 0o700)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     name = f"recovery-{stamp}-{uuid.uuid4().hex[:8]}.vwrec"
     final = paths.backups / name
@@ -585,7 +614,11 @@ def create_recovery(
     uid = 0 if default_paths else os.geteuid()
 
     with mutation_lock(paths.lock):
+        check_storage = _retention_gate(paths)
         _guard_protected_name(paths)
+        check_storage()
+        paths.backups.mkdir(parents=True, exist_ok=True)
+        os.chmod(paths.backups, 0o700)
         _validate_backup_secret_custody(offline_recipient, paths, runner=runner, uid=uid)
         if require_current_remote:
             # The timer reads operator config before acquiring the lock. If an
@@ -596,6 +629,7 @@ def create_recovery(
                     "saved offsite destination changed before backup lock was acquired; "
                     "no recovery snapshot or remote upload was started, retry the backup"
                 )
+        check_storage()
         with tempfile.TemporaryDirectory(prefix="vwrec-build-", dir=str(paths.backups)) as directory:
             staging = Path(directory) / "staging"
             staging.mkdir()
@@ -642,10 +676,12 @@ def create_recovery(
             raise RecoveryError(
                 f"verified recovery artifact {verified.artifact} was created, but {exc}"
             ) from exc
+        check_storage()
         _record_local(paths, verified)
         if remote:
             try:
                 remote_object = publish_offsite(verified, remote, paths=paths, runner=runner)
+                check_storage()
                 _record_offsite(paths, remote_object=remote_object, verified=verified)
             except (RecoveryError, OSError) as exc:
                 raise RecoveryError(
@@ -1320,10 +1356,13 @@ def prune_local_by_age(
     preserve: Path | None = None,
     protected_name: str | None = None,
     now: datetime | None = None,
+    check_storage: Callable[[], None] = lambda: None,
 ) -> tuple[str, ...]:
     if days <= 0:
         return ()
+    check_storage()
     entries = local_retention_inventory(paths)
+    check_storage()
     deleted: list[str] = []
     preserve_resolved = preserve.resolve() if preserve is not None else None
     preserve_name = next(
@@ -1335,8 +1374,10 @@ def prune_local_by_age(
     for name in decision.delete:
         artifact = paths.backups / name
         _ensure_regular(artifact, "local recovery artifact", nonempty=True)
+        check_storage()
         durability.unlink(artifact)
         deleted.append(artifact.name)
+    check_storage()
     return tuple(deleted)
 
 
@@ -1348,18 +1389,24 @@ def prune_remote_by_age(
     protected_name: str | None = None,
     runner: Runner = run_command,
     now: datetime | None = None,
+    check_storage: Callable[[], None] = lambda: None,
 ) -> tuple[str, ...]:
     if days <= 0:
         return ()
+    check_storage()
+    entries = list_remote(remote, runner=runner)
+    check_storage()
     decision = age_pruning_decision(
-        list_remote(remote, runner=runner), days, preserve_name=preserve_name, protected_name=protected_name, now=now,
+        entries, days, preserve_name=preserve_name, protected_name=protected_name, now=now,
     )
     deleted: list[str] = []
     for name in decision.delete:
+        check_storage()
         result = runner(["rclone", "deletefile", _remote_object(remote, name)])
         if not result.ok:
             raise _safe_error(f"rclone retention prune {name}", result)
         deleted.append(name)
+    check_storage()
     return tuple(deleted)
 
 
@@ -1376,7 +1423,9 @@ def apply_retention(
     if local_days <= 0 and (not remote or remote_days <= 0):
         return (), ()
     with mutation_lock(paths.lock):
+        check_storage = _retention_gate(paths)
         protected_name = _guard_protected_name(paths)
+        check_storage()
         if expected_backup_policy is not None:
             # A backup may finish, release the lock, and then enter retention.
             # No deletion may use stale settings after an administrator disables
@@ -1403,6 +1452,7 @@ def apply_retention(
             paths=paths,
             preserve=preserve.artifact,
             protected_name=protected_name,
+            check_storage=check_storage,
         )
         remote_deleted = (
             prune_remote_by_age(
@@ -1410,11 +1460,13 @@ def apply_retention(
                 remote_days,
                 preserve_name=preserve.artifact.name,
                 protected_name=protected_name,
+                check_storage=check_storage,
                 runner=runner,
             )
             if remote and remote_days > 0
             else ()
         )
+        check_storage()
     return local_deleted, remote_deleted
 
 
@@ -1427,28 +1479,35 @@ def prune_remote(
     lock_path: Path = runtime.LOCK,
     paths: RecoveryPaths = RecoveryPaths(),
 ) -> PruneDecision:
-    def plan() -> PruneDecision:
+    def plan(check_storage: Callable[[], None]) -> PruneDecision:
+        check_storage()
         protected = _guard_protected_name(paths)
-        decision = pruning_decision(list_remote(remote, runner=runner), keep_last)
+        check_storage()
+        entries = list_remote(remote, runner=runner)
+        check_storage()
+        decision = pruning_decision(entries, keep_last)
         if protected is None:
             return decision
         kept = tuple(name for name in decision.delete if name.casefold() == protected.casefold())
         return PruneDecision(decision.keep + kept, tuple(name for name in decision.delete if name not in kept))
 
-    decision = plan()
-    if not confirm:
-        return decision
     with mutation_lock(lock_path):
-        current = plan()
+        check_storage = _retention_gate(paths)
+        decision = plan(check_storage)
+        if not confirm:
+            return decision
+        current = plan(check_storage)
         if current != decision:
             raise RecoveryError(
                 "remote recovery inventory changed since the deletion plan; "
                 "no files were deleted, preview again before confirming"
             )
         for name in current.delete:
+            check_storage()
             result = runner(["rclone", "deletefile", _remote_object(remote, name)])
             if not result.ok:
                 raise _safe_error(f"rclone prune {name}", result)
+        check_storage()
     return decision
 
 
