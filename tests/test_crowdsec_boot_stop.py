@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from fixture_recovery_state import journal_probe
 from vaultwarden_oci import (
     cli,
     cloudflare_route_mode,
@@ -148,6 +149,9 @@ class BootOwnerTests(unittest.TestCase):
 
 class BootConfigurationTests(unittest.TestCase):
     def setUp(self):
+        journal_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(journal_dir.cleanup)
+        self.journal = Path(journal_dir.name) / "restore-transaction.json"
         self.enabled = "disabled"
         self.boot_active = "inactive"
         self.boot_result = "success"
@@ -182,6 +186,7 @@ class BootConfigurationTests(unittest.TestCase):
             mock.patch.object(cli, "mutation_lock", side_effect=lambda: contextlib.nullcontext()),
             mock.patch.object(storage, "verify"),
             mock.patch.object(update_guard, "load", return_value=None),
+            journal_probe(self.journal),
             mock.patch.object(edge, "_active", return_value=True),
             mock.patch.object(edge, "_service_invocation_id", return_value=INV),
             mock.patch.object(edge, "_fail_open_confirmed", return_value=True),

@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from fixture_recovery_state import journal_probe
 from vaultwarden_oci import automation, cli, operations, update_cli
 
 
@@ -40,6 +41,8 @@ class AutomationControlsTests(unittest.TestCase):
         self.stack.enter_context(mock.patch.object(automation.os, "geteuid", return_value=0))
         self.stack.enter_context(mock.patch.object(automation.storage, "verify"))
         self.guard = self.stack.enter_context(mock.patch.object(automation.update_guard, "load", return_value=None))
+        self.journal = self.root / "restore-transaction.json"
+        self.stack.enter_context(journal_probe(self.journal))
         self.identity = self.stack.enter_context(mock.patch.object(automation, "configuration_identity", return_value="reviewed"))
         self.stack.enter_context(mock.patch.object(automation.runtime, "load_config"))
         self.ready = self.stack.enter_context(mock.patch.object(operations, "readiness_payload", return_value=readiness()))
@@ -106,6 +109,26 @@ class AutomationControlsTests(unittest.TestCase):
         self.dns.return_value.in_sync = False
         with self.assertRaises(automation.AutomationError):
             automation.enable()
+        self.assertEqual(self.commands, [])
+
+    def test_ordinary_restore_state_inhibits_activation_before_commands(self):
+        for contents in ("{", '{"phase":"promoting"}'):
+            with self.subTest(contents=contents):
+                self.journal.write_text(contents)
+                with self.assertRaisesRegex(automation.AutomationError, "Complete recorded update recovery"):
+                    automation.enable()
+                self.assertEqual(self.commands, [])
+                self.journal.unlink()
+        lstat = Path.lstat
+
+        def denied(path, *args, **kwargs):
+            if path == self.journal:
+                raise PermissionError("fixture journal directory cannot be inspected")
+            return lstat(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "lstat", denied):
+            with self.assertRaisesRegex(automation.AutomationError, "Complete recorded update recovery"):
+                automation.enable()
         self.assertEqual(self.commands, [])
 
     def test_recovery_guard_rechecked_after_unlock_before_start(self):

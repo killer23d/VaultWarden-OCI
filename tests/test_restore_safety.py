@@ -106,6 +106,28 @@ class RetentionGuardTests(unittest.TestCase):
                 if self.bound.is_symlink():
                     self.bound.unlink()
 
+    def test_uninspectable_ordinary_restore_state_blocks_retention(self):
+        journal = recovery._restore_journal(self.paths)
+        original = Path.lstat
+
+        def denied(path, *args, **kwargs):
+            if path == journal:
+                raise PermissionError("fixture private state cannot be inspected")
+            return original(path, *args, **kwargs)
+
+        runner = FakeRunner()
+        with mock.patch.object(Path, "lstat", denied):
+            self.assertTrue(restore_transaction.pending(journal))
+            self.assertEqual(restore_transaction.status_snapshot(journal)["state"], "unknown")
+            with self.assertRaises(restore_transaction.RestoreTransactionError):
+                restore_transaction.require_clear(journal)
+            with self.assertRaisesRegex(recovery.RecoveryError, "restore transaction"):
+                recovery.apply_retention(1, remote="offsite:recovery", remote_days=1,
+                                         preserve=self.new, paths=self.paths, runner=runner)
+        self.assertTrue(self.bound.exists())
+        self.assertTrue(self.unrelated.exists())
+        self.assertEqual(runner.calls, [])
+
     def test_guard_engaged_after_snapshot_and_before_retention(self):
         update_guard.clear(self.guard)
         new = recovery.create_recovery(OFFLINE, paths=self.paths, runner=FakeRunner())

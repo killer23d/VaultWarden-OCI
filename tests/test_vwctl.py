@@ -296,6 +296,23 @@ timeout_seconds = 15
                 )
         return {check.check_id: check for check in checks}
 
+    def test_doctor_uninspectable_config_is_fail_not_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.toml"
+            stat = Path.stat
+
+            def inspect(path, *args, **kwargs):
+                if path == config:
+                    raise PermissionError("private config")
+                return stat(path, *args, **kwargs)
+
+            with mock.patch.object(Path, "stat", inspect):
+                checks = cli.doctor_checks(config_path=config, persistent_state_verified=False)
+            row = next(check for check in checks if check.check_id == "config.toml")
+            self.assertEqual(row.status, "FAIL")
+            self.assertIn("cannot be inspected", row.message)
+            self.assertEqual(cli.doctor_payload(checks)["overall"], "FAIL")
+
     def test_doctor_invalid_notification_provider_is_fail_not_not_configured(self) -> None:
         checks = self._notification_doctor_checks(
             '''[notifications]

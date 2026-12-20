@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from fixture_recovery_state import new_custody_paths
 from vaultwarden_oci import recovery, recovery_ux, sevenzip_secure, setup_frontend
 from vaultwarden_oci.cli import CommandResult
 
@@ -1115,6 +1116,12 @@ class RecoveryKitTests(unittest.TestCase):
 
 
 class SetupRecoveryCustodyTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.custody_root = Path(directory.name)
+        self.enterContext(new_custody_paths(self.custody_root))
+
     @staticmethod
     def _successful_generated_setup(
         argv,
@@ -1162,11 +1169,12 @@ class SetupRecoveryCustodyTests(unittest.TestCase):
                     setup_frontend.recovery_ux,
                     "export_recovery_kit",
                     return_value=recovery_ux.KitResult(root / "kit.zip", recovery_ux.KIT_MEMBERS, False),
-                ),
+                ) as export,
                 mock.patch("builtins.input", return_value="SAVED"),
             ):
                 code = setup_frontend.main(["install", "--domain", "example.net"])
             self.assertEqual(code, 0)
+            export.assert_called_once_with(identity)
             self.assertFalse(workspace.exists())
             self.assertFalse(identity.exists())
 
@@ -1186,10 +1194,11 @@ class SetupRecoveryCustodyTests(unittest.TestCase):
                     setup_frontend.recovery_ux,
                     "export_recovery_kit",
                     side_effect=recovery_ux.RecoveryUXError("ZIP verification failed"),
-                ),
+                ) as export,
             ):
                 code = setup_frontend.main(["install", "--domain", "example.net"])
             self.assertEqual(code, 1)
+            export.assert_called_once_with(identity)
             self.assertTrue(workspace.exists())
             self.assertTrue(identity.exists())
 
@@ -1209,11 +1218,12 @@ class SetupRecoveryCustodyTests(unittest.TestCase):
                     setup_frontend.recovery_ux,
                     "export_recovery_kit",
                     return_value=recovery_ux.KitResult(root / "kit.zip", recovery_ux.KIT_MEMBERS, False),
-                ),
+                ) as export,
                 mock.patch("builtins.input", return_value="NOT YET"),
             ):
                 code = setup_frontend.main(["install", "--domain", "example.net"])
             self.assertEqual(code, 1)
+            export.assert_called_once_with(identity)
             self.assertTrue(workspace.exists())
             self.assertTrue(identity.exists())
 

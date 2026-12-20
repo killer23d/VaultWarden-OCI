@@ -28,6 +28,14 @@ Keep PR CI proportional: compile/shell parsing, focused unit suite, and the smal
 
 Deterministic quality/unit jobs must not depend on external container registries. Exact-image, custom-image, and packet-path checks live in clearly named integration jobs. External image fetches use bounded retries with short backoff, but an unavailable registry still fails the owning integration job; CI must never silently convert missing external evidence into PASS. Ubuntu-version compatibility jobs keep native runtime/unit/systemd checks separate from registry-dependent security integration so a red check names the failed boundary truthfully.
 
+Regression suites run as an unprivileged account on both a clean host and a
+host with installed, private canonical appliance paths before candidate adoption.
+Tests simulating healthy or first-run state must bind recovery journal, update
+guard, custody and receipt paths to their own fixtures. A production permission
+denial is not evidence of absence; tests for unavailable or malformed state must
+retain that fail-closed boundary. Do not obtain a passing suite by running it as
+root or changing installed state or permissions.
+
 One behavior should normally have one best permanent test level. Avoid exact private source-string/order assertions, extracted private shell-function harnesses, prose freezing, custom test runners, coverage-percentage gates, or broad matrices without a concrete risk.
 
 ## High-risk focus

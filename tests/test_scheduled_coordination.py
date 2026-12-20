@@ -16,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from fixture_recovery_state import journal_probe
 from vaultwarden_oci import cli, dns_publication, edge, offsite, recovery, runtime, scheduling, storage, update_cli, update_guard
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -208,6 +209,8 @@ class ScheduledJobsTests(unittest.TestCase):
         self.stack.enter_context(mock.patch.object(scheduling.os, "geteuid", return_value=0))
         self.storage = self.stack.enter_context(mock.patch.object(storage, "verify"))
         self.guard = self.stack.enter_context(mock.patch.object(update_guard, "load", return_value=None))
+        self.journal = Path(self.directory.name) / "restore-transaction.json"
+        self.stack.enter_context(journal_probe(self.journal))
         self.config = self.stack.enter_context(mock.patch.object(runtime, "load_config", return_value=SimpleNamespace()))
         self.release = self.stack.enter_context(mock.patch.object(scheduling, "_selected_release", return_value="candidate"))
 

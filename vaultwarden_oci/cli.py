@@ -460,8 +460,14 @@ def doctor_checks(
         arch_check = DoctorCheck("host.architecture", "PASS", f"supported architecture {arch}")
     except UnsupportedArchitecture as exc:
         arch_check = DoctorCheck("host.architecture", "FAIL", str(exc))
-    if not config_path.exists():
+    # pathlib.exists() has different OSError behaviour across supported
+    # Python versions. Only proven absence is WARN; unreadable state is FAIL.
+    try:
+        config_path.stat()
+    except FileNotFoundError:
         config_check = DoctorCheck("config.toml", "WARN", f"operator config is not present: {config_path}")
+    except OSError:
+        config_check = DoctorCheck("config.toml", "FAIL", "operator config cannot be inspected; run sudo vwctl doctor")
     else:
         try:
             validate_config(config_path)

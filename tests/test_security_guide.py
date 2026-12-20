@@ -5,9 +5,12 @@ import contextlib
 import copy
 import io
 import unittest
+import tempfile
 from types import SimpleNamespace
 from unittest import mock
+from pathlib import Path
 
+from fixture_recovery_state import journal_probe
 from vaultwarden_oci import cli, crowdsec_boot, edge, security_guide as guide
 
 INV = "1" * 32
@@ -40,6 +43,9 @@ def observation(*, active="active", policy=True, confirmed=True):
 
 class SecurityGuideTests(unittest.TestCase):
     def setUp(self):
+        journal_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(journal_dir.cleanup)
+        self.journal = Path(journal_dir.name) / "restore-transaction.json"
         self.observed = observation()
         self.run = mock.Mock(return_value=SimpleNamespace(returncode=0))
         self.selected = mock.Mock()
@@ -49,6 +55,7 @@ class SecurityGuideTests(unittest.TestCase):
             mock.patch.object(guide, "_fingerprint", return_value=("config", "encrypted")),
             mock.patch.object(guide.storage, "verify"),
             mock.patch.object(guide.update_guard, "load", return_value=None),
+            journal_probe(self.journal),
             mock.patch.object(cli, "mutation_lock", side_effect=lambda: contextlib.nullcontext()),
         ]
         for patch in patches:

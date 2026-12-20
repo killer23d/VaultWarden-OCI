@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from fixture_recovery_state import journal_probe
 from vaultwarden_oci import (
     cli, host_maintenance_guide as guide, install, operations, recovery,
     update_appliance as owner,
@@ -185,6 +186,7 @@ class HostMutationBindingTests(unittest.TestCase):
             mock.patch.object(owner.os, "geteuid", return_value=0),
             mock.patch.object(owner.storage, "verify"),
             mock.patch.object(owner.update_guard, "load", return_value=None),
+            journal_probe(self.root / "restore-transaction.json"),
             mock.patch.object(owner.runtime, "load_config", return_value=SimpleNamespace(offline_recovery_recipient="age1" + "a" * 58)),
             mock.patch.object(owner, "_host_lock", return_value=self.root / "lock"),
         )

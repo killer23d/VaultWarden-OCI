@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from fixture_recovery_state import new_custody_paths
 from vaultwarden_oci import recovery_ux, setup, setup_frontend
 
 OFFLINE = "age1" + "q" * 58
@@ -28,6 +29,47 @@ def install_args(*extra: str) -> list[str]:
 
 
 class AutoOfflineRecoverySetupTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.custody_root = Path(directory.name)
+        self.enterContext(new_custody_paths(self.custody_root))
+
+    def test_existing_or_uncertain_custody_refuses_generation_before_install(self):
+        for condition in ("config", "encrypted", "workspace", "inaccessible"):
+            with self.subTest(condition=condition):
+                path = {
+                    "config": setup.CONFIG,
+                    "encrypted": setup.ENCRYPTED,
+                    "workspace": setup_frontend.SENSITIVE_RUN / "setup-offline-recovery-existing",
+                    "inaccessible": setup.CONFIG,
+                }[condition]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if condition == "workspace":
+                    path.mkdir()
+                elif condition != "inaccessible":
+                    path.touch()
+                lstat = Path.lstat
+
+                def inspect(candidate, *args, **kwargs):
+                    if condition == "inaccessible" and candidate == path:
+                        raise PermissionError("fixture private config cannot be inspected")
+                    return lstat(candidate, *args, **kwargs)
+
+                with (
+                    mock.patch.object(setup_frontend.sys.stdin, "isatty", return_value=True),
+                    mock.patch.object(Path, "lstat", inspect),
+                    mock.patch.object(setup_frontend, "_generate_offline_identity") as generate,
+                    mock.patch.object(setup_frontend.setup, "main") as install,
+                ):
+                    self.assertEqual(setup_frontend.main(install_args()), 1)
+                generate.assert_not_called()
+                install.assert_not_called()
+                if condition == "workspace":
+                    path.rmdir()
+                elif condition != "inaccessible":
+                    path.unlink()
+
     def test_auto_tty_without_recipient_uses_generated_custody_flow(self) -> None:
         with mock.patch.object(setup_frontend.sys.stdin, "isatty", return_value=True):
             self.assertTrue(setup_frontend._should_generate(install_args()))

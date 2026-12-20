@@ -749,7 +749,9 @@ class RcloneTests(unittest.TestCase):
             size=1,
             created_at="2026-10-10T00:00:00Z",
         )
-        paths = recovery.RecoveryPaths(lock=Path("/test/recovery.lock"))
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        paths = make_paths(Path(directory.name))
         with (
             mock.patch.object(recovery, "mutation_lock") as lock,
             mock.patch.object(recovery, "prune_local_by_age", return_value=("local.vwrec",)),
