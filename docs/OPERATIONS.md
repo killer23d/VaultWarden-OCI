@@ -586,6 +586,8 @@ failed results remain visible. Guided restore still performs its own isolation
 checks, and successful validation/restore never resumes automation. Explicit
 activation and suspension are serialized by one volatile control lock; they
 never retain the data-mutation lock while waiting for systemd job completion.
+The common lock owner provisions the missing private volatile directory and lock
+on first use after reboot; unsafe existing objects are refused, not repaired.
 
 **Scheduled coordination:** health and maintenance wait at most 180 seconds
 for the existing global mutation lock; backup waits at most 600 seconds. After

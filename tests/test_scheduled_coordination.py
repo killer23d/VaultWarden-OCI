@@ -154,7 +154,7 @@ class MutationCoordinationTests(unittest.TestCase):
                         self.fail("invalid wait")
             with LOCK(path, allow_nested=True):
                 path.unlink()
-                path.touch()
+                path.touch(mode=0o600)
                 with self.assertRaises(RuntimeError):
                     with LOCK(path):
                         self.fail("reused a different inode")
@@ -186,7 +186,7 @@ class MutationCoordinationTests(unittest.TestCase):
                     # published path is a different lock domain; acquiring the
                     # old inode after release must not authorize any mutation.
                     path.unlink()
-                    path.touch()
+                    path.touch(mode=0o600)
                     with LOCK(path):
                         release(holder)
                         thread.join(timeout=3)

@@ -27,9 +27,9 @@ class AutomationControlsTests(unittest.TestCase):
         self.addCleanup(self.stack.close)
         self.root = Path(self.stack.enter_context(tempfile.TemporaryDirectory()))
         self.lock = self.root / "lock"
-        self.lock.touch()
+        self.lock.touch(mode=0o600)
         self.control_lock = self.root / "automation.lock"
-        self.control_lock.touch()
+        self.control_lock.touch(mode=0o600)
         original_lock = cli.mutation_lock
         self.stack.enter_context(mock.patch.object(
             cli, "mutation_lock",

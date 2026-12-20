@@ -437,6 +437,11 @@ If backup, rclone publication, verification, identity selection, restore, or upd
 
 ### Interrupted ordinary restore: durable reconciliation
 
+After a reboot with all appliance units stopped, the common mutation-lock owner
+recreates only its private volatile lock directory and lock inode if absent.
+It refuses unsafe existing ownership, permissions, symlinks or nonregular locks;
+no service activation or journal removal is needed to obtain the lock.
+
 The ordinary restore owner acquires the existing mutation lock before
 decryption, validation and staging, retains it through promotion, stops/removes
 containers, synchronizes

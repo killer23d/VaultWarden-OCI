@@ -21,6 +21,7 @@ from vaultwarden_oci.cli import (
     GLOBAL_LOCK_PATH,
     OS_RELEASE_PATH,
     LockBusyError,
+    ensure_mutation_lock_path,
     load_versions,
     mutation_lock,
     normalize_architecture,
@@ -201,40 +202,16 @@ def _ensure_regular_file(path: Path, content: str, mode: int, *, preserve_existi
     os.chmod(path, mode)
 
 
-def _ensure_lock_path(layout: Layout) -> Path:
-    """Create/validate the canonical lock inode before acquiring the global flock."""
-    runtime_root = layout.path(GLOBAL_LOCK_PATH.parent)
-    _ensure_directory(runtime_root, 0o700)
-    lock_path = layout.path(GLOBAL_LOCK_PATH)
-
-    while not (lock_path.exists() or lock_path.is_symlink()):
-        try:
-            descriptor = os.open(
-                lock_path,
-                os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                0o600,
-            )
-        except FileExistsError:
-            continue
-        except OSError as exc:
-            raise InstallError(f"cannot create mutation lock {lock_path}: {exc}") from exc
-        else:
-            os.close(descriptor)
-            break
-
-    if lock_path.is_symlink() or not lock_path.is_file():
-        raise InstallError(f"expected regular file at {lock_path}")
-    if not _owned_by_installer(lock_path):
-        raise InstallError(
-            f"incompatible ownership at {lock_path}: expected uid {os.geteuid()}"
-        )
-    os.chmod(lock_path, 0o600)
-    return lock_path
-
-
 def ensure_lock_path(layout: Layout) -> Path:
-    """Expose the installer-owned canonical mutation-lock path to update orchestration."""
-    return _ensure_lock_path(layout)
+    """Delegate canonical lock provisioning to the common mutation owner."""
+    lock_path = layout.path(GLOBAL_LOCK_PATH)
+    # A relocated test/install layout starts without the host's /run anchor.
+    if layout.root != Path("/"):
+        lock_path.parent.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    try:
+        return ensure_mutation_lock_path(lock_path)
+    except RuntimeError as exc:
+        raise InstallError(str(exc)) from exc
 
 
 def _copy_release_tree(source_root: Path, staging: Path) -> None:

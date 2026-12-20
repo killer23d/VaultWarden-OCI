@@ -9,6 +9,7 @@ import math
 import os
 import platform
 import re
+import stat
 import subprocess
 import sys
 import threading
@@ -16,6 +17,7 @@ import time
 import tomllib
 from contextlib import contextmanager
 from dataclasses import dataclass
+from os import geteuid as _lock_euid
 from pathlib import Path
 from typing import Iterator, Mapping, Sequence
 
@@ -260,6 +262,87 @@ def run_command(argv: Sequence[str], *, env: Mapping[str, str] | None = None, cw
     )
 
 
+def _lock_directory_is_canonical(path: Path) -> bool:
+    # Includes the relocated installer layout used by isolated acceptance.
+    return path.parent.name == GLOBAL_LOCK_PATH.parent.name and path.parent.parent.name == "run"
+
+
+def _validate_lock_directory(info: os.stat_result, path: Path) -> None:
+    mode = stat.S_IMODE(info.st_mode)
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != _lock_euid()
+            or mode & 0o022 or (_lock_directory_is_canonical(path)
+                                  and (mode != 0o700 or info.st_gid != os.getegid()))):
+        raise RuntimeError(f"unsafe mutation lock directory {path.parent}")
+
+
+def _validate_lock_file(info: os.stat_result, path: Path) -> None:
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != _lock_euid()
+            or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600
+            or (_lock_directory_is_canonical(path) and info.st_gid != os.getegid())):
+        raise RuntimeError(f"unsafe mutation lock file {path}")
+
+
+def _check_lock_identity(path: Path, fd: int) -> None:
+    _validate_lock_directory(path.parent.lstat(), path)
+    current, held = path.lstat(), os.fstat(fd)
+    _validate_lock_file(current, path)
+    _validate_lock_file(held, path)
+    if (current.st_dev, current.st_ino) != (held.st_dev, held.st_ino):
+        raise RuntimeError("mutation lock path changed while acquiring or holding ownership")
+
+
+def _open_mutation_lock(path: Path) -> int:
+    """Provision only the immediate volatile directory; never replace an inode.
+
+    The canonical /run anchor must already be trusted. Directory-relative
+    opens avoid following an attacker-controlled final directory or lock
+    symlink, and existing unsafe objects are refused, not repaired.
+    """
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = None
+    try:
+        anchor = os.open(path.parent.parent, directory_flags)
+        try:
+            if _lock_directory_is_canonical(path):
+                info = os.fstat(anchor)
+                if info.st_uid != _lock_euid() or stat.S_IMODE(info.st_mode) & 0o022:
+                    raise RuntimeError(f"unsafe mutation lock anchor {path.parent.parent}")
+            try:
+                os.mkdir(path.parent.name, 0o700, dir_fd=anchor)
+            except FileExistsError:
+                pass
+            directory = os.open(path.parent.name, directory_flags, dir_fd=anchor)
+            try:
+                _validate_lock_directory(os.fstat(directory), path)
+                flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+                try:
+                    fd = os.open(path.name, flags | os.O_CREAT | os.O_EXCL, 0o600,
+                                 dir_fd=directory)
+                except FileExistsError:
+                    _validate_lock_file(os.stat(path.name, dir_fd=directory,
+                                                follow_symlinks=False), path)
+                    fd = os.open(path.name, flags, dir_fd=directory)
+                _check_lock_identity(path, fd)
+                return fd
+            finally:
+                os.close(directory)
+        finally:
+            os.close(anchor)
+    except BaseException as exc:
+        if fd is not None:
+            os.close(fd)
+        if isinstance(exc, OSError):
+            raise RuntimeError(f"cannot open mutation lock {path}: {exc}") from exc
+        raise
+
+
+def ensure_mutation_lock_path(path: Path = GLOBAL_LOCK_PATH) -> Path:
+    """Installer/update preflight uses the same lock provisioning authority."""
+    fd = _open_mutation_lock(path.absolute())
+    os.close(fd)
+    return path
+
+
 @contextmanager
 def mutation_lock(
     path: Path = GLOBAL_LOCK_PATH, *, wait_seconds: float = 0, allow_nested: bool = False,
@@ -271,23 +354,19 @@ def mutation_lock(
     executed operation. Scheduled orchestration explicitly opts into nested
     reuse when taking the outer lock; normal callers retain strict exclusion.
     """
+    path = path.absolute()
     if not math.isfinite(wait_seconds) or wait_seconds < 0:
         raise ValueError("mutation lock wait must be a finite non-negative number")
-    owner = (os.getpid(), threading.get_ident(), str(path.resolve()))
+    owner = (os.getpid(), threading.get_ident(), str(path.absolute()))
     inherited = _MUTATION_LOCKS.get(owner)
     if inherited is not None:
         fd, nested_allowed = inherited
         if not nested_allowed:
             raise LockBusyError(f"another mutating vwctl operation holds {path}")
-        current, held = path.lstat(), os.fstat(fd)
-        if (current.st_dev, current.st_ino) != (held.st_dev, held.st_ino):
-            raise RuntimeError("mutation lock path changed while its owner was active")
+        _check_lock_identity(path, fd)
         yield
         return
-    try:
-        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    except OSError as exc:
-        raise RuntimeError(f"cannot open mutation lock {path}: {exc}") from exc
+    fd = _open_mutation_lock(path)
     acquired = False
     try:
         deadline = time.monotonic() + wait_seconds
@@ -295,9 +374,7 @@ def mutation_lock(
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 acquired = True
-                current, held = path.lstat(), os.fstat(fd)
-                if (current.st_dev, current.st_ino) != (held.st_dev, held.st_ino):
-                    raise RuntimeError("mutation lock path changed before ownership was established")
+                _check_lock_identity(path, fd)
                 _MUTATION_LOCKS[owner] = (fd, allow_nested)
                 break
             except BlockingIOError as exc:
