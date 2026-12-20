@@ -2512,7 +2512,7 @@ passed, but bare and slash admin URLs returned upstream HTTP 200 while
 Doctor incorrectly reported PASS. The adapted catch-all proxy preceded
 the standalone disabled-admin response. This is ineffective edge
 enforcement, not evidence of successful unauthorized admin login.
-The same rendering defect existed before RS-02 (v2, earlier UX integration,
+The same rendering defect existed before RS-02 (preserved predecessor branch, earlier UX integration,
 v3 and rc.30); preserve earlier acceptance as scoped historical evidence.
 
 The correction groups disabled-admin denial with the other exclusive
