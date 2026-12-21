@@ -137,3 +137,23 @@ Validate installed help, guide topics, menu dispatch, exact-command examples and
 6. Open a reviewable PR; do not self-merge unless the human explicitly instructs it.
 
 Normal product/repository surfaces are release-neutral. Genuine schema, recovery-format, OCI/Docker protocol, semantic component, and immutable project release values remain technical compatibility identifiers and must not be cosmetically rewritten.
+
+
+## Exact public source asset rehearsal
+
+From a reviewed checkout, run the following with the independently recorded full
+commit and tree IDs (not a moving branch). This is a local validation/build only:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -B .github/scripts/build-source-release.py \
+  --commit "$APPROVED_COMMIT" --tree "$APPROVED_TREE" --output "$NEW_EVIDENCE_DIR"
+```
+
+Retain `source-release-evidence.json` and the exact asset. A future separately
+authorized publication must use a direct tag to the approved commit and a GitHub
+immutable release containing exactly that uploaded asset, with the API digest
+and size verified against the evidence. Do not attest a mutable draft or a
+GitHub-generated source archive. The initial predecessor manifest intentionally
+declares no direct public upgrades. An additional future stable predecessor
+requires exact installed inventory and architecture-specific transition and
+rollback evidence, not merely a version range.

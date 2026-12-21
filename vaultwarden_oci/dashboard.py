@@ -724,11 +724,7 @@ def automation_menu() -> None:
 
 def advanced_menu() -> None:
     def handle(choice: str) -> None:
-        if choice in {"1", "2"}:
-            print("WARN: use-latest explicitly resolves new upstream pins; use only for a separately approved maintenance task.")
-            if _confirm("Use the explicit upstream-version override?"):
-                _command_screen("Explicit use-latest snapshot", ["update", "check" if choice == "1" else "apply", "--use-latest"])
-        elif choice == "3" and _confirm("Install/configure the supported CrowdSec security path? Host packages and policy may change"):
+        if choice == "3" and _confirm("Install/configure the supported CrowdSec security path? Host packages and policy may change"):
             _command_screen("CrowdSec setup", ["crowdsec", "setup"])
         elif choice == "4":
             print("WARN: experimental provider API uses an undocumented Fail Open field; independent readback is required.")
@@ -748,8 +744,7 @@ def advanced_menu() -> None:
                 print("INFO: preview only. Deletion remains a separate explicit CLI operation; review the remote and plan first.")
                 _command_screen("Remote pruning preview", ["recovery", "prune", "--remote", remote, "--keep-last", keep])
         elif choice == "7": _command_screen("Low-level immutable install help", ["install", "--help"])
-    _menu("Advanced operations", (("1", "Check explicit use-latest"), ("2", "Apply explicit use-latest"),
-          ("3", "Set up CrowdSec"), ("4", "Start Worker with experimental API Fail Open"),
+    _menu("Advanced operations", (("3", "Set up CrowdSec"), ("4", "Start Worker with experimental API Fail Open"),
           ("5", "Recorded update recovery instructions"), ("6", "Preview remote pruning"), ("7", "Low-level install help")), handle)
 
 

@@ -43,12 +43,13 @@ class StableCatalogOrderingTests(TestCase):
                         [first]+[{"draft":True}]*99,[{"draft":True}]*100]))
 
     def test_newest_unavailable_does_not_silently_fall_back(self):
-        getter=lambda _: [release("v1.0.0"),release("v2.0.0")]
+        getter=mock.Mock(side_effect=[[release("v1.0.0"),release("v2.0.0")], {"immutable": False}])
         download=mock.Mock(side_effect=UpdateError("archive unavailable"))
-        with self.assertRaisesRegex(UpdateError,"archive unavailable"):
+        with self.assertRaisesRegex(UpdateError,"immutable metadata"):
             with owner.candidate_source(None,getter=getter,downloader=download):
                 self.fail("unavailable source was admitted")
-        download.assert_called_once_with(release("v2.0.0")["tarball_url"])
+        download.assert_not_called()
+        self.assertTrue(getter.call_args.args[0].endswith("/releases/tags/v2.0.0"))
 
     def test_same_older_and_prerelease_availability_policy_unchanged(self):
         self.assertFalse(owner._recommended_availability("2.0.0","2.0.0")[0])

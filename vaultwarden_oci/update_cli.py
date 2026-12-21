@@ -57,7 +57,7 @@ def _update_parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--use-latest",
             action="store_true",
-            help="use one frozen snapshot of currently available upstream component/addon versions",
+            help="developer source override only: freeze currently available upstream component/addon versions",
         )
         if name == "guide":
             command.set_defaults(json=False, yes=False, rollback_identity=None)
@@ -224,6 +224,9 @@ def _plan_payload(prepared: update_appliance.PreparedPlan) -> dict[str, object]:
         "availability_reason": prepared.availability_reason,
         "already_active": plan.already_active,
         "project_release_tag": prepared.project_release.tag if prepared.project_release else None,
+        "project_release_commit": prepared.project_release.proof.commit if prepared.project_release and prepared.project_release.proof else None,
+        "project_release_tree": prepared.project_release.proof.tree if prepared.project_release and prepared.project_release.proof else None,
+        "project_release_sha256": prepared.project_release.proof.digest if prepared.project_release and prepared.project_release.proof else None,
     }
 
 
@@ -233,6 +236,10 @@ def _print_plan(prepared: update_appliance.PreparedPlan, ui: UI) -> None:
     candidate = payload["candidate"]
     assert isinstance(current, dict) and isinstance(candidate, dict)
     ui.info(f"architecture: {payload['architecture']}")
+    if payload["project_release_commit"]:
+        ui.info(f"authenticated release commit: {payload['project_release_commit']}")
+        ui.info(f"authenticated release tree: {payload['project_release_tree']}")
+        ui.info(f"authenticated source SHA-256: {payload['project_release_sha256']}")
     labels = (
         ("project", "VaultWarden-OCI"),
         ("vaultwarden", "Vaultwarden"),
@@ -814,7 +821,7 @@ def _print_top_help() -> int:
         "  update apply                  pre-stage exact runtime, verify recovery, then activate\n"
         "  update recover                guided recovery bound to the active recorded guard\n"
         "  update rollback               coherent recorded .vwrec + previous-release recovery\n"
-        "  update ... --use-latest       freeze currently available upstream component/addon refs"
+        "  update ... --use-latest       developer source override only"
     )
     print(
         "\nSeparate Ubuntu maintenance:\n"
