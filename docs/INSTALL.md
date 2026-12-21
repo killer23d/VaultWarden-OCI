@@ -1,6 +1,6 @@
 # Install VaultWarden-OCI
 
-This is the **first-time, interactive installation** guide. The installer handles Docker, Caddy, CrowdSec, SOPS, Age, and other dependencies. You do not need to configure those components by hand.
+This is the **first-time, interactive installation** guide. The installer handles Docker, Caddy, CrowdSec, SOPS, Age, and other dependencies. You do not need to configure those components by hand. SOPS metadata inspection uses Ubuntu’s native `python3-yaml` package, installed and verified by setup.
 
 ## 1. Prepare the server and accounts
 

@@ -72,7 +72,8 @@ class AdminCredentialTests(unittest.TestCase):
             root = Path(directory)
             encrypted = root / "secrets.sops.yaml"
             age_key = root / "age-key.txt"
-            encrypted.write_text("stable-encrypted", encoding="utf-8")
+            encrypted.write_text(("value: stable-encrypted\nsops:\n  age:\n    - recipient: age1" + "a" * 58 + "\n"), encoding="utf-8")
+            encrypted.chmod(0o600)
             age_key.write_text("AGE-SECRET-KEY-TEST", encoding="utf-8")
             paths = secrets.SecretPaths(
                 encrypted=encrypted,
@@ -83,7 +84,7 @@ class AdminCredentialTests(unittest.TestCase):
             )
 
             def editor(argv, check=False, env=None):
-                Path(argv[-1]).write_text("candidate-encrypted", encoding="utf-8")
+                Path(argv[-1]).write_text(("value: candidate-encrypted\nsops:\n  age:\n    - recipient: age1" + "a" * 58 + "\n"), encoding="utf-8")
                 return mock.Mock(returncode=0)
 
             with (
@@ -101,7 +102,7 @@ class AdminCredentialTests(unittest.TestCase):
                         lock_path=root / "lock",
                     )
 
-            self.assertEqual(encrypted.read_text(encoding="utf-8"), "stable-encrypted")
+            self.assertEqual(encrypted.read_text(encoding="utf-8"), ("value: stable-encrypted\nsops:\n  age:\n    - recipient: age1" + "a" * 58 + "\n"))
 
     def test_vaultwarden_phc_uses_constrained_tty_without_secret_in_argv(self) -> None:
         password = "correct-horse-battery-staple"

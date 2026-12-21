@@ -282,7 +282,9 @@ class RecoveryIntegrationTests(unittest.TestCase):
                     "schema_version": 1,
                     "offsite": {
                         "verified_at": "2026-10-15T22:18:52Z",
-                        "remote_object": "offsite:recovery/previous.vwrec",
+                        "remote_object": "offsite:recovery/recovery-20261015T221852Z-previous.vwrec",
+                        "sha256": "a" * 64,
+                        "size": 123,
                     },
                 }), encoding="utf-8",
             )

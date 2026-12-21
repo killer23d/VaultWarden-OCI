@@ -15,7 +15,7 @@ import stat
 import sys
 import tempfile
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -116,12 +116,12 @@ def _known_verifications(paths: recovery.RecoveryPaths) -> dict[str, Mapping[str
         item = state.get(key)
         if isinstance(item, dict):
             location = item.get("artifact") or item.get("remote_object")
-            if isinstance(location, str) and isinstance(item.get("verified_at"), str):
+            if isinstance(location, str) and recovery.valid_receipt_metadata(item):
                 known[location] = item
     verified = state.get("verified_objects")
     if isinstance(verified, dict):
         for location, item in verified.items():
-            if isinstance(location, str) and isinstance(item, dict) and isinstance(item.get("verified_at"), str):
+            if isinstance(location, str) and recovery.valid_receipt_metadata(item):
                 known[location] = item
     return known
 
@@ -243,8 +243,9 @@ def _record_verification(
     verified: recovery.VerifiedRecovery,
     *,
     paths: recovery.RecoveryPaths,
+    check_storage: Callable[[], None],
 ) -> None:
-    state = recovery._load_state(paths.state_file)
+    state = recovery._state_for_write(paths.state_file, check_storage=check_storage)
     objects = state.get("verified_objects")
     if not isinstance(objects, dict):
         objects = {}
@@ -256,6 +257,7 @@ def _record_verification(
     }
     state["schema_version"] = 1
     state["verified_objects"] = objects
+    check_storage()
     recovery._atomic_json(paths.state_file, state)
 
 
@@ -268,27 +270,39 @@ def verify_local(
     state_location: str | None = None,
     record: bool = True,
 ) -> recovery.VerifiedRecovery:
-    # Verification is pre-consent and must never initialize persistent storage.
-    if not paths.backups.is_dir():
-        raise RecoveryUXError("recovery staging directory is unavailable; no live state was changed")
-    recovery._ensure_regular(artifact, "encrypted recovery artifact", nonempty=True)
-    with tempfile.TemporaryDirectory(prefix="vwrec-inspect-", dir=str(paths.backups)) as directory:
-        staging = Path(directory) / "extracted"
-        staging.mkdir()
-        manifest = recovery._decrypt_and_validate(artifact, identity, staging, runner=runner)
-        recovery._validate_offline_sops(staging / "payload", identity, runner=runner)
-    created = manifest.get("created_at")
-    if not isinstance(created, str) or not created:
-        raise RecoveryUXError("verified recovery manifest has no valid creation time")
-    verified = recovery.VerifiedRecovery(
-        artifact=artifact,
-        sha256=recovery._sha256(artifact),
-        size=artifact.stat().st_size,
-        created_at=created,
-    )
-    if record:
-        _record_verification(state_location or str(artifact), verified, paths=paths)
-    return verified
+    # Read-only verification never initializes persistent storage. A recording
+    # verification owns the same lock as backup/retention, including validation.
+    with recovery.mutation_lock(paths.lock) if record else nullcontext():
+        check_storage = recovery._retention_gate(paths)
+        if record:
+            recovery._guard_protected_name(paths)
+        if not paths.backups.is_dir():
+            raise RecoveryUXError("recovery staging directory is unavailable; no live state was changed")
+        recovery._ensure_regular(artifact, "encrypted recovery artifact", nonempty=True)
+        before = artifact.stat()
+        digest = recovery._sha256(artifact)
+        with tempfile.TemporaryDirectory(prefix="vwrec-inspect-", dir=str(paths.backups)) as directory:
+            staging = Path(directory) / "extracted"
+            staging.mkdir()
+            manifest = recovery._decrypt_and_validate(artifact, identity, staging, runner=runner)
+            recovery._validate_offline_sops(staging / "payload", identity, runner=runner)
+        created = manifest.get("created_at")
+        if not recovery._valid_receipt_time(created):
+            raise RecoveryUXError("verified recovery manifest has no valid creation time")
+        check_storage()
+        recovery._ensure_regular(artifact, "encrypted recovery artifact", nonempty=True)
+        after = artifact.stat()
+        if ((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)
+                or recovery._sha256(artifact) != digest):
+            raise RecoveryUXError("recovery artifact changed during verification; no receipt recorded")
+        verified = recovery.VerifiedRecovery(
+            artifact=artifact, sha256=digest, size=after.st_size, created_at=created,
+        )
+        if record:
+            check_storage()
+            _record_verification(state_location or str(artifact), verified, paths=paths, check_storage=check_storage)
+        return verified
 
 
 def verify_remote(
@@ -298,17 +312,21 @@ def verify_remote(
     paths: recovery.RecoveryPaths = recovery.RecoveryPaths(),
     runner: recovery.Runner = recovery.run_command,
 ) -> recovery.VerifiedRecovery:
-    paths.backups.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="vwrec-remote-inspect-", dir=str(paths.backups)) as directory:
-        local = recovery.download_remote(remote_object, Path(directory) / "remote.vwrec", runner=runner)
-        verified = verify_local(
-            local,
-            identity,
-            paths=paths,
-            runner=runner,
-            state_location=remote_object,
-            record=True,
-        )
+    with recovery.mutation_lock(paths.lock, allow_nested=True):
+        check_storage = recovery._retention_gate(paths)
+        if not paths.backups.is_dir():
+            raise RecoveryUXError("recovery staging directory is unavailable; no live state was changed")
+        with tempfile.TemporaryDirectory(prefix="vwrec-remote-inspect-", dir=str(paths.backups)) as directory:
+            local = recovery.download_remote(remote_object, Path(directory) / "remote.vwrec", runner=runner)
+            check_storage()
+            verified = verify_local(
+                local,
+                identity,
+                paths=paths,
+                runner=runner,
+                state_location=remote_object,
+                record=True,
+            )
     return recovery.VerifiedRecovery(
         artifact=Path(remote_object),
         sha256=verified.sha256,

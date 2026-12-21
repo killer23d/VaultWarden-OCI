@@ -329,7 +329,7 @@ class FreshnessObservationTests(unittest.TestCase):
             artifact.write_bytes(b"encrypted")
             receipt = root / "recovery.json"
             paths = recovery.RecoveryPaths(backups=root, state_file=receipt)
-            now = 1_800_000_000
+            now = int(datetime.now(timezone.utc).timestamp())
 
             def stamp(age):
                 return datetime.fromtimestamp(now - age, timezone.utc).isoformat()

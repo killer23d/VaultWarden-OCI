@@ -287,12 +287,13 @@ class ValidatedEditTests(unittest.TestCase):
             root = Path(directory)
             encrypted = root / "secrets.sops.yaml"
             age_key = root / "age-key.txt"
-            encrypted.write_text("original-encrypted", encoding="utf-8")
+            encrypted.write_text(("value: original-encrypted\nsops:\n  age:\n    - recipient: age1" + "a" * 58 + "\n"), encoding="utf-8")
+            encrypted.chmod(0o600)
             age_key.write_text("AGE-SECRET-KEY-TEST", encoding="utf-8")
             paths = secrets.SecretPaths(encrypted=encrypted, age_key=age_key, root=root / "run", vaultwarden=root / "run/vw", caddy=root / "run/caddy")
 
             def editor(argv, check=False, env=None):
-                Path(argv[-1]).write_text("candidate-encrypted", encoding="utf-8")
+                Path(argv[-1]).write_text(("value: candidate-encrypted\nsops:\n  age:\n    - recipient: age1" + "a" * 58 + "\n"), encoding="utf-8")
                 return mock.Mock(returncode=0)
 
             with (
@@ -300,17 +301,17 @@ class ValidatedEditTests(unittest.TestCase):
                 mock.patch("vaultwarden_oci.secrets.validate_encrypted", return_value={}) as validate,
             ):
                 secrets.edit_encrypted("age1" + "a" * 58, paths=paths, editor=("sops",), lock_path=root / "lock")
-            self.assertEqual(encrypted.read_text(encoding="utf-8"), "candidate-encrypted")
+            self.assertEqual(encrypted.read_text(encoding="utf-8"), ("value: candidate-encrypted\nsops:\n  age:\n    - recipient: age1" + "a" * 58 + "\n"))
             validate.assert_called_once()
 
-            encrypted.write_text("stable-encrypted", encoding="utf-8")
+            encrypted.write_text(("value: stable-encrypted\nsops:\n  age:\n    - recipient: age1" + "a" * 58 + "\n"), encoding="utf-8")
             with (
                 mock.patch("vaultwarden_oci.secrets.subprocess.run", side_effect=editor),
                 mock.patch("vaultwarden_oci.secrets.validate_encrypted", side_effect=secrets.SecretsError("invalid")),
             ):
                 with self.assertRaises(secrets.SecretsError):
                     secrets.edit_encrypted("age1" + "a" * 58, paths=paths, editor=("sops",), lock_path=root / "lock2")
-            self.assertEqual(encrypted.read_text(encoding="utf-8"), "stable-encrypted")
+            self.assertEqual(encrypted.read_text(encoding="utf-8"), ("value: stable-encrypted\nsops:\n  age:\n    - recipient: age1" + "a" * 58 + "\n"))
 
 
 class SupportBundleTests(unittest.TestCase):

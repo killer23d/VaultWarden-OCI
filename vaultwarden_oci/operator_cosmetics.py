@@ -131,7 +131,7 @@ def timers() -> int:
         problems = "; ".join(str(item) for item in row.get("problems", [])) or "healthy"
         next_value = row.get("next")
         if not next_value and row.get("active_state") == "active" and row.get("sub_state") == "waiting":
-            next_value = "monotonic/systemd-managed"
+            next_value = "unknown"
         print(
             f"[{row.get('health')}] {row.get('unit')}: "
             f"{row.get('active_state')}/{row.get('sub_state')} activation=target-managed "

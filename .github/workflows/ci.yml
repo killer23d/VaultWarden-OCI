@@ -15,6 +15,11 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
+      - name: Install native structured YAML parser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml
+          python3 -c 'import yaml; print(yaml.__version__)'
       - name: Verify Python 3.12
         run: python3 -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.version'
       - name: Compile Python
@@ -274,6 +279,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install native structured YAML parser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml
+          python3 -c 'import yaml; print(yaml.__version__)'
       - name: Verify Resolute native runtime
         run: |
           . /etc/os-release
@@ -394,6 +404,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install native structured YAML parser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml
+          python3 -c 'import yaml; print(yaml.__version__)'
       - name: Install pinned recovery tools
         run: |
           sudo apt-get update

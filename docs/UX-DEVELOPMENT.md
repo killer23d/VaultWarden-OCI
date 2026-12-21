@@ -2560,3 +2560,21 @@ no publication, production, native mutation or integration of this branch.
 The five work packages and original 24 historical deferrals remain tracked
 in the PR #453 reconciliation; retain the highest-value scheduled offsite
 failure/recovery/mailbox operational exercise and all previous limitations.
+
+### Additional rc.33 corrective checkpoint (not acceptance)
+
+- Recovery receipt writers now reload state under the common mutation lock;
+  malformed bytes are preserved in private digest-named evidence files before
+  replacement, unknown schemas are refused, and manual verification rejects
+  changed ciphertext. Doctor, inventory and bounded health checks no longer
+  infer successful verification from a timestamp alone.
+- Structured SOPS metadata uses the native Ubuntu `python3-yaml` package;
+  the installer verifies it. Edited secrets retain the original recipient set.
+  Synthetic pinned SOPS 3.13.3 tests verified quoted recipients, both identities,
+  semantic values and rotation. No production credentials were used.
+- NEXT reporting observes actual systemd D-Bus calendar/monotonic deadlines;
+  missing evidence is unknown, not a guessed schedule. Units are unchanged.
+- Native validation, supported predecessor/dependency transition, authenticated
+  public release artifact contract and operational offsite/notification
+  acceptance remain open. Neither this checkpoint nor the preceding checkpoint
+  is the final candidate or approval for integration/release.

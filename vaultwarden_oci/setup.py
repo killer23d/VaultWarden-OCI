@@ -296,7 +296,7 @@ def _publish_verified_sops(
 def _install_dependencies(host: install.HostInfo, ui: UI) -> None:
     ui.header("Dependencies")
     _must(["apt-get", "update"], "apt package index refresh")
-    _must(["apt-get", "install", "-y", "ca-certificates", "curl", "gnupg", AGE_APT_PACKAGE, "nano", "rclone", "7zip", "util-linux"], "Ubuntu dependency installation")
+    _must(["apt-get", "install", "-y", "ca-certificates", "curl", "gnupg", AGE_APT_PACKAGE, "nano", "rclone", "7zip", "util-linux", "python3-yaml"], "Ubuntu dependency installation")
     DOCKER_KEYRING.parent.mkdir(parents=True, exist_ok=True)
     _must(["curl", "-fsSL", DOCKER_KEY, "-o", str(DOCKER_KEYRING)], "Docker repository key download")
     os.chmod(DOCKER_KEYRING, 0o644)
@@ -315,6 +315,7 @@ def _install_dependencies(host: install.HostInfo, ui: UI) -> None:
         (["sops", "--version"], "SOPS"), (["age", "--version"], "Age"),
         (["age-keygen", "--version"], "Age keygen"), (["nano", "--version"], "nano editor"),
         (["rclone", "version"], "rclone"), (["7zz", "--help"], "7-Zip"),
+        (["/usr/bin/python3", "-I", "-c", "import yaml"], "native YAML parser"),
     )
     for command, label in checks:
         if _run(command).returncode != 0: raise SetupError(f"dependency verification failed: {label}")

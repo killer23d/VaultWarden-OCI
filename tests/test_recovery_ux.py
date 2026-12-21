@@ -189,7 +189,7 @@ class RecoveryInventoryTests(unittest.TestCase):
                     {
                         "schema_version": 1,
                         "verified_objects": {
-                            str(artifact): {"verified_at": "2026-08-20T02:00:00Z", "size": 3}
+                            str(artifact): {"verified_at": "2026-08-20T02:00:00Z", "size": 3, "sha256": "a" * 64}
                         },
                     }
                 ),
@@ -225,7 +225,7 @@ class RecoveryInventoryTests(unittest.TestCase):
             paths.state_file.parent.mkdir(parents=True)
             nested_object = "bw-backup:bw-backup/pr372-b/deep/" + newer
             paths.state_file.write_text(
-                json.dumps({"verified_objects": {nested_object: {"verified_at": "2026-10-15T23:00:00Z", "size": 301}}}),
+                json.dumps({"schema_version": 1, "verified_objects": {nested_object: {"verified_at": "2026-10-15T23:00:00Z", "size": 301, "sha256": "a" * 64}}}),
                 encoding="utf-8",
             )
             with mock.patch.object(recovery, "list_remote", return_value=entries):

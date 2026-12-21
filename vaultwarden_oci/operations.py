@@ -80,6 +80,42 @@ def _age(iso_value: object) -> int | None:
     return int(age) if age >= 0 else None
 
 
+def _timer_next_event(unit: str) -> str | None:
+    """Read native numeric D-Bus timer deadlines; no assumed schedule."""
+    if unit not in TIMER_UNITS:
+        return None
+    object_name = "".join(c if c.isascii() and c.isalnum() else f"_{ord(c):02x}" for c in unit)
+    argv = [
+        "busctl", "--system", "--no-pager", "--timeout=2s", "get-property",
+        "org.freedesktop.systemd1", "/org/freedesktop/systemd1/unit/" + object_name,
+        "org.freedesktop.systemd1.Timer", "NextElapseUSecRealtime",
+        "NextElapseUSecMonotonic", "WakeSystem",
+    ]
+    try:
+        completed = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True,
+                                   text=True, check=False, timeout=3)
+        if completed.returncode != 0:
+            return None
+        match = re.fullmatch(r"t ([0-9]+)\nt ([0-9]+)\nb (true|false)\s*", completed.stdout)
+        if not match:
+            return None
+        realtime, monotonic = int(match[1]), int(match[2])
+        deadlines: list[int] = []
+        infinity = (1 << 64) - 1
+        if 0 < realtime < infinity:
+            deadlines.append(realtime * 1000)
+        if 0 < monotonic < infinity:
+            clock = time.CLOCK_BOOTTIME if match[3] == "true" else time.CLOCK_MONOTONIC
+            # Translate the monotonic deadline using the current wall clock.
+            # This is a snapshot, not a guarantee of future clock/suspend state.
+            deadlines.append(time.time_ns() + monotonic * 1000 - time.clock_gettime_ns(clock))
+        if not deadlines:
+            return None
+        return datetime.fromtimestamp(min(deadlines) / 1e9, timezone.utc).strftime("%a %Y-%m-%d %H:%M:%S UTC")
+    except (OSError, ValueError, OverflowError, AttributeError, UnicodeError, subprocess.TimeoutExpired):
+        return None
+
+
 def _systemd_properties(unit: str, *, timeout_seconds: float | None = None) -> dict[str, object]:
     argv = [
         "systemctl", "show", unit, "--no-pager",
@@ -126,7 +162,7 @@ def _systemd_properties(unit: str, *, timeout_seconds: float | None = None) -> d
         "sub_state": values.get("SubState", "unknown"),
         "result": values.get("Result", "unknown"),
         "enabled": values.get("UnitFileState", "unknown"),
-        "next": values.get("NextElapseUSecRealtime") or None,
+        "next": _timer_next_event(unit) if values.get("ActiveState") == "active" and values.get("SubState") == "waiting" else None,
         "last_trigger": values.get("LastTriggerUSec") or None,
         "last_started": values.get("ExecMainStartTimestamp") or None,
         "last_exited": values.get("ExecMainExitTimestamp") or None,
@@ -633,14 +669,14 @@ def backup_freshness_evidence(
                 info = os.fstat(descriptor)
                 if stat.S_ISREG(info.st_mode) and info.st_size <= 65536:
                     raw = os.read(descriptor, 65537)
-                    decoded = json.loads(raw) if len(raw) <= 65536 else None
+                    decoded = recovery._decode_state(raw) if len(raw) <= 65536 else None
                     if isinstance(decoded, dict):
                         state = decoded
             finally:
                 os.close(descriptor)
         except FileNotFoundError:
             state = {"schema_version": 1}
-        except (OSError, ValueError, UnicodeError, RecursionError):
+        except (OSError, ValueError, UnicodeError, RecursionError, recovery.RecoveryError):
             pass
         receipts = recovery.backup_receipt_evidence(remote, paths, state=state)
     local = _receipt_status(receipts["local"])

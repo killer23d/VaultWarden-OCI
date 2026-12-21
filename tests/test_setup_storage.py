@@ -146,6 +146,7 @@ class SetupContractTests(unittest.TestCase):
             if command[:3] == ("apt-get", "install", "-y") and "ca-certificates" in command
         )
         self.assertIn("nano", package_install)
+        self.assertIn("python3-yaml", package_install)
         self.assertIn(("nano", "--version"), checks)
 
     def test_docker_source_uses_only_validated_supported_host_suite(self) -> None:
