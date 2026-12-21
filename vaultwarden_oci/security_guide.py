@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 from typing import Callable, Sequence
 
+from . import restore_transaction
 from . import (
     cli, cloudflare_route_mode, crowdsec_boot, crowdsec_worker_policy, edge,
     install, operations, storage, update_guard,
@@ -102,7 +103,7 @@ def _current(observed: dict, invocation: str | None = None) -> str:
 
 def _persistent_gate() -> None:
     storage.verify()
-    if update_guard.load() is not None:
+    if restore_transaction.pending() or update_guard.load() is not None:
         raise Blocked("Recorded update recovery is required.")
 
 

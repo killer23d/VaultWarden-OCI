@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, Sequence
 
-from . import durability, runtime, runtime_health, secrets
+from . import durability, restore_transaction, runtime, runtime_health, secrets, storage, update_guard
 from .cli import CommandResult, DoctorCheck, mutation_lock, run_command
 
 FORMAT_VERSION = 2
@@ -49,6 +49,85 @@ class RecoveryPaths:
     caddy_data: Path = STATE_ROOT / "caddy/data"
     caddy_config: Path = STATE_ROOT / "caddy/config"
     lock: Path = runtime.LOCK
+
+
+def _restore_journal(paths: RecoveryPaths) -> Path:
+    return paths.state_file.parent / restore_transaction.NAME
+
+
+def _restore_targets(paths: RecoveryPaths) -> tuple[Path, ...]:
+    return (paths.config, paths.encrypted_secrets, paths.data, paths.caddy_data,
+            paths.caddy_config, paths.operational_age_key)
+
+
+def _verify_production_storage(paths: RecoveryPaths) -> storage.StorageIdentity | None:
+    if paths == RecoveryPaths():
+        try:
+            return storage.verify()
+        except (storage.StorageError, OSError) as exc:
+            raise RecoveryError("dedicated persistent storage cannot be verified") from exc
+    return None
+
+
+def _retention_storage_identity(paths: RecoveryPaths) -> tuple[storage.StorageIdentity, int, int, int] | None:
+    """Bind state and backup locations to the verified mounted volume."""
+    identity = _verify_production_storage(paths)
+    if identity is None:  # Explicit isolated fixture paths only.
+        return None
+    state_dir = paths.state_file.parent
+    _ensure_directory(state_dir, "recovery state directory")
+    _ensure_directory(paths.backups, "recovery backup directory")
+    try:
+        volume = state_dir.parent.stat()
+        state = state_dir.lstat()
+        backups = paths.backups.lstat()
+        if (state.st_dev != volume.st_dev or backups.st_dev != volume.st_dev
+                or state_dir.is_mount() or paths.backups.is_mount()):
+            raise RecoveryError("recovery state or backup directory is on a different mount")
+    except OSError as exc:
+        raise RecoveryError("recovery directories cannot be verified") from exc
+    return identity, volume.st_dev, state.st_ino, backups.st_ino
+
+
+def _retention_gate(paths: RecoveryPaths) -> Callable[[], None]:
+    """Create and use only inside the common mutation lock."""
+    expected = _retention_storage_identity(paths)
+
+    def check() -> None:
+        if _retention_storage_identity(paths) != expected:
+            raise RecoveryError("dedicated recovery storage identity changed; further retention withheld")
+
+    return check
+
+
+def _require_restore_clear(paths: RecoveryPaths) -> None:
+    try:
+        restore_transaction.require_clear(_restore_journal(paths))
+    except restore_transaction.RestoreTransactionError as exc:
+        raise RecoveryError(str(exc)) from exc
+
+
+def _guard_protected_name(paths: RecoveryPaths) -> str | None:
+    """Called under the SAME mutation lock as guard engagement and deletion."""
+    _require_restore_clear(paths)
+    try:
+        guard = update_guard.load(paths.state_file.parent / update_guard.RECOVERY_REQUIRED_STATE.name)
+        if guard is None:
+            return None
+        binding = update_guard.recovery_binding(guard)
+        artifact = Path(binding["recovery_artifact"])
+        # Update-generated points must reside in the canonical flat inventory.
+        # Refuse all pruning on a malformed, missing or altered binding.
+        if artifact.parent != paths.backups or _recovery_name_time(artifact.name) is None:
+            raise RecoveryError("guard-bound recovery point is outside the canonical backup inventory")
+        _ensure_directory(paths.backups, "guard-bound recovery directory")
+        _ensure_regular(artifact, "guard-bound recovery point", nonempty=True)
+        if _sha256(artifact) != binding["recovery_sha256"]:
+            raise RecoveryError("guard-bound recovery point digest mismatch")
+        return artifact.name
+    except (update_guard.UpdateGuardError, OSError, RecoveryError) as exc:
+        raise RecoveryError("retention withheld: active recovery binding cannot be verified; "
+                            "no recovery points were pruned") from exc
 
 
 @dataclass(frozen=True)
@@ -528,8 +607,6 @@ def create_recovery(
         secrets.validate_recipient(offline_recipient)
     except secrets.SecretsError as exc:
         raise RecoveryError(str(exc)) from exc
-    paths.backups.mkdir(parents=True, exist_ok=True)
-    os.chmod(paths.backups, 0o700)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     name = f"recovery-{stamp}-{uuid.uuid4().hex[:8]}.vwrec"
     final = paths.backups / name
@@ -537,6 +614,11 @@ def create_recovery(
     uid = 0 if default_paths else os.geteuid()
 
     with mutation_lock(paths.lock):
+        check_storage = _retention_gate(paths)
+        _guard_protected_name(paths)
+        check_storage()
+        paths.backups.mkdir(parents=True, exist_ok=True)
+        os.chmod(paths.backups, 0o700)
         _validate_backup_secret_custody(offline_recipient, paths, runner=runner, uid=uid)
         if require_current_remote:
             # The timer reads operator config before acquiring the lock. If an
@@ -547,6 +629,7 @@ def create_recovery(
                     "saved offsite destination changed before backup lock was acquired; "
                     "no recovery snapshot or remote upload was started, retry the backup"
                 )
+        check_storage()
         with tempfile.TemporaryDirectory(prefix="vwrec-build-", dir=str(paths.backups)) as directory:
             staging = Path(directory) / "staging"
             staging.mkdir()
@@ -593,10 +676,12 @@ def create_recovery(
             raise RecoveryError(
                 f"verified recovery artifact {verified.artifact} was created, but {exc}"
             ) from exc
+        check_storage()
         _record_local(paths, verified)
         if remote:
             try:
                 remote_object = publish_offsite(verified, remote, paths=paths, runner=runner)
+                check_storage()
                 _record_offsite(paths, remote_object=remote_object, verified=verified)
             except (RecoveryError, OSError) as exc:
                 raise RecoveryError(
@@ -880,35 +965,31 @@ def _stop_services(runner: Runner, *, cleanup_runtime_secrets: bool) -> None:
             raise RecoveryError(str(exc)) from exc
 
 
-def _promote(staged: Sequence[tuple[Path, Path]]) -> None:
-    rollback: list[tuple[Path, Path | None]] = []
+def _promote(staged: Sequence[tuple[Path, Path]], *, paths: RecoveryPaths) -> None:
     try:
-        for candidate, target in staged:
-            previous: Path | None = None
-            if target.exists():
-                previous = target.parent / f".{target.name}.rollback-{uuid.uuid4().hex[:8]}"
-                os.replace(target, previous)
-            rollback.append((target, previous))
-            os.replace(candidate, target)
-    except Exception as exc:
-        for target, previous in reversed(rollback):
-            try:
-                if target.exists():
-                    if target.is_dir():
-                        shutil.rmtree(target)
-                    else:
-                        target.unlink()
-                if previous is not None and previous.exists():
-                    os.replace(previous, target)
-            except OSError:
-                pass
-        raise RecoveryError(f"restore promotion failed and rollback was attempted: {exc}") from exc
-    for _, previous in rollback:
-        if previous is not None and previous.exists():
-            if previous.is_dir():
-                shutil.rmtree(previous)
-            else:
-                previous.unlink()
+        restore_transaction.promote_locked(staged, _restore_journal(paths), _restore_targets(paths))
+    except (restore_transaction.RestoreTransactionError, OSError) as exc:
+        raise RecoveryError(str(exc)) from exc
+
+
+def reconcile_restore(*, paths: RecoveryPaths = RecoveryPaths(), runner: Runner = run_command) -> str:
+    """Explicit operator recovery. Never start containers or discard ambiguous state."""
+    if paths == RecoveryPaths() and os.geteuid() != 0:
+        raise RecoveryError("restore reconciliation requires root")
+    with mutation_lock(paths.lock):
+        _verify_production_storage(paths)
+        if not restore_transaction.pending(_restore_journal(paths)):
+            return "absent"
+        try:
+            if update_guard.load(paths.state_file.parent / update_guard.RECOVERY_REQUIRED_STATE.name) is not None:
+                raise RecoveryError("both update and ordinary restore state are present; preserve both for review")
+        except (update_guard.UpdateGuardError, OSError) as exc:
+            raise RecoveryError("update recovery guard cannot be verified") from exc
+        _stop_services(runner, cleanup_runtime_secrets=paths == RecoveryPaths())
+        try:
+            return restore_transaction.reconcile_locked(_restore_journal(paths), _restore_targets(paths))
+        except (restore_transaction.RestoreTransactionError, OSError) as exc:
+            raise RecoveryError(str(exc)) from exc
 
 
 def _validate_offline_sops(
@@ -1059,6 +1140,7 @@ def restore_recovery(
     default_paths = paths == RecoveryPaths()
     if default_paths and os.geteuid() != 0:
         raise RecoveryError("vwctl restore must run as root")
+    _verify_production_storage(paths)
     paths.backups.mkdir(parents=True, exist_ok=True)
     uid, gid = (0, 0) if default_paths else (os.geteuid(), os.getegid())
     vw_uid, vw_gid = (
@@ -1068,54 +1150,63 @@ def restore_recovery(
         (runtime.CADDY_UID, runtime.CADDY_GID) if default_paths else (uid, gid)
     )
 
-    with tempfile.TemporaryDirectory(prefix="vwrec-restore-", dir=str(paths.backups)) as directory:
-        root = Path(directory)
-        extracted = root / "extracted"
-        extracted.mkdir()
-        manifest = _decrypt_and_validate(artifact, identity, extracted, runner=runner)
-        payload = extracted / "payload"
-        _, offline_recipient = _validate_offline_sops(payload, identity, runner=runner)
-        _preflight_targets(paths, extracted)
-
-        staged = [
-            (_copy_stage_to_target_parent(source, target), target)
-            for source, target in _restore_sources(paths, extracted)
-        ]
-        staged_by_target = {target: candidate for candidate, target in staged}
-        operational_candidate: Path | None = None
+    with mutation_lock(paths.lock):
+        _verify_production_storage(paths)
+        _require_restore_clear(paths)
         try:
-            staged_sops = staged_by_target[paths.encrypted_secrets]
-            _apply_permissions(staged_by_target[paths.config], uid, gid)
-            _apply_permissions(staged_sops, uid, gid)
-            _apply_permissions(staged_by_target[paths.data], vw_uid, vw_gid)
-            _apply_permissions(staged_by_target[paths.caddy_data], caddy_uid, caddy_gid)
-            _apply_permissions(staged_by_target[paths.caddy_config], caddy_uid, caddy_gid)
-            _sqlite_snapshot(staged_by_target[paths.data] / _DB_NAME, root / "sqlite-proof.db")
+            if update_guard.load(paths.state_file.parent / update_guard.RECOVERY_REQUIRED_STATE.name) is not None:
+                raise RecoveryError("coherent update recovery is required before ordinary restore")
+        except (update_guard.UpdateGuardError, OSError) as exc:
+            raise RecoveryError("update recovery guard cannot be verified") from exc
+        with tempfile.TemporaryDirectory(prefix="vwrec-restore-", dir=str(paths.backups)) as directory:
+            root = Path(directory)
+            extracted = root / "extracted"
+            extracted.mkdir()
+            manifest = _decrypt_and_validate(artifact, identity, extracted, runner=runner)
+            payload = extracted / "payload"
+            _, offline_recipient = _validate_offline_sops(payload, identity, runner=runner)
+            _preflight_targets(paths, extracted)
 
-            operational_candidate = _prepare_operational_custody(
-                paths,
-                staged_sops,
-                identity,
-                offline_recipient,
-                runner=runner,
-                uid=uid,
-                gid=gid,
-            )
-            if operational_candidate is not None:
-                staged.append((operational_candidate, paths.operational_age_key))
+            staged = [
+                (_copy_stage_to_target_parent(source, target), target)
+                for source, target in _restore_sources(paths, extracted)
+            ]
+            staged_by_target = {target: candidate for candidate, target in staged}
+            operational_candidate: Path | None = None
+            try:
+                staged_sops = staged_by_target[paths.encrypted_secrets]
+                _apply_permissions(staged_by_target[paths.config], uid, gid)
+                _apply_permissions(staged_sops, uid, gid)
+                _apply_permissions(staged_by_target[paths.data], vw_uid, vw_gid)
+                _apply_permissions(staged_by_target[paths.caddy_data], caddy_uid, caddy_gid)
+                _apply_permissions(staged_by_target[paths.caddy_config], caddy_uid, caddy_gid)
+                _sqlite_snapshot(staged_by_target[paths.data] / _DB_NAME, root / "sqlite-proof.db")
 
-            with mutation_lock(paths.lock):
+                operational_candidate = _prepare_operational_custody(
+                    paths,
+                    staged_sops,
+                    identity,
+                    offline_recipient,
+                    runner=runner,
+                    uid=uid,
+                    gid=gid,
+                )
+                if operational_candidate is not None:
+                    staged.append((operational_candidate, paths.operational_age_key))
+
                 _stop_services(runner, cleanup_runtime_secrets=default_paths)
-                _promote(staged)
-        finally:
-            for candidate, _ in staged:
-                if candidate.exists():
-                    if candidate.is_dir():
-                        shutil.rmtree(candidate, ignore_errors=True)
-                    else:
-                        candidate.unlink(missing_ok=True)
-            if operational_candidate is not None and operational_candidate.exists():
-                operational_candidate.unlink(missing_ok=True)
+                _promote(staged, paths=paths)
+            finally:
+                # A surviving journal owns these paths until explicit reconciliation.
+                if not restore_transaction.pending(_restore_journal(paths)):
+                    for candidate, _ in staged:
+                        if candidate.exists():
+                            if candidate.is_dir():
+                                shutil.rmtree(candidate, ignore_errors=True)
+                            else:
+                                candidate.unlink(missing_ok=True)
+                    if operational_candidate is not None and operational_candidate.exists():
+                        operational_candidate.unlink(missing_ok=True)
 
     if start:
         if not default_paths:
@@ -1220,6 +1311,7 @@ def age_pruning_decision(
     days: int,
     *,
     preserve_name: str | None = None,
+    protected_name: str | None = None,
     now: datetime | None = None,
 ) -> PruneDecision:
     """Shared non-destructive age selection; only generated flat names qualify.
@@ -1233,7 +1325,7 @@ def age_pruning_decision(
     )
     keep, delete = [], []
     for name in names:
-        target = delete if days > 0 and name != preserve_name and _older_than_days(name, days, now=cutoff_now) else keep
+        target = delete if days > 0 and name != preserve_name and (protected_name is None or name.casefold() != protected_name.casefold()) and _older_than_days(name, days, now=cutoff_now) else keep
         target.append(name)
     return PruneDecision(tuple(keep), tuple(delete))
 
@@ -1262,11 +1354,15 @@ def prune_local_by_age(
     *,
     paths: RecoveryPaths = RecoveryPaths(),
     preserve: Path | None = None,
+    protected_name: str | None = None,
     now: datetime | None = None,
+    check_storage: Callable[[], None] = lambda: None,
 ) -> tuple[str, ...]:
     if days <= 0:
         return ()
+    check_storage()
     entries = local_retention_inventory(paths)
+    check_storage()
     deleted: list[str] = []
     preserve_resolved = preserve.resolve() if preserve is not None else None
     preserve_name = next(
@@ -1274,12 +1370,14 @@ def prune_local_by_age(
          if preserve_resolved is not None and (paths.backups / str(item["Name"])).resolve() == preserve_resolved),
         None,
     )
-    decision = age_pruning_decision(entries, days, preserve_name=preserve_name, now=now)
+    decision = age_pruning_decision(entries, days, preserve_name=preserve_name, protected_name=protected_name, now=now)
     for name in decision.delete:
         artifact = paths.backups / name
         _ensure_regular(artifact, "local recovery artifact", nonempty=True)
+        check_storage()
         durability.unlink(artifact)
         deleted.append(artifact.name)
+    check_storage()
     return tuple(deleted)
 
 
@@ -1288,20 +1386,27 @@ def prune_remote_by_age(
     days: int,
     *,
     preserve_name: str | None = None,
+    protected_name: str | None = None,
     runner: Runner = run_command,
     now: datetime | None = None,
+    check_storage: Callable[[], None] = lambda: None,
 ) -> tuple[str, ...]:
     if days <= 0:
         return ()
+    check_storage()
+    entries = list_remote(remote, runner=runner)
+    check_storage()
     decision = age_pruning_decision(
-        list_remote(remote, runner=runner), days, preserve_name=preserve_name, now=now,
+        entries, days, preserve_name=preserve_name, protected_name=protected_name, now=now,
     )
     deleted: list[str] = []
     for name in decision.delete:
+        check_storage()
         result = runner(["rclone", "deletefile", _remote_object(remote, name)])
         if not result.ok:
             raise _safe_error(f"rclone retention prune {name}", result)
         deleted.append(name)
+    check_storage()
     return tuple(deleted)
 
 
@@ -1318,6 +1423,9 @@ def apply_retention(
     if local_days <= 0 and (not remote or remote_days <= 0):
         return (), ()
     with mutation_lock(paths.lock):
+        check_storage = _retention_gate(paths)
+        protected_name = _guard_protected_name(paths)
+        check_storage()
         if expected_backup_policy is not None:
             # A backup may finish, release the lock, and then enter retention.
             # No deletion may use stale settings after an administrator disables
@@ -1333,21 +1441,32 @@ def apply_retention(
                     "backup policy changed before retention; no recovery points "
                     "were pruned, retry under the current operator configuration"
                 )
+        if expected_backup_policy is not None:
+            _ensure_regular(preserve.artifact, "new verified recovery point", nonempty=True)
+            if (preserve.artifact.parent != paths.backups
+                    or preserve.artifact.stat().st_size != preserve.size
+                    or _sha256(preserve.artifact) != preserve.sha256):
+                raise RecoveryError("new recovery point changed before retention; no recovery points were pruned")
         local_deleted = prune_local_by_age(
             local_days,
             paths=paths,
             preserve=preserve.artifact,
+            protected_name=protected_name,
+            check_storage=check_storage,
         )
         remote_deleted = (
             prune_remote_by_age(
                 remote,
                 remote_days,
                 preserve_name=preserve.artifact.name,
+                protected_name=protected_name,
+                check_storage=check_storage,
                 runner=runner,
             )
             if remote and remote_days > 0
             else ()
         )
+        check_storage()
     return local_deleted, remote_deleted
 
 
@@ -1358,24 +1477,37 @@ def prune_remote(
     confirm: bool,
     runner: Runner = run_command,
     lock_path: Path = runtime.LOCK,
+    paths: RecoveryPaths = RecoveryPaths(),
 ) -> PruneDecision:
-    decision = pruning_decision(list_remote(remote, runner=runner), keep_last)
-    if not confirm:
-        return decision
+    def plan(check_storage: Callable[[], None]) -> PruneDecision:
+        check_storage()
+        protected = _guard_protected_name(paths)
+        check_storage()
+        entries = list_remote(remote, runner=runner)
+        check_storage()
+        decision = pruning_decision(entries, keep_last)
+        if protected is None:
+            return decision
+        kept = tuple(name for name in decision.delete if name.casefold() == protected.casefold())
+        return PruneDecision(decision.keep + kept, tuple(name for name in decision.delete if name not in kept))
+
     with mutation_lock(lock_path):
-        # A remote inventory can change after the operator previewed it. Never
-        # turn that stale confirmation into permission to delete new objects.
-        # Refuse instead, then require a new preview and explicit confirmation.
-        current = pruning_decision(list_remote(remote, runner=runner), keep_last)
+        check_storage = _retention_gate(paths)
+        decision = plan(check_storage)
+        if not confirm:
+            return decision
+        current = plan(check_storage)
         if current != decision:
             raise RecoveryError(
                 "remote recovery inventory changed since the deletion plan; "
                 "no files were deleted, preview again before confirming"
             )
-        for name in decision.delete:
+        for name in current.delete:
+            check_storage()
             result = runner(["rclone", "deletefile", _remote_object(remote, name)])
             if not result.ok:
                 raise _safe_error(f"rclone prune {name}", result)
+        check_storage()
     return decision
 
 
@@ -1473,6 +1605,12 @@ def doctor_checks(
             DoctorCheck("recovery.local", "SKIP", "dedicated storage is not verified; receipt not inspected"),
             DoctorCheck("recovery.offsite", "SKIP", "dedicated storage is not verified; receipt not inspected"),
             DoctorCheck("recovery.rclone", "PASS" if ok else "WARN", message),
+        ]
+    if restore_transaction.pending(_restore_journal(paths)):
+        return [
+            DoctorCheck("recovery.local", "FAIL", "ordinary restore transaction unresolved; reconcile before activation"),
+            DoctorCheck("recovery.offsite", "SKIP", "ordinary restore transaction unresolved"),
+            DoctorCheck("recovery.rclone", "SKIP", "ordinary restore transaction unresolved"),
         ]
     rows = {row["kind"]: row for row in status_rows(paths)}
     local, offsite = rows["local"], rows["offsite"]

@@ -279,6 +279,8 @@ def _legacy_transition_after_edit(args: Sequence[str], code: int) -> int:
 
     try:
         with cli.mutation_lock(runtime.LOCK):
+            from . import restore_transaction
+            restore_transaction.require_clear()
             storage.verify()
             current_config = runtime.load_config()
             current_values = secrets.load(current_config.offline_recovery_recipient)

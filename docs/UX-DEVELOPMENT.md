@@ -2412,3 +2412,113 @@ integration, stable-version selection, release publication, tag or production
 deployment has been performed. Next action is to review PR #452 and the grouped
 read-only host inventories, then authorize only the concrete disposable-host
 mutation session whose prerequisites and boundaries have been verified.
+
+## UX-09 formal acceptance and integration reconciliation — 2026-12-17
+
+Append-only record. UX-09 was accepted under administrator-authorized Option B
+at exact candidate `855f8d32c0823f75da897820675cfd3f2bb10142`, tree
+`c3c2d1e430cc4e71671fa295cac5efa2b3f17163`, rc.27. PR #452 was closed
+after verified squash-equivalent integration at
+`f03897d0ab73281acb8a254917533bf89b7bc096`, sole parent
+`79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7`. Integration CI 50232206536
+passed all nine jobs; full regression 987 tests. The
+[formal acceptance](https://github.com/killer23d/VaultWarden-OCI/pull/452#issuecomment-7831224384)
+and [integration/audit reconciliation](https://github.com/killer23d/VaultWarden-OCI/pull/452#issuecomment-7831302158)
+remain authoritative for the full scope, HOLD/retry records and earlier
+limitations. The rc.26 recovery-staging defect was corrected in rc.27; fresh
+native ARM64 stopped installation, offline verification, restoration of the
+populated fixture and subsequent approved operational activation were reported
+PASS. Historical isolated backup retrieved independently; new isolated
+publication and readback verified. The previous credential-custody incident
+and operator-attested revocation/reauthentication and subsequent read-only
+reconciliation remain recorded without sensitive details. All 28 required
+readiness checks PASS; five required services successful current boot; final
+ATTENTION solely optional notification delivery warning.
+
+Preserve all seven final P4F limitations without upgrading their evidence:
+1. Optional alert/mailbox delivery not established.
+2. Update-check dispatch and source attribution not established.
+3. DNS dispatch and source attribution not established.
+4. Health/backup/maintenance dispatch only best-effort systemd-reported.
+5. Worker boot successful completion but source attribution not established.
+6. Local Worker Fail Open history distinct from independent provider Route readback.
+7. Actual stable discovery not exercised; no stable project release existed.
+
+All prior accepted UX-09 and earlier Option B limitations remain as recorded,
+including actual mailbox/failure paths, natural execution versus dispatch,
+effective loaded-unit scope and unsupported stable predecessor/provenance.
+P4F receipt bytes remain operator-held. Native operational acceptance is not
+stable-release safety acceptance. R-01 and R-02 remain stable blockers until
+corrective candidate and applicable native acceptance; R-03 previously
+deferred; S-01/S-02 remain stable-specific gates and S-03 conditional.
+
+## Recovery safety correction — implementation checkpoint
+
+Authorized from the exact integrated rc.27 tree, proposed rc.28. The baseline
+temporary fixture replay reproduced R-01 (backup exit 0, active guard digest
+unchanged, aged bound archive deleted), R-02 (interruption escaped the promotion
+handler with restored config/original data), and R-03 (malformed receipt
+marker remained after successful new backup). See the original audit receipts
+and the candidate's focused recovery safety regression suite. External effects
+in local fixtures are simulated; actual temporary files, lock, rename,
+process SIGKILL and fsync calls are exercised. No native host fault injection
+was performed.
+
+R-01 binds deletion to the validated guarded local archive and protects its
+name in both age and explicit remote keep-last policies; verifies the current
+backup before automatic retention; refuses ambiguous recovery state. The update
+owner revalidates snapshot bytes under its mutation lock before binding.
+R-02 separates ordinary restore from release rollback; durable journal and
+explicit reconciliation preserve original state until the commit decision,
+block admission while unresolved, and fail closed on identity ambiguity.
+No new archive format, dependency, systemd unit, upstream pin, or provider
+interface. R-03 deferred: receipt-history convergence is not required for
+R-01/R-02 and preserving corrupt historical state needs its own bounded policy.
+No stable publication, native corrective acceptance or integration authorized.
+The exact candidate commit/tree and CI receipts are external to the tree.
+
+## RS-02 corrective checkpoint
+
+The immutable rc.28 candidate `aaca8d305f68b892748cb5445151c955134bba60`
+(tree `9538aaf8375aceaf4da9f38b57ae35d7406bac2e`) remains historical
+evidence. Operator-reported native ARM64 isolated regression passed 1,000
+methods including all 13 recovery safety methods. This was not a stopped
+installation or destructive acceptance.
+
+Independent source review identified RS02-A0-F01: the dedicated state mount
+could disappear after the CLI preflight but before the recovery owner read
+an absent guard, permitting destructive remote pruning. The exact rc.28
+reproduction used a simulated remote; no provider mutation occurred.
+The rc.29 corrective candidate establishes storage identity before guard
+interpretation under the existing mutation lock, rechecks after enumeration
+and before each deletion, and blocks further deletion on loss or drift.
+Already-issued provider requests are not atomic with local mount checks.
+No upstream pin, archive schema, CLI grammar, provider ownership, or
+historical acceptance change. R-03 remains deferred; S-01/S-02 and
+conditional S-03 remain for release preparation. Native rc.29 isolated
+regression and all destructive and integration gates remain separate.
+
+
+## RS-02 Phase H security correction (rc.32 development checkpoint)
+
+RS02-H-SEC-I05 is a confirmed release blocker. Immutable rc.31
+`9af5e3202ddfdf5a02f98a62da7f66cb7d7025d6` (tree
+`fa80a3c2662bc1e12ee78e4a305c44833ec8a12e`) passed 1,026 native
+ARM64 tests and the accepted A–G recovery boundaries. VM4 preparation,
+runtime activation, CrowdSec setup and Worker invocation were observed;
+manual Fail Open confirmation was required after the experimental API path
+failed. Both formal security rechecks failed: trusted TLS, root and API
+passed, but bare and slash admin URLs returned upstream HTTP 200 while
+Doctor incorrectly reported PASS. The adapted catch-all proxy preceded
+the standalone disabled-admin response. This is ineffective edge
+enforcement, not evidence of successful unauthorized admin login.
+The same rendering defect existed before RS-02 (preserved predecessor branch, earlier UX integration,
+v3 and rc.30); preserve earlier acceptance as scoped historical evidence.
+
+The correction groups disabled-admin denial with the other exclusive
+Caddy handles and validates the supported live route graph in Doctor.
+The existing explicit trusted HTTPS readiness contract is retained.
+No upstream pins, recovery/retention/update/mutation-lock owners,
+provider ownership or systemd schedules change. Exact-head behavioural
+CI and native stopped adoption/reconciliation are separate gates;
+no new destructive recovery replay, stable release or integration is authorized.

@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+from . import restore_transaction
 from . import alerts, cli, install, runtime, storage, update_guard
 
 # Existing unit timeouts include these waits plus their execution budgets.
@@ -44,7 +45,7 @@ def _preflight() -> str:
     # All observations occur under the acquired lock. Never read persistent
     # guards or receipts from the root filesystem if the dedicated mount moved.
     storage.verify()
-    if update_guard.load() is not None:
+    if restore_transaction.pending() or update_guard.load() is not None:
         raise SchedulingError("update recovery is required; scheduled work is blocked")
     release = _selected_release()
     runtime.load_config()

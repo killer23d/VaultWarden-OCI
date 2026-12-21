@@ -8,6 +8,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+from fixture_recovery_state import journal_probe
+import tempfile
 from vaultwarden_oci import dashboard, update_cli
 
 
@@ -91,6 +93,8 @@ class MenuEntrypointTests(unittest.TestCase):
 
     def test_supported_mutations_still_require_existing_host_gates(self) -> None:
         with (
+            tempfile.TemporaryDirectory() as directory,
+            journal_probe(Path(directory) / "restore-transaction.json"),
             mock.patch.object(update_cli, "_guard_error", return_value=True) as guard,
             mock.patch.object(update_cli, "_require_storage") as storage,
             mock.patch.object(update_cli.cli, "main") as core,

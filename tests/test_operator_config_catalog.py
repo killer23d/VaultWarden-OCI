@@ -10,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from vaultwarden_oci import restore_transaction
 from vaultwarden_oci import operator_entrypoint, operator_settings, runtime, setup
 
 OFFLINE = "age1" + "q" * 58
@@ -298,11 +299,15 @@ timeout_seconds = 15
             discard_keys=("allowed_iframe_ancestors",),
         )
         config = SimpleNamespace(offline_recovery_recipient=OFFLINE)
+        real_clear = restore_transaction.require_clear
         with (
             mock.patch.object(operator_entrypoint.sys, "stdin", fake_in),
             mock.patch.object(operator_entrypoint.sys, "stdout", fake_out),
             mock.patch.object(builtins, "input", side_effect=["y", "y"]),
             mock.patch.object(operator_settings, "legacy_admin_active", side_effect=[True, False]),
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.object(restore_transaction, "require_clear",
+                              wraps=lambda: real_clear(Path(directory) / restore_transaction.NAME)),
             mock.patch.object(operator_entrypoint.cli, "mutation_lock", return_value=nullcontext()),
             mock.patch("vaultwarden_oci.storage.verify"),
             mock.patch.object(runtime, "load_config", return_value=config),

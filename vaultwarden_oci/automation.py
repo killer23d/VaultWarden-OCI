@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Callable, Sequence
 
+from . import restore_transaction
 from . import cli, dns_publication, install, operations, runtime, storage, update_guard
 
 BOOT_SERVICE = "vaultwarden-oci-crowdsec-boot.service"
@@ -88,7 +89,7 @@ def _units(*, deadline: float | None = None) -> dict[str, dict]:
 def _activation_checks(expected_identity: str | None) -> str:
     _selected()
     storage.verify()
-    if update_guard.load() is not None:
+    if restore_transaction.pending() or update_guard.load() is not None:
         raise AutomationError("Complete recorded update recovery before activating automation.")
     identity = configuration_identity()
     if expected_identity is not None and identity != expected_identity:
@@ -124,7 +125,7 @@ def _enable(expected_identity: str | None) -> None:
     if configuration_identity() != identity:
         raise AutomationError("Configuration changed before activation; target is enabled but activation is incomplete.")
     storage.verify()
-    if update_guard.load() is not None:
+    if restore_transaction.pending() or update_guard.load() is not None:
         raise AutomationError("Recovery guard appeared; target is enabled but activation is blocked.")
     _systemctl("start", operations.AUTOMATION_TARGET, *operations.TIMER_UNITS, timeout=650)
     _selected()

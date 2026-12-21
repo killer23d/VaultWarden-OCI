@@ -16,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from fixture_recovery_state import journal_probe
 from vaultwarden_oci import cli, dns_publication, edge, offsite, recovery, runtime, scheduling, storage, update_cli, update_guard
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -154,7 +155,7 @@ class MutationCoordinationTests(unittest.TestCase):
                         self.fail("invalid wait")
             with LOCK(path, allow_nested=True):
                 path.unlink()
-                path.touch()
+                path.touch(mode=0o600)
                 with self.assertRaises(RuntimeError):
                     with LOCK(path):
                         self.fail("reused a different inode")
@@ -186,7 +187,7 @@ class MutationCoordinationTests(unittest.TestCase):
                     # published path is a different lock domain; acquiring the
                     # old inode after release must not authorize any mutation.
                     path.unlink()
-                    path.touch()
+                    path.touch(mode=0o600)
                     with LOCK(path):
                         release(holder)
                         thread.join(timeout=3)
@@ -208,6 +209,8 @@ class ScheduledJobsTests(unittest.TestCase):
         self.stack.enter_context(mock.patch.object(scheduling.os, "geteuid", return_value=0))
         self.storage = self.stack.enter_context(mock.patch.object(storage, "verify"))
         self.guard = self.stack.enter_context(mock.patch.object(update_guard, "load", return_value=None))
+        self.journal = Path(self.directory.name) / "restore-transaction.json"
+        self.stack.enter_context(journal_probe(self.journal))
         self.config = self.stack.enter_context(mock.patch.object(runtime, "load_config", return_value=SimpleNamespace()))
         self.release = self.stack.enter_context(mock.patch.object(scheduling, "_selected_release", return_value="candidate"))
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -104,8 +106,74 @@ class CaddyEdgeAdminContractTests(unittest.TestCase):
 
     def test_admin_disabled_is_closed_at_caddy(self):
         caddyfile = self._render(False).caddyfile.read_text(encoding="utf-8")
-        self.assertIn("respond @admin 404", caddyfile)
+        self.assertIn("handle @admin {\n  respond 404\n }", caddyfile)
+        self.assertNotIn("respond @admin 404", caddyfile)
         self.assertNotIn("ADMIN_BASIC_AUTH_HASH", caddyfile)
+
+    @staticmethod
+    def effective_graph(disabled=True):
+        def route(*handlers, **kwargs):
+            return {"handle": list(handlers), **kwargs}
+
+        def branch(matcher, *handlers):
+            return route({"handler": "subroute", "routes": [route(h) for h in handlers]},
+                         group="group0", **({"match": [{"path": matcher}]} if matcher else {}))
+
+        proxy = {"handler": "reverse_proxy", "upstreams": [{"dial": "vaultwarden:8080"}]}
+        def rate(zone, events):
+            return {"handler": "rate_limit", "rate_limits": {zone: {
+                "key": "{http.vars.client_ip}", "max_events": events, "window": 60000000000}}}
+        admin = [{"handler": "static_response", "status_code": 404}] if disabled else [
+            rate("admin", 60), {"handler": "request_body", "max_size": 2000000},
+            {"handler": "authentication", "providers": {"http_basic": {"accounts": [
+                {"username": "admin", "password": "synthetic-hash"}]}}}, proxy]
+        branches = [route({"handler": "headers"}, {"handler": "encode"}),
+                    branch(["/admin*"], *admin),
+                    branch(["/identity/connect/token*", "/api/accounts/prelogin*", "/api/accounts/register*"],
+                           rate("auth", 10), {"handler": "request_body", "max_size": 512000}, proxy),
+                    branch(None, proxy)]
+        return {"srv0": {"routes": [route({"handler": "subroute", "routes": branches},
+                                          match=[{"host": ["vault.example.net"]}], terminal=True)]}}
+
+    def test_effective_graph_rejects_catchall_precedence_and_conditional_denial(self):
+        graph = self.effective_graph()
+        self.assertTrue(edge._effective_admin_policy(graph, disabled=True))
+        routes = graph["srv0"]["routes"][0]["handle"][0]["routes"]
+        routes[1], routes[3] = routes[3], routes[1]
+        self.assertFalse(edge._effective_admin_policy(graph, disabled=True))
+        routes[1], routes[3] = routes[3], routes[1]
+        routes[1]["handle"][0]["routes"][0]["match"] = [{"path": ["/admin/login"]}]
+        self.assertFalse(edge._effective_admin_policy(graph, disabled=True))
+
+    def test_effective_graph_rejects_enabled_auth_order_and_body_drift(self):
+        graph = self.effective_graph(False)
+        self.assertTrue(edge._effective_admin_policy(graph, disabled=False))
+        routes = graph["srv0"]["routes"][0]["handle"][0]["routes"][1]["handle"][0]["routes"]
+        routes[2], routes[3] = routes[3], routes[2]
+        self.assertFalse(edge._effective_admin_policy(graph, disabled=False))
+        routes[2], routes[3] = routes[3], routes[2]
+        routes[1]["handle"][0]["max_size"] = 0
+        self.assertFalse(edge._effective_admin_policy(graph, disabled=False))
+
+    def test_doctor_does_not_accept_static_markers_without_live_policy(self):
+        paths = self._render(False)
+        graph = self.effective_graph()
+        broken = copy.deepcopy(graph)
+        routes = broken["srv0"]["routes"][0]["handle"][0]["routes"]
+        routes[1], routes[3] = routes[3], routes[1]
+        from vaultwarden_oci.cli import CommandResult
+        for response, expected in ((graph, "PASS"), (broken, "FAIL"), (None, "FAIL")):
+            def runner(argv):
+                if argv[:3] == ["docker", "container", "inspect"]:
+                    return CommandResult(tuple(argv), "success", 0, '{"Status":"running","Health":{"Status":"healthy"}}', "")
+                if argv[:2] == ["docker", "exec"]:
+                    return CommandResult(tuple(argv), "success", 0, json.dumps(response), "")
+                return CommandResult(tuple(argv), "nonzero", 1, "", "")
+            with (mock.patch.object(edge, "CADDYFILE", paths.caddyfile),
+                  mock.patch.object(edge, "ADMIN_TOKEN_FILE", paths.run / "absent-token"),
+                  mock.patch.object(edge, "ADMIN_HASH_FILE", paths.run / "absent-hash")):
+                checks = edge.doctor_checks(runner=runner, state_verified=False)
+            self.assertEqual(next(row.status for row in checks if row.check_id == "edge.admin.protection"), expected)
 
     def test_admin_source_secret_pairing_and_hash_boundary(self):
         with self.assertRaises(secrets.SecretsError):

@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from fixture_recovery_state import journal_probe
 from vaultwarden_oci import cli, update_candidate
 
 
@@ -171,6 +172,7 @@ class CandidateCaddyValidationTests(unittest.TestCase):
             with (
                 mock.patch.object(update_candidate, "resolve_pinned_file", return_value=frozen),
                 mock.patch.object(update_candidate, "_load_manifest", return_value=manifest),
+                journal_probe(root / "restore-transaction.json"),
                 mock.patch.object(update_candidate, "_ensure_compose_features"),
                 mock.patch.object(update_candidate.runtime, "validate_service_identities"),
                 mock.patch.object(update_candidate.runtime, "ensure_paths"),

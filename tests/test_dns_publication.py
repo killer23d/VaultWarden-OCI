@@ -375,6 +375,8 @@ class CliTimerTests(unittest.TestCase):
     def test_timer_mode_does_not_mask_real_dns_failure(self) -> None:
         error = io.StringIO()
         with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.object(dns_publication, "TIMER_STATE_PATH", Path(directory) / "dns-sync.json"),
             mock.patch.object(
                 dns_publication,
                 "update",

@@ -392,7 +392,7 @@ sudo vwctl secrets validate
 sudo vwctl logs caddy --tail 200
 ```
 
-A deliberate disabled/closed admin route is healthy. When enabled, both `vaultwarden_admin_token` and `admin_basic_auth_password` must be present.
+A deliberate disabled/closed admin route is healthy when the live Caddy policy is verified. If Doctor reports ineffective or unverifiable admin routing, inspect the supported runtime and configuration and restart only through the supported appliance workflow; do not bypass the edge or expose the raw management endpoint. Explicit readiness checks real trusted HTTPS responses independently. When enabled, both `vaultwarden_admin_token` and `admin_basic_auth_password` must be present.
 
 If the browser Admin SMTP test returns HTTP `429` followed by a JSON parse error, test SMTP independently:
 
@@ -566,6 +566,8 @@ sudo vwctl backup
 
 If an offsite backup fails with **`offsite recovery object already exists`**, the appliance intentionally did **not** overwrite the existing cloud object. Keep both the existing remote object and the new local `.vwrec`; investigate unexpected filename reuse or external storage changes before choosing a new destination. Do **not** use a raw `rclone copyto --immutable` overwrite test against a recovery point you intend to restore: some older provider/rclone combinations have been observed to replace it. Exercise collision handling only through the appliance on a disposable test prefix.
 
+**Mutation lock unavailable after reboot?** The common lock owner provisions the private volatile directory on first use without starting services. An unsafe or inaccessible existing lock or directory fails closed; investigate ownership and filesystem identity, and preserve any restore journal. Do not remove or replace an active lock inode.
+
 **Restore cancelled or unexpectedly attempted to restore?** The final prompt is an authorization boundary: type `CANCEL` (or anything other than uppercase `RESTORE`) to keep live Vaultwarden, Caddy, configuration, and database unchanged. Typing `RESTORE` deliberately begins the restore transaction for the **selected exact object**, so confirm the complete path displayed in the preflight summary first. An acceptance harness may deliberately hold the global mutation lock to prevent an accidental `RESTORE`; a reported `another mutating vwctl operation holds /run/vaultwarden-oci/lock` in that special test means the restore was blocked. Explicit interactive `--file`/`--from-remote` commands now require the same typed confirmation; unattended explicit restores require `--identity` plus `--confirm RESTORE`. Recovery verification and cancellation can create and remove protected temporary staging files but must not replace live state or stop containers.
 
 **Remote restore shows no recovery points?** Enter the configured root **folder**, not just the remote name: `bw-backup:bw-backup` rather than `bw-backup`. Guided `sudo vwctl restore` and `sudo vwctl recovery list --remote 'bw-backup:bw-backup'` search that folder recursively, including `pr372-*` subdirectories. Verify root's access and the selected scope with `sudo rclone lsf 'bw-backup:bw-backup' --recursive --files-only`. The inventory lists backup candidates but does **not** decrypt them; the chosen recovery still requires full Age/SOPS verification and an exact `RESTORE` confirmation. Explicit `--from-remote` continues to expect an individual full object path. A listing failure is an error, not an empty recovery history. This broader **read-only** discovery never expands retention/prune deletion into subfolders.
@@ -575,7 +577,7 @@ If an offsite backup fails with **`offsite recovery object already exists`**, th
 - If the daily timer produces only local backups, run `sudo vwctl recovery offsite status`. Local-only is the default until you save an offsite destination with `sudo vwctl recovery offsite configure`; after configuration, the next daily job uploads and verifies automatically.
 - If `sudo rclone listremotes` has no remote but your Ubuntu user's `rclone listremotes` does, you configured the **user's** remote rather than **root's**. Run `sudo rclone config` before `sudo vwctl recovery offsite configure`. The timer runs as root and must be able to refresh its root rclone credentials.
 - If the remote copy uploads successfully but Age verification fails, copying was successful but **recoverability is not proven**. Use the matching offline recovery private key; the server's operational key cannot substitute.
-- Automatic pruning is disabled when `local_retention_days = 0` / `remote_retention_days = 0`. With a positive value, age pruning runs only after the current backup has fully succeeded; remote pruning additionally waits for upload and read-back verification. A failed publication does not trigger retention. Check `[backup]` in `/etc/vaultwarden-oci/config.toml` if storage use differs from your expectation.
+- Automatic pruning is disabled when `local_retention_days = 0` / `remote_retention_days = 0`. With a positive value, age pruning runs only after the current backup has fully succeeded; remote pruning additionally waits for upload and read-back verification. A failed publication does not trigger retention. Check `[backup]` in `/etc/vaultwarden-oci/config.toml` if storage use differs from your expectation. If retention fails on dedicated storage or recovery-directory identity, stop and verify the correct mount and recovery state; do not remove the guard or initialize a replacement directory. Review both local and remote inventory before retrying, since deletions completed before a storage failure are not rolled back.
 
 ## A recovery artifact cannot be verified
 
@@ -754,3 +756,15 @@ Do **not** collect or paste plaintext SOPS values, Age private identities, recov
 - [Recovery](RECOVERY.md) — artifact roles, verification, restore, and disaster recovery.
 - [Security](SECURITY.md) — control boundaries that troubleshooting must not weaken.
 - [Cloudflare tokens](CLOUDFLARE-TOKENS.md) — token purposes, permissions, and scoping.
+
+### Ordinary restore interrupted
+
+If Doctor/readiness or startup reports an unresolved ordinary restore
+transaction, retain the independent recovery archive and all staged/rollback
+material. Verify storage, isolate automation and keep services stopped. Use
+`sudo vwctl recovery reconcile --confirm RECONCILE` to recover the recorded
+namespace; it does not start runtime. If it refuses an ambiguous, malformed or
+unreadable transaction, do not delete the journal or any rollback object.
+Review [the recovery procedure](RECOVERY.md#interrupted-ordinary-restore-durable-reconciliation).
+For a distinct active **update** guard, follow the existing update-recovery
+procedure instead.

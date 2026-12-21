@@ -524,6 +524,8 @@ class RecoveryIntegrationTests(unittest.TestCase):
 
             def fake_stat(path_obj, *args, **kwargs):
                 value = real_stat(path_obj, *args, **kwargs)
+                if path_obj == paths.lock:
+                    return value
                 fields = list(value)
                 fields[2] = etc_device if str(path_obj).startswith(str(paths.config.parent)) else state_device
                 return os.stat_result(fields)
@@ -551,29 +553,26 @@ class RecoveryIntegrationTests(unittest.TestCase):
 
     def test_mid_promotion_failure_restores_original_targets(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            current_a, current_b = root / "a", root / "b"
-            candidate_a, candidate_b = root / "new-a", root / "new-b"
-            current_a.write_text("old-a", encoding="utf-8")
-            current_b.write_text("old-b", encoding="utf-8")
-            candidate_a.write_text("new-a", encoding="utf-8")
-            candidate_b.write_text("new-b", encoding="utf-8")
+            paths = make_paths(Path(directory))
+            seed(paths)
+            runner = FakeRunner()
+            verified = recovery.create_recovery(OFFLINE, paths=paths, runner=runner)
+            identity = Path(directory) / "offline.age"
+            identity.write_text("GOOD")
+            paths.config.write_text(paths.config.read_text() + "\n# original configuration\n")
+            (paths.data / "attachments/a.txt").write_text("original attachment")
+            original = paths.config.read_bytes()
             real_replace = os.replace
-            promotion_count = 0
-
             def failing_replace(source, destination):
-                nonlocal promotion_count
-                if Path(source) in {candidate_a, candidate_b}:
-                    promotion_count += 1
-                    if promotion_count == 2:
-                        raise OSError("forced promotion failure")
+                if Path(destination) == paths.encrypted_secrets and ".restore-" in Path(source).name:
+                    raise OSError("forced promotion failure")
                 return real_replace(source, destination)
-
             with mock.patch.object(recovery.os, "replace", side_effect=failing_replace):
-                with self.assertRaisesRegex(recovery.RecoveryError, "rollback was attempted"):
-                    recovery._promote(((candidate_a, current_a), (candidate_b, current_b)))
-            self.assertEqual(current_a.read_text(encoding="utf-8"), "old-a")
-            self.assertEqual(current_b.read_text(encoding="utf-8"), "old-b")
+                with self.assertRaisesRegex(recovery.RecoveryError, "rolled_back"):
+                    recovery.restore_recovery(verified.artifact, identity, paths=paths, runner=runner)
+            self.assertEqual(paths.config.read_bytes(), original)
+            self.assertEqual((paths.data / "attachments/a.txt").read_text(), "original attachment")
+            self.assertFalse(recovery._restore_journal(paths).exists())
 
 
 class RcloneTests(unittest.TestCase):
@@ -750,7 +749,9 @@ class RcloneTests(unittest.TestCase):
             size=1,
             created_at="2026-10-10T00:00:00Z",
         )
-        paths = recovery.RecoveryPaths(lock=Path("/test/recovery.lock"))
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        paths = make_paths(Path(directory.name))
         with (
             mock.patch.object(recovery, "mutation_lock") as lock,
             mock.patch.object(recovery, "prune_local_by_age", return_value=("local.vwrec",)),
@@ -789,6 +790,7 @@ class RcloneTests(unittest.TestCase):
                 recovery.prune_remote(
                     "offsite:recovery", 1, confirm=True,
                     runner=runner_with_change, lock_path=Path(directory) / "lock",
+                    paths=make_paths(Path(directory)),
                 )
         self.assertEqual(calls, 2)
         self.assertFalse(any(call[:2] == ("rclone", "deletefile") for call in runner.calls))
@@ -805,6 +807,7 @@ class RcloneTests(unittest.TestCase):
             decision = recovery.prune_remote(
                 "offsite:recovery", 1, confirm=True,
                 runner=runner, lock_path=Path(directory) / "lock",
+                paths=make_paths(Path(directory)),
             )
         self.assertEqual(decision.delete, ("recovery-20260820T020000Z-old.vwrec",))
         deletes = [call for call in runner.calls if call[:2] == ("rclone", "deletefile")]
@@ -820,7 +823,9 @@ class RcloneTests(unittest.TestCase):
 
     def test_explicit_pruning_plan_and_delete_argv(self) -> None:
         runner = FakeRunner()
-        plan = recovery.prune_remote("offsite:recovery", 2, confirm=False, runner=runner)
+        with tempfile.TemporaryDirectory() as directory:
+            plan = recovery.prune_remote("offsite:recovery", 2, confirm=False, runner=runner,
+                                         paths=make_paths(Path(directory)), lock_path=Path(directory) / "lock")
         self.assertEqual(
             plan.keep,
             ("recovery-20260820T030000Z-c.vwrec", "recovery-20260820T020000Z-b.vwrec"),
@@ -834,6 +839,7 @@ class RcloneTests(unittest.TestCase):
                 confirm=True,
                 runner=runner,
                 lock_path=Path(directory) / "lock",
+                paths=make_paths(Path(directory)),
             )
         deletes = [call for call in runner.calls if call[:2] == ("rclone", "deletefile")]
         self.assertEqual(

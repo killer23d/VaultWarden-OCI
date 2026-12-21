@@ -859,6 +859,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             return install.main(args[1:])
         return cli.main(args)
 
+    from . import restore_transaction
+    if args[0] in {"start", "restart", "restore", "install"} and restore_transaction.pending():
+        print("FAIL: ordinary restore transaction unresolved; keep services stopped; "
+              "run sudo vwctl recovery reconcile --confirm RECONCILE", file=sys.stderr)
+        return 1
     if args[0] in {"start", "restart", "restore", "install"} and _guard_error(machine=False):
         return 1
     if args[0] == "install":
