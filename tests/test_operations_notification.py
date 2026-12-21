@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import fcntl
+import os
 import tempfile
 import unittest
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
@@ -248,6 +249,7 @@ class NotificationOperationsBoundaryTests(unittest.TestCase):
             lock = Path(folder) / "lock"
             original_lock = cli.mutation_lock
             with lock.open("w") as editor:
+                os.fchmod(editor.fileno(), 0o600)
                 fcntl.flock(editor.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 with (
                     mock.patch.object(cli, "mutation_lock", side_effect=lambda: original_lock(lock)),

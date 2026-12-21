@@ -132,52 +132,68 @@ def _json_get(url: str) -> object:
         raise UpdateError("project release lookup returned invalid JSON") from exc
 
 
-def _stable_from_page(payload: object) -> ProjectRelease | None:
-    if not isinstance(payload, list):
+def _stable_from_page(payload: object) -> list[ProjectRelease]:
+    """Validate every eligible entry; release publication order is not version order."""
+    if not isinstance(payload, list) or len(payload) > 100:
         raise UpdateError("project release lookup returned an invalid release list")
+    releases: list[ProjectRelease] = []
     for item in payload:
         if not isinstance(item, dict):
             raise UpdateError("project release lookup returned an invalid release entry")
+        # Reject invalid flag representations even on excluded entries. Only
+        # explicit booleans can distinguish stable, draft and prerelease.
+        if any(key in item and type(item[key]) is not bool for key in ("draft", "prerelease")):
+            raise UpdateError("project release lookup returned invalid release eligibility flags")
         if item.get("draft") is True or item.get("prerelease") is True:
             continue
         tag = item.get("tag_name")
         tarball = item.get("tarball_url")
         published = item.get("published_at") or item.get("created_at") or ""
         if not (
-            isinstance(tag, str)
+            item.get("draft") is False and item.get("prerelease") is False
+            and isinstance(tag, str)
             and tag
             and tag.strip() == tag
             and not any(c.isspace() for c in tag)
             and isinstance(tarball, str)
-            and tarball.startswith(
-                "https://api.github.com/repos/killer23d/VaultWarden-OCI/tarball/"
-            )
+            and tarball == "https://api.github.com/repos/killer23d/VaultWarden-OCI/tarball/" + tag
             and isinstance(published, str)
         ):
             raise UpdateError("project release lookup returned invalid stable release metadata")
-        return ProjectRelease(tag, tarball, published)
-    return None
+        _, prerelease = _parse_semver(tag.removeprefix("v"))
+        if prerelease is not None:
+            raise UpdateError("project release marked stable has a prerelease version")
+        releases.append(ProjectRelease(tag, tarball, published))
+    return releases
+
+
+def _select_newest_stable(releases: list[ProjectRelease]) -> ProjectRelease:
+    by_version: dict[tuple[int, int, int], ProjectRelease] = {}
+    for release in releases:
+        version, _ = _parse_semver(release.tag.removeprefix("v"))
+        if version in by_version:
+            raise UpdateError("project release catalog contains duplicate stable versions")
+        by_version[version] = release
+    if not by_version:
+        raise NoStableProjectRelease(NO_STABLE_PROJECT_RELEASE_REASON)
+    return by_version[max(by_version)]
 
 
 def select_stable_release(payload: object) -> ProjectRelease:
-    """Select the first non-draft/non-prerelease project release in one page."""
-    selected = _stable_from_page(payload)
-    if selected is None:
-        raise NoStableProjectRelease(NO_STABLE_PROJECT_RELEASE_REASON)
-    return selected
+    """Select the greatest unambiguous stable semantic version in one page."""
+    return _select_newest_stable(_stable_from_page(payload))
 
 
 def latest_project_release(*, getter: JsonGetter = _json_get) -> ProjectRelease:
-    """Find the newest stable release across bounded GitHub release pagination."""
+    """Select the greatest stable version across a complete bounded catalog."""
+    releases: list[ProjectRelease] = []
     for page in range(1, MAX_RELEASE_PAGES + 1):
         payload = getter(PROJECT_RELEASES_URL.format(page=page))
-        selected = _stable_from_page(payload)
-        if selected is not None:
-            return selected
+        releases.extend(_stable_from_page(payload))
         assert isinstance(payload, list)
         if len(payload) < 100:
-            break
-    raise NoStableProjectRelease(NO_STABLE_PROJECT_RELEASE_REASON)
+            return _select_newest_stable(releases)
+    raise UpdateError("project release catalog exceeds the supported pagination bound")
 
 
 def _download(url: str) -> bytes:

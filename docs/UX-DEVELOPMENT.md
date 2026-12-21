@@ -2522,3 +2522,41 @@ No upstream pins, recovery/retention/update/mutation-lock owners,
 provider ownership or systemd schedules change. Exact-head behavioural
 CI and native stopped adoption/reconciliation are separate gates;
 no new destructive recovery replay, stable release or integration is authorized.
+
+
+## RS-02 accepted integration and RS-03 development entry
+
+RS-02 accepted under Option B, scope-limited, by the administrator. The
+[final acceptance closure](https://github.com/killer23d/VaultWarden-OCI/pull/453#issuecomment-7918951009)
+and [integration receipt](https://github.com/killer23d/VaultWarden-OCI/pull/453#issuecomment-7919557468)
+retain all historical failures, qualifications and accepted limitations; no
+new native evidence or stable-release authorization is implied. Accepted
+rc.32 source `4113440dac4567d1aed0828d8968f4ddc7413edf` was integrated
+as `2df889a05a4d7814639030b6d8642821527c63f6`, exact tree
+`362709fedb3fad9fdb44682848c310d8b851ea54`, sole parent
+`f03897d0ab73281acb8a254917533bf89b7bc096`. The candidate and integration
+CI runs passed 27/27 jobs; fresh clean unprivileged local regression
+passed 1,029/1,029. The original acceptance branch and its history persist.
+
+The dedicated `release/rs03-stable-readiness` branch is based on that
+integration. This rc.33 **development checkpoint is not a frozen release
+candidate**. S-03 catalog discovery now enumerates the complete bounded
+catalog, selects the highest semantic stable version, rejects ambiguous
+stable aliases, malformed eligibility flags and inconsistent tag/archive
+URLs, and reports incomplete enumeration as failure. No automatic fallback
+to an older release. Notification test lock permissions are explicitly
+0600; production permissions and lock checks are unchanged. Exact
+baseline reproductions: catalog 8 methods with 12 failing assertions;
+notification 12 methods with 1 error at umask 022. Local correction tests:
+catalog 10/10, notification 12/12, complete clean regression 1,039/1,039.
+Independent experimental patches were reviewed, not treated as accepted
+production changes. All evidence is local development unless explicitly
+identified as historical accepted native or remote CI evidence.
+
+S-01/S-02, R-03 serialized recovery receipt convergence, secrets metadata,
+monotonic timer presentation, exact final candidate acceptance, supported
+transition and artifact verification remain open. Stable release NO-GO;
+no publication, production, native mutation or integration of this branch.
+The five work packages and original 24 historical deferrals remain tracked
+in the PR #453 reconciliation; retain the highest-value scheduled offsite
+failure/recovery/mailbox operational exercise and all previous limitations.
