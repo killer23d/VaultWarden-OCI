@@ -20,40 +20,20 @@ commit and exact uploaded source artifact.
 - Strict canonical Age X25519 public recipient validation precedes destructive
   provisioning. Encoding checks do not prove possession of private custody.
 
-## Qualification and limitations
+## Known limitations
 
-RS-03 historical operational acceptance: rc.34
-`911b03dc83fa39fe16c44e1ace29275b3a8b9e47` (PASS_SCOPED).
-Corrective native qualification: rc.35
-`826693a4c8a53c19094ff5694d3a55b1fa9d2d94`, integrated without source-tree
-changes in `e2ae33906836a5b8f3b8e0a8717c4474964d3dae`.
-See [PR #454](https://github.com/killer23d/VaultWarden-OCI/pull/454) for
-independent review, reconciliation and integration evidence.
+- Fresh installation only; no supported public in-place upgrade predecessor.
+- Ubuntu 26.04 ARM64 has scoped native qualification; Ubuntu 26.04 AMD64
+  real-host acceptance was not performed.
+- Cloudflare account resource coexistence is not established. Verify the
+  actual deployment's HTTPS, origin denial, private SSH, Worker Fail Open,
+  recovery custody and restore drill. Worker boot activation is opt-in.
+- Optional automatic failure-alert mailbox delivery and positive live retention
+  pruning were not exercised in final qualification; direct SMTP receipt was
+  verified separately. Do not treat off-host custody as air-gapped custody.
 
-- rc.34: real ARM64 installation and operation, five natural scheduled jobs,
-  independent scheduled Box recovery, 68 installed files/13 units and
-  Doctor 23 PASS, zero WARN/FAIL. Public HTTPS and direct-origin denial
-  observed in the test environment, not a certification of all network paths.
-- rc.35: 1,065 native tests, fresh ARM64 installation, malformed recipient
-  rejection, three historical controller fixtures, canonical installed
-  inventory, dual custody decryption and wrong-key rejection, real Age/SOPS
-  and isolated crypto/recovery-kit fixtures, stopped sanitized handover.
-  Original instrument exit and reconciled cache/custody receipts retained.
-- Shared recipient validation was requalified with actual cryptographic
-  fixtures and installed custody. Live rc.35 security activation, HTTPS,
-  application backup/restore and operational Doctor/readiness were not run:
-  shared Cloudflare account resource isolation was not established.
-  Unchanged orchestration relies on applicable historical rc.34 evidence.
-- Off-host identity custody was verified; air-gapped storage was not
-  established. Populated application restoration was not newly demonstrated
-  in this scope. Positive live retention pruning and automatic failure-alert
-  mailbox delivery were not run. Direct SMTP mailbox receipt was confirmed
-  separately. Worker boot opt-in remained disabled; manual rearm was needed
-  after reboot. Initial post-reboot health failure recovered; cause unproven.
-- Ubuntu 26.04 AMD64 real-host acceptance and production site cutover were
-  not run. Provider/account coexistence and site-specific packet filtering,
-  private SSH, DNS, recovery custody and restore drills remain deployment
-  responsibilities.
+Detailed qualification, inherited evidence and remaining coverage are recorded
+in [maintainer acceptance evidence](development/acceptance/RS03-RELEASE-QUALIFICATION.md).
 
-Refer to [Install](docs/INSTALL.md), [Operations](docs/OPERATIONS.md),
+See [Install](docs/INSTALL.md), [Operations](docs/OPERATIONS.md),
 [Recovery](docs/RECOVERY.md) and [Security](docs/SECURITY.md).

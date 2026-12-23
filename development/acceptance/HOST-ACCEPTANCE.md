@@ -26,7 +26,7 @@ format, activate, alter provider policy or restore.
 
 Installed UX verification additionally uses `dashboard-console.py` and the
 read-only `guided-recovery-preflight.py`; see the
-[reusable tool descriptions](../tests/host-acceptance/README.md).
+[reusable tool descriptions](../../tests/host-acceptance/README.md).
 The latter binds an existing installed release, dedicated storage, current
 policy and automation to explicit expected values. Its receipt is a baseline
 for separately approved live recovery work, not evidence that a new candidate
@@ -259,7 +259,7 @@ mode 0600 under the invoking operator's `vwoci-acceptance`; share
 only sanitized summary/output and the exit label.
 
 **P0 handoff plan recorded before P2 (subsequently performed in part):**
-use the existing [Install](INSTALL.md) workflow with a distinct
+use the existing [Install](../../docs/INSTALL.md) workflow with a distinct
 test-only hostname, a new offline Age identity, approved blank data disk
 and test-only credentials. First the supported `setup.sh install
 --dry-run` path, then actual installation/custody; then real TLS/admin/
@@ -269,7 +269,7 @@ and a **test-only** encrypted backup plus guided restore. No original
 Box/recovered data. Record each mandatory gate PASS/FAIL/NOT RUN in the
 accepted record below before considering a stable release tag.
 This is a **software release** gate; OCI site setup belongs separately
-to [new-site OCI administration](OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md).
+to [new-site OCI administration](../../docs/OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md).
 
 ### Real P1 dry-run evidence and Git-index safety — November 18, 2026
 
@@ -532,7 +532,7 @@ A release is not accepted for an architecture unless every applicable mandatory 
 
 ## 1. Clean install, auto custody, and root-only refusal
 
-On clean hosts with real separate data volumes, exercise the supported `setup.sh` path from [Install](INSTALL.md) with all applicable first-run custody boundaries:
+On clean hosts with real separate data volumes, exercise the supported `setup.sh` path from [Install](../../docs/INSTALL.md) with all applicable first-run custody boundaries:
 
 1. one normal interactive install;
 2. one interactive-terminal `--auto` install with no `--offline-recipient` on a host where `age-keygen` is initially absent, proving setup bootstraps/verifies the Ubuntu `age` tooling before private-identity generation and before dedicated-storage provisioning, then completes setup-generated offline custody and verified recovery-kit handoff;

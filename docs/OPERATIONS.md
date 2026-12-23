@@ -400,13 +400,9 @@ For an **intentional stop**, prefer the supported `sudo vwctl crowdsec remediati
 
 Disable unattended re-arm if desired with `sudo vwctl crowdsec boot-disable --yes`
 after reviewing that separate change; the current Worker remains running and the
-upstream bouncer remains boot-disabled. The historical rc.14-to-rc.13 rollback
-boundary also requires disabling the rc.14-only boot unit because rc.13 does not
-implement `boot-reconcile`; that historical compatibility rule is not a general
-upgrade or rollback recipe. This boot service is independent of
+upstream bouncer remains boot-disabled. This boot service is independent of
 `vaultwarden-oci.target` and does not prove production automatic Caddy/Vaultwarden
-startup or the four scheduled operations; those must be separately accepted with
-DNS-writing isolation on a disposable host.
+startup or the four scheduled operations; verify those separately for your deployment.
 
 A healthy final state has four CrowdSec doctor checks: `crowdsec.engine`, `crowdsec.hub`, `crowdsec.firewall`, and `crowdsec.cloudflare`, all `PASS`. The firewall bouncer should be active/enabled; the Cloudflare Worker should be active for the current explicit invocation but remain disabled at boot.
 

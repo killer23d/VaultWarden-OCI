@@ -230,7 +230,7 @@ jobs:
                   if any(pattern.search(line) for pattern in non_goals):
                       complexity.append(f'{path}:{number}:{line.strip()}')
 
-          markdown = [Path('README.md'), *Path('docs').glob('*.md'), Path('reports/TEST-STRATEGY.md')]
+          markdown = [Path('README.md'), Path('RELEASE-NOTES.md'), Path('AGENTS.md'), *Path('docs').rglob('*.md'), *Path('development').rglob('*.md'), Path('tests/host-acceptance/README.md')]
           link_re = re.compile(r'\[[^\]]+\]\(([^)]+)\)')
           broken_links = []
           for path in markdown:

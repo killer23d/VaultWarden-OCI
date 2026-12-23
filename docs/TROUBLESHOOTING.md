@@ -113,7 +113,7 @@ If setup already formatted/mounted a dedicated volume and exited partway through
 
 **Verify:** `sops --version` succeeds, the installed `/usr/local/bin/sops` SHA-256 matches the pinned architecture-specific checksum, the dedicated volume remains mounted by identity, and no app or DNS/timer activation occurs before the recovery gate.
 
-**Observed interrupted-install diagnostic (disposable ARM64 gate):** Python/subprocess buffering can leave a private installer log at zero bytes while dependency operations are active; do not equate an empty log with a completed or failed setup. A Linux process state `T` means *stopped*, not merely slow. In the recorded rc.12 continuation, an independently identified stopped `apt-get` child resumed with a guarded `SIGCONT` and the original installer completed without a second format. The cause of the stop signal was not established. Before any process intervention, inspect the exact parent chain, state, package audit, original storage markers and private logs; do **not** signal an arbitrary PID, repeat a formatting command, or promote interrupted progress to PASS. See [the consolidated historical acceptance record](HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md).
+**Interrupted installation:** Python/subprocess buffering can leave a private installer log empty while dependency operations are active; do not equate an empty log with completion or failure. A Linux process state `T` means stopped, not merely slow. Before intervening, inspect the exact parent chain, state, package audit, original storage markers and private logs. Do not signal an arbitrary PID or repeat a formatting command.
 
 ## Setup stops during recovery custody
 
@@ -216,8 +216,8 @@ A successful command in another subsystem does not cancel a doctor `FAIL`. Corre
 installed, still-stopped appliance can have the CrowdSec-managed
 `vaultwarden/log/vaultwarden.log` acquisition file but no initialized
 application/Caddy data, rendered Compose/Caddy files, or volatile
-secrets yet. This is the observed cause of "runtime paths are only
-partially materialized" during rc.13 first-start acceptance. The
+secrets yet. This can cause "runtime paths are only
+partially materialized" before the first start. The
 diagnostic does **not** mean the running application is unhealthy
 before it has been started; however, the check is correctly
 fail-closed for that actual partial state. Verify the correct
@@ -410,7 +410,7 @@ That symptom can be the Caddy outer rate limit rather than SMTP rejection.
 
 **Symptom:** the recovery identity chooser's option 3 reports `no local recovery-kit ZIPs found under /root/vaultwarden-recovery`, although the encrypted emailed ZIP is available elsewhere on the recovered host.
 
-**Correction:** In rc.12 and later, use **option 4, encrypted recovery-kit ZIP at an explicit file path**, and enter its full absolute pathname. On a temporary recovery host, protect the copy with `chmod 600 /path/to/kit.zip`, using the actual trusted owner; do not print, paste, or place the offline private Age key in a shell history or log. The product copies **only the encrypted ZIP** to mode-0700 protected volatile staging, verifies its AES-256 contents and matching offline recipient, then deletes the temporary kit copy and private identity on exit. Do not use a symlink or a ZIP in a group/world-readable location. The source ZIP remains the operator's responsibility and is not deleted.
+**Correction:** Use **option 4, encrypted recovery-kit ZIP at an explicit file path**, and enter its full absolute pathname. On a temporary recovery host, protect the copy with `chmod 600 /path/to/kit.zip`, using the actual trusted owner; do not print, paste, or place the offline private Age key in a shell history or log. The product copies **only the encrypted ZIP** to mode-0700 protected volatile staging, verifies its AES-256 contents and matching offline recipient, then deletes the temporary kit copy and private identity on exit. Do not use a symlink or a ZIP in a group/world-readable location. The source ZIP remains the operator's responsibility and is not deleted.
 
 **Security boundary:** On a fresh production host, keep the ZIP and private identity off-host until recovery is required; using an encrypted ZIP located on an emergency temporary restore host is a deliberate break-glass action, not a reason to retain the offline identity on a running appliance.
 

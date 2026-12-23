@@ -2,14 +2,14 @@
 
 VaultWarden-OCI installs [Vaultwarden](https://github.com/dani-garcia/vaultwarden), a self-hosted password manager for a small team, with HTTPS, Cloudflare protection, encrypted recovery, and an administrator dashboard.
 
-**Supported servers:** Ubuntu 24.04 LTS or 26.04 LTS, `amd64` or `arm64`. Ubuntu 24.04 has an earlier disposable real-host baseline; Ubuntu 26.04 **ARM64** now has recorded real OCI host acceptance for the frozen rc.11 operational/recovery gates and the corrected rc.12 setup/recovery-kit features. This is **not** proof of 26.04 AMD64 real-host acceptance or a production cutover. **Production data requires a separate ext4/xfs disk/filesystem**; the boot disk is not a supported fallback.
+**Supported servers:** Ubuntu 24.04 LTS or 26.04 LTS, `amd64` or `arm64`. Production data requires a separate ext4/xfs disk or filesystem; the boot disk is not a supported fallback. See the [release notes](RELEASE-NOTES.md) for qualification coverage and known limitations.
 
 ## New here? Follow this path
 
 1. Prepare a fresh Ubuntu server, attach a **separate data disk**, and make sure you know which disk is the boot disk. For OCI, configure and verify **private-only SSH** before deploying; use [the Cloud Shell and private SSH guide](docs/OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md).
 2. In Cloudflare, prepare **one Proxied (orange-cloud) A record** for your vault hostname (and no explicit AAAA record). Create **two separate API tokens** for DNS/certificates and CrowdSec. See [Cloudflare tokens](docs/CLOUDFLARE-TOKENS.md).
 3. Have an authenticated SMTP account ready for invitations and other Vaultwarden emails.
-4. Select the separately approved **immutable release tag or reviewed commit**, with the exact source SHA and component pins confirmed. Follow [Install](docs/INSTALL.md#3-download-the-correct-code-and-identify-the-disk) rather than installing a moving branch. The first stable software release is fresh-install-only; historical development snapshots have no supported in-place upgrade path. See [software release readiness](docs/DEVELOPMENT.md#software-release-readiness-versus-site-deployment).
+4. Select the separately approved **immutable release tag or reviewed commit**, with the exact source SHA and component pins confirmed. Follow [Install](docs/INSTALL.md#3-download-the-correct-code-and-identify-the-disk) rather than installing a moving branch. The first stable software release is fresh-install-only; historical development snapshots have no supported in-place upgrade path.
 
 5. Run setup, replacing the example names and email:
 
@@ -24,7 +24,7 @@ VaultWarden-OCI installs [Vaultwarden](https://github.com/dani-garcia/vaultwarde
 7. Continue with `sudo vwctl guide setup` **before opening the vault**. The guided first-start path reviews credentials and custody, CrowdSec and current Worker Fail Open, trusted local HTTPS, explicit DNS publication, first verified backup and guarded automation activation. See the [advanced first-start checklist](docs/INSTALL.md#6-validate-and-activate-security). Do not enable scheduling before backup and post-start prerequisites pass.
 8. Review `sudo vwctl handover`, then separately confirm site-specific public HTTPS, non-Cloudflare origin denial and private-only SSH. Establish off-host custody and a disposable restore drill; local readiness is not deployment approval.
 
-**What changed?** The appliance can now keep the **existing Cloudflare-proxied IPv4 A record** in sync when your server's public IP changes. After timers are enabled, its DNS service runs alongside the five-minute health schedule. It never creates DNS records, disables the orange cloud, or updates IPv6.
+**DNS synchronization:** The appliance can keep the **existing Cloudflare-proxied IPv4 A record** in sync when your server's public IP changes. After timers are enabled, its DNS service runs alongside the five-minute health schedule. It never creates DNS records, disables the orange cloud, or updates IPv6.
 
 **Email is not the same as automatic alerts.** Required SMTP settings enable Vaultwarden email and a direct SMTP test. Automatic emails about failed systemd services need an **optional built-in HTTPS notification provider**, its API token and a recipient; SMTP fallback is only for eligible temporary API failures. See [Configuration](docs/CONFIGURATION.md#optional-automatic-failure-alerts).
 
@@ -97,7 +97,7 @@ The [Recovery guide](docs/RECOVERY.md) covers root rclone setup, verification, g
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Diagnose a failed step safely |
 | [Security](docs/SECURITY.md) | Security boundaries and practices to avoid |
 
-Maintainers: [Project boundary](docs/PROJECT-BOUNDARY.md), [Decisions](docs/DECISIONS.md), [Development](docs/DEVELOPMENT.md), [Host acceptance](docs/HOST-ACCEPTANCE.md), [historical infrastructure and host evidence](docs/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md), and [Test strategy](reports/TEST-STRATEGY.md).
+For maintainers and contributors: [Development and acceptance records](development/README.md).
 
 ## What is managed?
 

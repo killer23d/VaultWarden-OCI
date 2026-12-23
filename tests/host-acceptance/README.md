@@ -3,14 +3,14 @@
 **Current software-release tooling only.** These are not installed
 appliance commands, and they are not a replacement for the supported
 `setup.sh`, `vwctl`, or the complete
-[Host acceptance](../../docs/HOST-ACCEPTANCE.md) checklist.
+[Host acceptance](../../development/acceptance/HOST-ACCEPTANCE.md) checklist.
 
 **rc.13 disposable-host P2/P3 audit:** The guarded G9A/G9C and
 G11B-G11G one-shot scripts were tied to a single disposable VM,
 immutable installed source and exact private-data/remote object pins.
 Their operator-reported outcomes and immutable source-commit links are
 archived **in one place** under
-[Host acceptance, P3 provenance](../../docs/HOST-ACCEPTANCE.md#p3-one-shot-audit-provenance-historical-not-active-replay-tools).
+[Host acceptance, P3 provenance](../../development/acceptance/HOST-ACCEPTANCE.md#p3-one-shot-audit-provenance-historical-not-active-replay-tools).
 The eight executed source scripts are intentionally **not retained as
 active runnable tests** after this PR. G9B/G11F perform destructive
 restores; never reuse an archived command on a live appliance or against
@@ -97,13 +97,13 @@ Permanent source-level and integration acceptance for the software
 lives in `tests/test_*.py`, `tests/acceptance_*.py`,
 `tests/acceptance_edge_packet.sh` and GitHub CI. The software
 release checklist remains in
-[Host acceptance](../../docs/HOST-ACCEPTANCE.md) and
-[Development](../../docs/DEVELOPMENT.md#software-release-readiness-versus-site-deployment).
+[Host acceptance](../../development/acceptance/HOST-ACCEPTANCE.md) and
+[Development](../../development/DEVELOPMENT.md#software-release-readiness-versus-site-deployment).
 
 **Historical archive:** all original numbered ARM64 one-shots, the
 disposable restored-host scripts and P8M–P8V OCI/Cloudflare
 investigations (and their script-specific tests) are recorded in
-[Historical infrastructure acceptance](../../docs/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md).
+[Historical infrastructure acceptance](../../development/acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md).
 The exact original files remain retrievable via the pre-consolidation
 commit linked there. **Do not replay them:** some mutate disks,
 cloud provider policies, mail, backup remotes or reboot.

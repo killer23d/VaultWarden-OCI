@@ -1,0 +1,13 @@
+# Maintainer documentation
+
+For installation and operation, start with the [user guides](../README.md#which-guide-should-i-read). This directory is for maintainers, not a deployment walkthrough.
+
+- [Project boundary](PROJECT-BOUNDARY.md) and [decisions](DECISIONS.md): durable product authority.
+- [Development and release process](DEVELOPMENT.md).
+- [Host acceptance procedure and record](acceptance/HOST-ACCEPTANCE.md).
+- [Historical infrastructure evidence](acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md).
+- [UX development history](UX-DEVELOPMENT.md).
+- [Validation strategy](reports/TEST-STRATEGY.md).
+- [RS-03 release qualification](acceptance/RS03-RELEASE-QUALIFICATION.md).
+
+Automated tests remain in [tests](../tests). Historical records are evidence, not current instructions. Never commit raw private provider logs or recovery identities.

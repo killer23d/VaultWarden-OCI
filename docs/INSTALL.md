@@ -51,30 +51,18 @@ Prepare an authenticated SMTP account. Use `starttls` for a provider's port 587 
 
 ## 3. Download the correct code and identify the disk
 
-**Source selection matters.** The branch command below is for the
-currently reviewed **development** codebase; a successful clone of a
-moving branch does **not** establish a production-ready software
-release. For a real site, select the separately **approved immutable
-release tag/commit**, verify its exact source SHA and `versions.toml`
-component digests, and only then install. Do not assume that the
-repository's default branch or a `--use-latest` dependency override
-is an approved application release. See [the software release
-workflow](DEVELOPMENT.md#software-release-readiness-versus-site-deployment).
+**Source selection matters.** Install only from a separately approved immutable
+release tag or reviewed commit. Do not use the moving default branch or a
+`--use-latest` dependency override as an approved release.
 
-
-
-In the Ubuntu terminal:
+In the Ubuntu terminal, install Git and CA certificates:
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y git
-git clone --branch v3 --single-branch https://github.com/killer23d/VaultWarden-OCI.git
-cd VaultWarden-OCI
+sudo apt-get install -y git ca-certificates
 ```
 
-Use this moving branch only for disposable development evaluation. Before running setup, select the exact reviewed commit, verify its SHA and clean checkout, and inspect `versions.toml`; do not assume the branch tip is authorized. The preserved baseline and default branch are different development histories.
-
-**For installation, use a separately approved immutable software release**
+**Select the immutable software release**
 (replace the placeholder with the actual reviewed and published release tag):
 
 ```bash
@@ -231,9 +219,9 @@ sudo vwctl doctor --json
 
 `start` brings up the app and its protected runtime. **Only after start**, `dns update` writes the server's public IPv4 to the **existing** proxied A record if different; Cloudflare is read back to verify it. The first `backup` creates and verifies an encrypted `.vwrec` application recovery point, which is **not** your credential recovery-kit ZIP.
 
-`doctor --json` is the post-start acceptance check. **Any `FAIL` must be fixed before continuing.** A `WARN` for unconfigured offsite/rclone recovery is expected until offsite backups are configured.
+`doctor --json` is the post-start diagnostic check. **Any `FAIL` must be fixed before continuing.** A `WARN` for unconfigured offsite/rclone recovery is expected until offsite backups are configured.
 
-**Acceptance host or existing live hostname:** The command sequence above
+**Testing or replacing an existing live hostname:** The command sequence above
 describes an **authorized production cutover**; it is not permission to
 repoint an existing proxied A record while validating a second origin.
 On an isolated test host, run `sudo vwctl start`, `sudo vwctl backup`
@@ -243,7 +231,7 @@ loopback resolution, then publish DNS only in a separately approved
 cutover. **Container health does not prove TLS readiness:** Docker Compose
 `--wait` and Caddy's container health check can complete while Caddy is
 still obtaining its first ACME DNS-01 certificate. Immediately after a
-fresh authorized start, run the bounded read-only acceptance probe from
+fresh authorized start, run the bounded read-only HTTPS diagnostic from
 the exact reviewed source checkout (not from an unverified moving branch):
 
 ```bash
@@ -264,7 +252,7 @@ packet denial; confirm that boundary from an independent external source.
 A local verified backup typically moves `recovery.local`
 from WARN to PASS; optional `recovery.offsite` and `recovery.rclone`
 can remain WARN if remote publication is deliberately disabled.
-Keep automation disabled until its own acceptance gate is complete.
+Keep automation disabled until the prerequisites for scheduling are verified.
 
 **Only after** the first backup succeeds, Doctor has no `FAIL`, trusted local HTTPS and all applicable activation prerequisites are verified, and you explicitly authorize recurring DNS synchronization that may change public traffic, enable persistent schedules:
 

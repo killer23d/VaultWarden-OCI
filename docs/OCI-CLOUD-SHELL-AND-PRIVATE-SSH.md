@@ -1,6 +1,6 @@
 # OCI Cloud Shell access and private-only SSH
 
-This is an **administrator setup and day-2 access guide for OCI deployments** of VaultWarden-OCI, not a script for reapplying past security changes. The appliance is also supported outside OCI. Follow [Install](INSTALL.md), [Security](SECURITY.md), and [Operations](OPERATIONS.md) for the product. For the original accepted disposable-subnet remediation, see [historical network/SSH acceptance](HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md).
+This is an **administrator setup and day-2 access guide for OCI deployments** of VaultWarden-OCI, not a script for reapplying past security changes. The appliance is also supported outside OCI. Follow [Install](INSTALL.md), [Security](SECURITY.md), and [Operations](OPERATIONS.md) for the product. For the original accepted disposable-subnet remediation, see [historical network/SSH acceptance](../development/acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md).
 
 **Default intent:** make SSH (TCP22) reachable **only through the approved private management path**; do not expose TCP22 to `0.0.0.0/0`, `::/0`, or public administrator addresses. The application uses Cloudflare-proxied HTTPS; public OCI TCP443 is **transport only** and never proves Cloudflare-only access until the separate fail-closed host `DOCKER-USER` policy and external packet-path tests pass. No public HTTP TCP80. Preserve legitimate path-MTU ICMP and the approved egress policy. Do **not** maintain Cloudflare CIDR allowlists manually in OCI.
 
@@ -169,17 +169,9 @@ Oracle documentation: [creating security lists](https://docs.oracle.com/en-us/ia
 
 **Never** disable guest SSH to imitate an OCI rule, weaken the application firewall, run `iptables -F`, change other VCN users' default list, re-enable public SSH as a troubleshooting shortcut, repeat destructive recovery gates, expose private keys, or apply network changes without scoped approval.
 
-## 6. Historical evidence versus new-site setup
+## 6. Verify your own deployment
 
-The disposable OCI network/SSH and Cloudflare read-only acceptance
-outcomes are consolidated in [Historical infrastructure acceptance](HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md)
-with their original pre-consolidation Git sources. The historical
-strict OCI-only public HTTPS443 restriction and the later layered-origin
-transport policy were different contracts; neither automatically proves
-live product-origin packet denial.
-
-New administrators must follow sections 1–5 for their **own** site:
-verify VCN/subnet attachment, effective security lists/NSGs, private
-SSH and console fallback, and then the **product-owned** fail-closed
-Docker/Caddy origin policy. Do not replay old pinned OCI-host scripts
-or treat the old recovered-data lab as a blank acceptance host.
+Verify VCN/subnet attachment, effective security lists and NSGs, private SSH
+and console fallback, and the product-owned fail-closed Docker/Caddy origin
+policy. Network ingress configuration alone does not prove live origin
+packet denial. Do not replay scripts written for another host.

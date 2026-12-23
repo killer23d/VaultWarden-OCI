@@ -20,15 +20,15 @@ class ReleaseSurfaceTests(unittest.TestCase):
             "docs/TROUBLESHOOTING.md",
             "docs/SECURITY.md",
             "docs/CLOUDFLARE-TOKENS.md",
-            "docs/HOST-ACCEPTANCE.md",
+            "development/acceptance/HOST-ACCEPTANCE.md",
         ):
             self.assertTrue((ROOT / relative).is_file(), relative)
 
     def test_release_neutral_runtime_owners_exist(self) -> None:
         for relative in (
             "setup.sh", "dashboard.sh", "vwctl", "email-providers.toml", "versions.toml",
-            "vaultwarden_oci", "systemd", "tests", "docs/DECISIONS.md",
-            "docs/PROJECT-BOUNDARY.md", "reports/TEST-STRATEGY.md",
+            "vaultwarden_oci", "systemd", "tests", "development/DECISIONS.md",
+            "development/PROJECT-BOUNDARY.md", "development/reports/TEST-STRATEGY.md",
         ):
             self.assertTrue((ROOT / relative).exists(), relative)
 
