@@ -9,21 +9,7 @@ VaultWarden-OCI installs [Vaultwarden](https://github.com/dani-garcia/vaultwarde
 1. Prepare a fresh Ubuntu server, attach a **separate data disk**, and make sure you know which disk is the boot disk. For OCI, configure and verify **private-only SSH** before deploying; use [the Cloud Shell and private SSH guide](docs/OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md).
 2. In Cloudflare, prepare **one Proxied (orange-cloud) A record** for your vault hostname (and no explicit AAAA record). Create **two separate API tokens** for DNS/certificates and CrowdSec. See [Cloudflare tokens](docs/CLOUDFLARE-TOKENS.md).
 3. Have an authenticated SMTP account ready for invitations and other Vaultwarden emails.
-4. Download the **source described by this guide**. The command uses
-   the current **development** branch for evaluation; it is **not** a
-   stable software release selection. A future production installation
-   must use the separately approved immutable tag or reviewed commit,
-   with the exact source/version pins confirmed under
-   [software release readiness](docs/DEVELOPMENT.md#software-release-readiness-versus-site-deployment):
-
-   ```bash
-   sudo apt-get update
-   sudo apt-get install -y git
-   git clone --branch v3 --single-branch https://github.com/killer23d/VaultWarden-OCI.git
-   cd VaultWarden-OCI
-   ```
-
-   For disposable development evaluation only: check out the exact reviewed commit (not just the moving branch) and compare `git rev-parse HEAD` with the approved SHA. The preserved baseline and default branch are not the current UX development source. For a real installation, follow the immutable source procedure in [Install](docs/INSTALL.md#3-download-the-correct-code-and-identify-the-disk).
+4. Select the separately approved **immutable release tag or reviewed commit**, with the exact source SHA and component pins confirmed. Follow [Install](docs/INSTALL.md#3-download-the-correct-code-and-identify-the-disk) rather than installing a moving branch. The first stable software release is fresh-install-only; historical development snapshots have no supported in-place upgrade path. See [software release readiness](docs/DEVELOPMENT.md#software-release-readiness-versus-site-deployment).
 
 5. Run setup, replacing the example names and email:
 

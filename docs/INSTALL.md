@@ -74,10 +74,8 @@ cd VaultWarden-OCI
 
 Use this moving branch only for disposable development evaluation. Before running setup, select the exact reviewed commit, verify its SHA and clean checkout, and inspect `versions.toml`; do not assume the branch tip is authorized. The preserved baseline and default branch are different development histories.
 
-**For a separately approved immutable software release, use the following
-*alternative* clone instead of the development-branch example above**
-(replace the placeholder with an actual project release tag that has been
-reviewed and published):
+**For installation, use a separately approved immutable software release**
+(replace the placeholder with the actual reviewed and published release tag):
 
 ```bash
 git clone --branch '<APPROVED_RELEASE_TAG>' --single-branch \
@@ -89,8 +87,13 @@ git status --porcelain
 
 Verify the resulting commit against the approved release record before
 running `setup.sh`. A blank status output means the checkout is clean,
-**not** that the candidate passed host acceptance. There is no approved
-stable tag implied by the placeholder. If an approved commit rather than a tag was supplied, clone the repository without the moving-branch shortcut, run `git checkout --detach '<APPROVED_COMMIT_SHA>'`, and compare `git rev-parse HEAD` to that full approved SHA. Do not run setup if the identity or version pins differ.
+**not** that the candidate passed host acceptance. Check the exact pins in
+`versions.toml`. For a reviewed commit rather than a tag, clone the
+repository, run `git checkout --detach '<APPROVED_COMMIT_SHA>'`, and compare
+`git rev-parse HEAD` to that full approved SHA. Do not run setup if the
+identity or version pins differ. The first stable release has no supported
+in-place public upgrade predecessor. Use a fresh installation and the
+documented recovery procedure if migrating historical data.
 
 Inspect storage **without changing it**:
 
