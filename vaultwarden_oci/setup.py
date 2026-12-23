@@ -128,7 +128,7 @@ def _config_text(host: str, email: str, offline: str) -> str:
 # database paths, logging paths, and other security-sensitive plumbing.
 #
 # First-run SOPS field map:
-#   REQUIRED: cloudflare_api_token       - Caddy Cloudflare DNS-01 token
+#   REQUIRED: cloudflare_dns_token       - Cloudflare DNS-01 and DNS synchronization token
 #   REQUIRED: smtp_username              - authenticated SMTP login
 #   REQUIRED: smtp_password              - authenticated SMTP password
 #   BASELINE REQUIRED: cloudflare_remediation_token - CrowdSec Cloudflare Worker remediation
@@ -372,7 +372,7 @@ def _ensure_secret_start(operational: str, offline: str) -> None:
     admin_token = pysecrets.token_urlsafe(48)
     admin_basic_auth_password = pysecrets.token_urlsafe(32)
     plaintext = json.dumps({
-        "cloudflare_api_token": "",
+        "cloudflare_dns_token": "",
         "cloudflare_remediation_token": "",
         "smtp_username": "",
         "smtp_password": "",

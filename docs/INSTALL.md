@@ -1,6 +1,8 @@
 # Install VaultWarden-OCI
 
-This is the **first-time, interactive installation** guide. The installer handles Docker, Caddy, CrowdSec, SOPS, Age, and other dependencies. You do not need to configure those components by hand. SOPS metadata inspection uses Ubuntu’s native `python3-yaml` package, installed and verified by setup.
+This is the **first-time, interactive installation** guide. Follow Steps 1–4
+and the installed first-start guide. Steps 5–7 are advanced equivalents; do
+not repeat them after completing the guided workflow. The installer handles Docker, Caddy, CrowdSec, SOPS, Age, and other dependencies. You do not need to configure those components by hand. SOPS metadata inspection uses Ubuntu’s native `python3-yaml` package, installed and verified by setup.
 
 ## 1. Prepare the server and accounts
 
@@ -42,7 +44,7 @@ See [Security](SECURITY.md) and, for OCI, [the private access guide](OCI-CLOUD-S
 
 Create **two separate Cloudflare user API tokens** using [Cloudflare tokens](CLOUDFLARE-TOKENS.md):
 
-- `cloudflare_api_token` — Zone / Zone / Read and Zone / DNS / Edit on your zone; used for Caddy certificate challenges **and DNS updates**.
+- `cloudflare_dns_token` — Zone / Zone / Read and Zone / DNS / Edit on your zone; used for Caddy certificate challenges **and DNS updates**.
 - `cloudflare_remediation_token` — separate, broader CrowdSec Worker token; required for the standard first-run security setup.
 
 The appliance discovers Cloudflare Zone ID and Account ID itself. It also generates its local CrowdSec bouncer credential; you do not need to supply those.
@@ -81,7 +83,10 @@ repository, run `git checkout --detach '<APPROVED_COMMIT_SHA>'`, and compare
 `git rev-parse HEAD` to that full approved SHA. Do not run setup if the
 identity or version pins differ. The first stable release has no supported
 in-place public upgrade predecessor. Use a fresh installation and the
-documented recovery procedure if migrating historical data.
+documented recovery procedure only for a compatible, independently verified
+archive. Older development archives with the previous DNS secret schema
+require their matching recovery implementation; direct restoration into this
+candidate is not qualified.
 
 Inspect storage **without changing it**:
 
@@ -134,6 +139,12 @@ Setup may finish successfully while the **vault is still stopped**. Continue wit
 sudo vwctl guide setup
 ```
 
+**Expected result:** this shows the next readiness step and asks for
+consent before a change. If it displays HOLD or FAIL, follow the named
+action; do not enable automatic jobs until the guide permits it.
+After a healthy first start, review the backup and recovery checklist in
+[Recovery](RECOVERY.md).
+
 Use one exclusive administrator session. The guide reads current state rather than maintaining a second workflow database. It never generates a replacement offline identity. On an already activated appliance it only reviews readiness. Before first-run mutations it verifies dedicated storage, the recovery guard boundary and inactive/disabled schedules. An uncertain or inconsistent state stops with HOLD.
 
 The guide uses the existing validated credential editors. If a single exact protected transient setup identity remains, it offers verified kit export using that identity and cleanup only after explicit SAVED acknowledgment. If no transient copy remains, it asks for administrator confirmation of offline identity and encrypted-kit custody. This is an acknowledgment, not independent evidence of off-host storage. A real SMTP test and administrator mailbox acknowledgment are separate steps. It verifies CrowdSec and origin policy, then offers manual or explicit opt-in API-assisted Worker Fail Open confirmation without restarting an active Worker. After supported first start, it checks Doctor and trusted loopback HTTPS; if ACME is still pending, resume once TLS is available without restarting the healthy stack.
@@ -153,13 +164,13 @@ sudo vwctl secrets edit
 
 | Encrypted SOPS field | First-install requirement |
 | --- | --- |
-| `cloudflare_api_token` | Required for DNS/certificates |
+| `cloudflare_dns_token` | Required for DNS/certificates |
 | `cloudflare_remediation_token` | Required for standard CrowdSec Worker setup |
 | `smtp_username`, `smtp_password` | Required for authenticated SMTP |
 | `vaultwarden_admin_token`, `admin_basic_auth_password` | Generated; normally keep unchanged |
 | `email_api_token` | Only if enabling optional HTTPS failure alerts |
 
-Only edit with the supported commands; do not paste secrets into the non-secret TOML file or shell arguments. A successful config/secrets editor may offer a restart if the stack is already running.
+Keep all credential values double-quoted as shown in [Configuration](CONFIGURATION.md#editing-and-applying-changes). Only edit with the supported commands; do not paste secrets into the non-secret TOML file or shell arguments. A successful config/secrets editor may offer a restart if the stack is already running.
 
 ## 6. Validate and activate security
 

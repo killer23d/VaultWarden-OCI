@@ -321,7 +321,7 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
     def test_generated_custody_requires_remediation_token_before_handoff(self) -> None:
         ready = mock.Mock(smtp_host="smtp.example.net", offline_recovery_recipient=OFFLINE)
         generic_required_only = {
-            "cloudflare_api_token": "dns-token",
+            "cloudflare_dns_token": "dns-token",
             "smtp_username": "user",
             "smtp_password": "password",
         }

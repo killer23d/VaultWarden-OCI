@@ -20,9 +20,31 @@ commit and exact uploaded source artifact.
 - Strict canonical Age X25519 public recipient validation precedes destructive
   provisioning. Encoding checks do not prove possession of private custody.
 
+## Current candidate refinement
+
+Credential editing presents double-quoted YAML values. The Cloudflare DNS
+credential is named `cloudflare_dns_token`, covering DNS-01 and DDNS;
+remediation credentials remain separate. The read-only managed-location
+view is available in Configuration and Backup and disaster recovery.
+Vaultwarden 1.38.0 and refreshed Caddy builder digests are proposed; the
+upstream account recovery policy and client compatibility change must be
+qualified. The exact manifest and outstanding release gates are explained
+in the [current refinement review](development/reports/RELEASE-REFINEMENT.md).
+This candidate is on **HOLD**, not an authorization to install or publish.
+
 ## Known limitations
 
 - Fresh installation only; no supported public in-place upgrade predecessor.
+  Archives with the earlier development secret schema are not qualified for
+  direct restoration into this candidate. Use their matching reviewed recovery
+  implementation; preserve original artifacts.
+- The current recovery contract uses canonical Age X25519 identities, not the
+  post-quantum identities that newer upstream Age now generates by default.
+  This limitation requires a future explicitly designed custody/archive
+  transition; do not rotate an existing matching identity casually.
+- Vaultwarden 1.38.0 requires updated clients for account encryption version 2.
+  Newly changed runtime images and custom Caddy's linked dependency security
+  require fresh native and CI evidence before release.
 - Ubuntu 26.04 ARM64 has scoped native qualification; Ubuntu 26.04 AMD64
   real-host acceptance was not performed.
 - Cloudflare account resource coexistence is not established. Verify the

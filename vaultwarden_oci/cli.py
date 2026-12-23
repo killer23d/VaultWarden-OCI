@@ -551,6 +551,7 @@ def _parser() -> argparse.ArgumentParser:
     config_commands = config.add_subparsers(dest="config_command", required=True)
     validate = config_commands.add_parser("validate")
     validate.add_argument("--file", required=True, type=Path)
+    config_commands.add_parser("locations", help="view managed file locations without reading credentials")
     config_commands.add_parser("edit", help="edit the installed config and commit only a valid candidate")
 
     commands.add_parser("versions")
@@ -745,6 +746,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "config":
         from . import runtime
         try:
+            if args.config_command == "locations":
+                return runtime.managed_file_locations()
             if args.config_command == "edit":
                 runtime.edit_config()
                 print("PASS: validated config committed")

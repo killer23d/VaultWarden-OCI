@@ -15,7 +15,7 @@ OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
 OPERATIONAL = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
 ADMIN_PHC = "$argon2id$v=19$m=65540,t=3,p=4$c2FsdA$YWJjZA"
 VALUES = {
-    "cloudflare_api_token": "A" * 40,
+    "cloudflare_dns_token": "A" * 40,
     "smtp_username": "mailer@example.net",
     "smtp_password": "smtp=$secret#raw",
     "vaultwarden_admin_token": "admin-secret",
@@ -132,6 +132,7 @@ class RuntimeContractTests(unittest.TestCase):
             "FROM caddy:2.11.4-alpine@sha256:" + "e" * 64,
             dockerfile,
         )
+        self.assertIn("RUN GOTOOLCHAIN=local xcaddy build v2.11.4", dockerfile)
         self.assertIn("github.com/caddy-dns/cloudflare@v0.2.4", dockerfile)
         self.assertIn("github.com/WeidiDeng/caddy-cloudflare-ip@f53b62aa13cb7ad79c8b47aacc3f2f03989b67e5", dockerfile)
         self.assertIn("github.com/fvbommel/caddy-combine-ip-ranges@v0.0.1", dockerfile)
@@ -149,7 +150,7 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertIn('ports: ["443:443/tcp"]', compose)
         self.assertIn("http://127.0.0.1:2019/config/", compose)
         self.assertNotIn("caddy\", \"validate", compose)
-        self.assertIn("dns cloudflare {env.CLOUDFLARE_API_TOKEN}", caddyfile)
+        self.assertIn("dns cloudflare {env.CLOUDFLARE_DNS_TOKEN}", caddyfile)
         self.assertIn("admin 127.0.0.1:2019", caddyfile)
         self.assertIn("persist_config off", caddyfile)
         self.assertNotIn("crowdsec", compose.lower())
@@ -247,7 +248,7 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_malformed_cloudflare_token_is_rejected_without_echoing_value(self) -> None:
         malformed = "malformed-cloudflare-secret"
-        payload = dict(VALUES, cloudflare_api_token=malformed)
+        payload = dict(VALUES, cloudflare_dns_token=malformed)
 
         def runner(argv, *, env=None, cwd=None):
             return result(argv, json.dumps(payload))

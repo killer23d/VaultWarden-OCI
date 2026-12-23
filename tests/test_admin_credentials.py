@@ -19,7 +19,7 @@ def done(*, code: int = 0, stdout: str = "", stderr: str = ""):
 
 def admin_values(token: str) -> dict[str, str]:
     return {
-        "cloudflare_api_token": "A" * 40,
+        "cloudflare_dns_token": "A" * 40,
         "smtp_username": "smtp-user",
         "smtp_password": "smtp-password",
         "vaultwarden_admin_token": token,

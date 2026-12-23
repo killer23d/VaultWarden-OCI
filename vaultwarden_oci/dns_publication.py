@@ -285,9 +285,9 @@ def _context(
         raise DNSError("vwctl dns must run as root")
     config = runtime.load_config()
     values = secrets.load(config.offline_recovery_recipient)
-    token = values.get("cloudflare_api_token")
+    token = values.get("cloudflare_dns_token")
     if not token:
-        raise DNSError("cloudflare_api_token is absent from the encrypted secret authority")
+        raise DNSError("cloudflare_dns_token is absent from the encrypted secret authority")
     try:
         _, zone_id = edge.resolve_cloudflare_zone(config.domain, token)
     except edge.EdgeError as exc:

@@ -4,6 +4,14 @@ This is an **administrator setup and day-2 access guide for OCI deployments** of
 
 **Default intent:** make SSH (TCP22) reachable **only through the approved private management path**; do not expose TCP22 to `0.0.0.0/0`, `::/0`, or public administrator addresses. The application uses Cloudflare-proxied HTTPS; public OCI TCP443 is **transport only** and never proves Cloudflare-only access until the separate fail-closed host `DOCKER-USER` policy and external packet-path tests pass. No public HTTP TCP80. Preserve legitimate path-MTU ICMP and the approved egress policy. Do **not** maintain Cloudflare CIDR allowlists manually in OCI.
 
+### Before you begin
+
+A VCN is the private cloud network; a subnet is one part of that network.
+An NSG (network security group) and a security list both allow traffic; their
+rules can combine. Private Network Access (PNA) is the Cloud Shell path to
+an authorized private IP. Ask the tenancy administrator to approve and verify
+these resources if you do not manage them. Do not open public SSH as a shortcut.
+
 ## 1. Choose the correct Cloud Shell network
 
 The **Cloud Shell network selection** is separate from whether the **VM's subnet** is public or private. A VM may still have a public IPv4 for HTTPS while its SSH port is unreachable from the internet.

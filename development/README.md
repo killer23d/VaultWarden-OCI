@@ -8,6 +8,7 @@ For installation and operation, start with the [user guides](../README.md#which-
 - [Historical infrastructure evidence](acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md).
 - [UX development history](UX-DEVELOPMENT.md).
 - [Validation strategy](reports/TEST-STRATEGY.md).
+- [Current refinement and dependency review](reports/RELEASE-REFINEMENT.md).
 - [RS-03 release qualification](acceptance/RS03-RELEASE-QUALIFICATION.md).
 
 Automated tests remain in [tests](../tests). Historical records are evidence, not current instructions. Never commit raw private provider logs or recovery identities.

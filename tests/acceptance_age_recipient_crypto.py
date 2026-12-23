@@ -60,7 +60,8 @@ def main() -> int:
         import json
         assert json.loads(run(["sops", "--decrypt", "--output-type", "json", str(doc)])) == json.loads(payload)
     print("PASS: actual Age and pinned SOPS X25519 recipient validation and encryption/decryption")
-    return 0
+    from acceptance_secret_editor import main as edit_acceptance
+    return edit_acceptance()
 
 
 if __name__ == "__main__":

@@ -161,7 +161,7 @@ def safe_secret_failure(exc: Exception) -> str:
     reason = str(exc)
     match = re.fullmatch(r'decrypted secret ([a-z_]+) must be a non-empty single-line string', reason)
     safe_keys = {
-        'cloudflare_api_token', 'cloudflare_remediation_token',
+        'cloudflare_dns_token', 'cloudflare_remediation_token',
         'smtp_username', 'smtp_password', 'vaultwarden_admin_token',
         'admin_basic_auth_password', 'email_api_token',
     }

@@ -21,7 +21,7 @@ OPERATIONAL = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
 NEW_OPERATIONAL = 'age1a4y5rcg3c5f8cv7lr3veres09yqzujzf2au2jcnsp557w52cjfysupeg89'
 AGE_HEADER = b"age-encryption.org/v1\n"
 VALUES = {
-    "cloudflare_api_token": "A" * 40,
+    "cloudflare_dns_token": "A" * 40,
     "smtp_username": "mailer@example.net",
     "smtp_password": "smtp-secret",
     "vaultwarden_admin_token": "admin-secret",

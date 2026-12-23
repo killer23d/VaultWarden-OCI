@@ -38,7 +38,7 @@ _KIT_NAME = re.compile(r"vaultwarden-recovery-kit-\d{8}T\d{6}Z\.zip$")
 _LABELS = {
     "vaultwarden_admin_token": "Vaultwarden admin token",
     "admin_basic_auth_password": "Caddy admin Basic Auth password",
-    "cloudflare_api_token": "Cloudflare API token",
+    "cloudflare_dns_token": "Cloudflare DNS token (certificates and DNS sync)",
     "cloudflare_remediation_token": "Cloudflare remediation token",
     "email_api_token": "Operational email API token",
     "smtp_username": "SMTP username",

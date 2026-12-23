@@ -6,7 +6,7 @@ The token values are secrets and belong only in `/etc/vaultwarden-oci/secrets.so
 
 Cloudflare's current token-creation flow is **Cloudflare dashboard -> My Profile -> API Tokens -> Create Token**. See Cloudflare's official [Create API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) documentation. Copy each token when Cloudflare displays it; the secret is shown only once.
 
-## `cloudflare_api_token` - Caddy DNS-01
+## `cloudflare_dns_token` - certificates and DNS sync
 
 This token has **two** narrow jobs: Caddy uses it for temporary ACME DNS-01 certificate challenge records, and the built-in Cloudflare DNS updater uses it to change the IPv4 content of **one existing Proxied A record** for the vault hostname. It does not create the site's A record or manage AAAA/IPv6 records.
 
@@ -24,7 +24,7 @@ A descriptive name such as `VaultWarden-OCI Certificates and DNS` is recommended
 Store the resulting secret as:
 
 ```yaml
-cloudflare_api_token: "<token from Cloudflare>"
+cloudflare_dns_token: "<token from Cloudflare>"
 ```
 
 Reference: [`caddy-dns/cloudflare`](https://github.com/caddy-dns/cloudflare) documents `Zone.Zone:Read` plus `Zone.DNS:Edit` for its recommended single-token configuration. First create exactly one Proxied (orange-cloud) A record for the vault hostname. Check it without writing using `sudo vwctl dns update --dry-run`; run the first live `sudo vwctl dns update` only after the new vault starts.
@@ -61,7 +61,7 @@ cloudflare_remediation_token: "<separate token from Cloudflare>"
 
 Reference: CrowdSec's official [Cloudflare Worker Bouncer](https://docs.crowdsec.net/u/bouncers/cloudflare/) documentation is the permission authority for this token.
 
-The remediation token is intentionally separate from `cloudflare_api_token`. Its Worker/KV permissions are broader than Caddy needs, so using the same credential for both would unnecessarily expand the Caddy certificate-management trust boundary.
+The remediation token is intentionally separate from `cloudflare_dns_token`. Its Worker/KV permissions are broader than Caddy needs, so using the same credential for both would unnecessarily expand the Caddy certificate-management trust boundary.
 
 ## Values you do not enter
 
@@ -71,21 +71,29 @@ The local CrowdSec LAPI bouncer credential is also generated locally by the appl
 
 ## Other first-run secret fields
 
-A fresh secrets document exposes the complete field map:
+A fresh secrets document exposes the complete field map when opened with the
+supported editor. These examples are YAML (a colon, a space, and a quoted value).
+Replace empty values with your actual credentials. The two generated values
+are illustrative placeholders below; **keep the actual values already generated
+on your server**. Do not enter the example text or angle brackets.
 
 ```yaml
-cloudflare_api_token: ""
+cloudflare_dns_token: ""
 cloudflare_remediation_token: ""
 smtp_username: ""
 smtp_password: ""
 email_api_token: ""
-vaultwarden_admin_token: <generated>
-admin_basic_auth_password: <generated>
+vaultwarden_admin_token: "<generated>"
+admin_basic_auth_password: "<generated>"
 ```
 
-`cloudflare_api_token`, `cloudflare_remediation_token`, `smtp_username`, and `smtp_password` must be populated for the standard production first-run path. `cloudflare_remediation_token` remains a feature-specific/transient-only secret internally, but the supported production baseline uses that feature and generated-custody setup verifies the token before publishing the initial recovery kit. `email_api_token` is unrelated to Cloudflare and remains optional unless an HTTPS operational notification provider is configured; obtain that credential from the selected email provider.
+`cloudflare_dns_token`, `cloudflare_remediation_token`, `smtp_username`, and `smtp_password` must be populated for the standard production first-run path. `cloudflare_remediation_token` remains a feature-specific/transient-only secret internally, but the supported production baseline uses that feature and generated-custody setup verifies the token before publishing the initial recovery kit. `email_api_token` is unrelated to Cloudflare and remains optional unless an HTTPS operational notification provider is configured; obtain that credential from the selected email provider.
 
 For an explicit `--offline-recipient` install, complete the same Cloudflare remediation credential with `sudo vwctl secrets edit` before running `sudo vwctl crowdsec setup`.
+
+See [Editing and applying changes](CONFIGURATION.md#editing-and-applying-changes)
+for saving the editor safely, including passwords with quotation marks and
+backslashes.
 
 After entering or rotating Cloudflare credentials:
 

@@ -1,0 +1,199 @@
+# First stable release refinement — review and qualification
+
+**Recommendation: HOLD.** This is a development candidate, not a published
+release or authority to deploy. No production or protected acceptance host
+was contacted or changed. Recorded 2026-12-23.
+
+## Baseline and scope
+
+- Starting branch: `release/0.1.0-preparation`; starting commit
+  `ea342cdef0cbf035c7c798c9069049fa52fe96d9`; tree
+  `fd74ef632002ae0dc507c435884240324724bf29`.
+- Implementation branch: `release/0.1.0-refinement`.
+- Ubuntu 24.04 LTS (Noble) and 26.04 LTS (Resolute), ARM64 and AMD64;
+  dedicated persistent data filesystem. ARM64 native OCI is a release gate;
+  AMD64 CI/build is supplementary, not equivalent to native qualification.
+- [RS-03 qualification](../acceptance/RS03-RELEASE-QUALIFICATION.md) records
+  rc.34 native operational acceptance and rc.35 corrective installation,
+  custody and admission qualification, including inherited limitations.
+  Historical evidence is unchanged. First stable release admission remains
+  fresh-install only, with no supported public predecessor.
+
+## Implemented scope
+
+1. The SOPS plaintext editor shows all administrator credential values in
+   double quotes. Scalar-only validation/quotion preserves strings,
+   special characters, encrypted metadata and both recipients; rejection,
+   cancellation or no change leaves ciphertext untouched. No YAML formatter
+   is applied to encrypted SOPS content.
+2. The canonical key is `cloudflare_dns_token` for ACME DNS-01 and DDNS.
+   `cloudflare_remediation_token` is independent. The explicit existing
+   development-host edit path accepts an old-only document for a validated
+   rename; simultaneous old/new names fail closed. No permanent fallback
+   reads; historical archives use their matching reviewed recovery owner.
+3. Read-only `vwctl config locations` is available from Configuration and
+   Recovery; paths derive from runtime, recovery and install authorities.
+   Includes host/container/remote distinctions and off-host private identity
+   custody; does not decrypt, read arbitrary files, contact remote providers
+   or mutate state.
+4. Updated Vaultwarden and Caddy builder pins; explicitly select the Caddy
+   version and local toolchain in the build. CI inspects the actual linked
+   binary for known vulnerable dependency versions rather than inferring
+   safety from Docker tags. No unverified dependency override.
+5. Reviewed README and all administrator manuals for installation order,
+   credential scope, editor operation, first start, backups, restore,
+   troubleshooting, off-host custody, package maintenance and reboots.
+6. Refreshed AGENTS.md with first-stable objective, exact source baseline,
+   current owners, qualification boundary, version authority and tests.
+
+## Version and digest inventory
+
+The only source-controlled component manifest is [versions.toml](../../versions.toml).
+Both old and candidate image manifests and config objects were read from
+the registry and their content hashes checked against their digest.
+All six candidate architecture digests match the corresponding current
+version-tag platform manifests. Old Caddy builder digests remain valid
+immutable objects but are no longer the current tag manifests. Their
+image config identifies Go 1.27.4; candidate builder configs identify
+Go 1.27.5 and xcaddy 0.4.7 on each architecture.
+
+| Component | Baseline | Candidate |
+| --- | --- | --- |
+| Vaultwarden | 1.37.5 | 1.38.0 |
+| Caddy | 2.11.9 | 2.11.9 |
+| Caddy builder Go | 1.27.4 | 1.27.5 |
+| xcaddy | 0.4.7 | 0.4.7 |
+| Caddy Cloudflare DNS | v0.2.4 | v0.2.4 |
+| Caddy Cloudflare IP | f53b62aa13cb7ad79c8b47aacc3f2f03989b67e5 | unchanged |
+| Caddy combined IP ranges | v0.0.1 | v0.0.1 |
+| Caddy rate limit | v0.1.0 | v0.1.0 |
+| SOPS | 3.13.3 | 3.13.3 |
+| Age | signed Ubuntu package, X25519 custody | unchanged |
+
+| Image | Architecture | Baseline digest | Candidate digest |
+| --- | --- | --- | --- |
+| vaultwarden | amd64 | `sha256:f8863ab2519364bfc657144006682a830784e0bb501606d5e34516ee76b60b5c` | `sha256:95bb647cb333f6f7dfa6732532368f837fd857eb64410c63308dc5364dbf82ab` |
+| vaultwarden | arm64 | `sha256:2c45fafac6673687cfd50408c537e966d89fa6c53f21dc6de6a4ff5c2a175630` | `sha256:7ec6641bf4360542ea5fced9b8bab8a2a1eedd8911682609f047dde979271129` |
+| caddy_builder | amd64 | `sha256:29f98311e17e583811355fa62cc080f71d6f3aa19cf09a9e1494d30579f8bebf` | `sha256:69a8293c8033dcb916b134efb57d0092ebc9f6aa1535d2dda8bda4e1f3eef003` |
+| caddy_builder | arm64 | `sha256:f68d5c35fe57f624a04143b87dbea141d2a9eae9264c8bbe8f25eb43f8e40735` | `sha256:285540ddabbc86de04b4e4c1b44234df330b46de89b62cc5fe8661957775dfd4` |
+| caddy_runtime | amd64 | `sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424` | `sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424` |
+| caddy_runtime | arm64 | `sha256:9ee998103a2bc0d4392bbe9738b4069da1562d6920b3cd8088cfd098a8270120` | `sha256:9ee998103a2bc0d4392bbe9738b4069da1562d6920b3cd8088cfd098a8270120` |
+
+SOPS installer hashes remain in [setup.py](../../vaultwarden_oci/setup.py):
+AMD64 `e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b`;
+ARM64 `53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77`.
+See [upstream SOPS 3.13.3](https://github.com/getsops/sops/releases/tag/v3.13.3).
+The local synthetic crypto fixture used independently checksum-verified
+upstream Age 1.3.1 and SOPS 3.13.3, not a modified production package policy.
+
+## Upstream security and compatibility
+
+- [Vaultwarden 1.38.0](https://github.com/dani-garcia/vaultwarden/releases/tag/1.38.0)
+  contains security fixes with linked advisories
+  [GHSA-mjm7-vhfm-hjp7](https://github.com/dani-garcia/vaultwarden/security/advisories/GHSA-mjm7-vhfm-hjp7)
+  and [GHSA-9f85-5g8x-mrr8](https://github.com/dani-garcia/vaultwarden/security/advisories/GHSA-9f85-5g8x-mrr8);
+  details are not established here beyond the release announcement.
+  Web vault 2026.11.5, newer clients 2026.12.0+ require the update, and
+  account encryption version 2 requires clients at least 2026.10.1.
+  `ENFORCE_SINGLE_ORG_WITH_RESET_PW_POLICY` defaults true; retain the
+  upstream policy rather than add a bypass. Exercise compatible clients,
+  registration/login, sync, attachments, account-recovery policy and
+  ciphertext restoration. Do not perform a binary-only downgrade.
+- [Caddy 2.11.9](https://github.com/caddyserver/caddy/releases/tag/v2.11.9)
+  is the retained stable server pin. [Go releases](https://go.dev/doc/devel/release)
+  identify 1.27.5; registry config proves the builder toolchain, not the actual
+  custom binary. [Caddy upstream issue](https://github.com/caddyserver/caddy/issues/8554)
+  and [Go advisory](https://pkg.go.dev/vuln/GO-2026-7051) /
+  [compress advisory](https://github.com/advisories/GHSA-fpmh-frq8-7rj8)
+  establish exposure requiring investigation: upstream Caddy go.mod
+  references x/net 0.60.0 and compress 1.20.1; the identified fixed floors
+  are x/net 0.64.0 and compress 1.20.2. Actual linked versions may differ
+  after plugin resolution. The integration gate rejects missing build
+  metadata, lower versions and unverifiable module replacements. HOLD
+  until a clean exact build is observed; if vulnerable, use a reviewed
+  upstream patch or bounded compatible module update, then rebuild and
+  retest. Do not assume a new compiler fixes library vulnerabilities.
+- Plugin refs remain exact; current upstream release/commit observations are
+  [Cloudflare DNS](https://github.com/caddy-dns/cloudflare/releases/tag/v0.2.4),
+  [Cloudflare IP](https://github.com/WeidiDeng/caddy-cloudflare-ip/commit/f53b62aa13cb7ad79c8b47aacc3f2f03989b67e5),
+  [combined IP ranges](https://github.com/fvbommel/caddy-combine-ip-ranges/releases/tag/v0.0.1),
+  [rate limit](https://github.com/mholt/caddy-ratelimit/releases/tag/v0.1.0),
+  [xcaddy](https://github.com/caddyserver/xcaddy/releases/tag/v0.4.7).
+  Retain until a changed version is compatibility- and security-tested.
+- [Age 1.4 release](https://github.com/FiloSottile/age/releases/tag/v1.4.0)
+  changes the default newly generated identity to post-quantum. A synthetic
+  default-generator trial was rejected by the appliance's canonical X25519
+  recipient contract, as intended. Preserve this contract, not an untested
+  major custody transition. The signed Ubuntu Noble and Resolute package
+  versions researched were 1.1.1-1ubuntu0.24.04.3 and 1.2.1-1build1,
+  respectively; verify actual installed security-updated package versions
+  during native qualification.
+- Host packages deliberately follow signed supported Ubuntu/vendor channels:
+  [Docker Ubuntu installation](https://docs.docker.com/engine/install/ubuntu/),
+  [CrowdSec Linux installation](https://docs.crowdsec.net/docs/getting_started/install_crowdsec/),
+  Ubuntu Age/rclone/7zip/curl/gnupg/nano/util-linux/python3-yaml and
+  CA certificates. Upstream release observations (not installed package
+  versions): CrowdSec 1.8.3, Cloudflare Worker bouncer 0.0.18,
+  firewall bouncer 0.0.38, Docker Engine 29.10.2, containerd 2.4.4,
+  Buildx 0.39.1, Compose 5.8.1, rclone 1.76.1, 7-Zip 26.06, curl 8.24.0.
+  Do not bypass package signatures, substitute unsupported Ubuntu
+  distributions or freeze host packages at a stale security patch.
+  Record exact installed package versions with dpkg-query on each native
+  test host, including transitive dependencies; assess repository security
+  notices and verify vendor-supported distribution coverage. That inventory
+  and a current comprehensive vulnerability scan are pending; upstream
+  release tags are not evidence of native installation.
+
+## Validation and exclusions
+
+Local machine is an isolated AMD64 Linux development environment, not a
+supported appliance host. Test values and identities were synthetic; no
+real operator credentials were accessed or transmitted.
+
+- Full available Python discovery regression: 1,076 tests, 0 failures,
+  0 errors. Intentional fail-closed diagnostic messages in negative
+  fixtures are not failed tests. This includes focused editor, path,
+  linked-build-policy and existing recovery/update/redaction tests.
+- Actual Age/SOPS recipient crypto and plaintext editor acceptance passed:
+  generation, double quotes, special characters, dual identity decryption,
+  bounded rename, ambiguous credentials, rejected/cancelled/unchanged edit,
+  and atomicity. Initial Age 1.4 default identity trial correctly rejected
+  (see above), rerun with verified X25519 fixture passed.
+- Real Age/SOPS/rclone fresh-host recovery, verification, rekey and prune
+  fixture passed with an isolated local rclone backend (Debian rclone
+  1.60.1-DEV); not a live offsite provider or production package proof.
+- Repository release-neutral content/path/complexity and internal link audit
+  passed; 53 Markdown anchor targets also verified. Python compilation,
+  shell parsing, CLI help and diff whitespace checks passed.
+- All 12 old/candidate architecture-tag manifest/config digest checks passed.
+  Current candidate tag links checked; old builder tag drift recorded.
+- No native ARM64 disposable host or approved provider credentials were
+  accessible here; no live DNS-01, DDNS, application, CrowdSec, offsite
+  provider or independent native recovery test was performed.
+- No local Docker daemon: custom build linked-version gate, actual image
+  behavior, full CI package/packet/transition integrations await exact-head
+  CI. Local unit fixtures do not qualify these. Real recovery-kit ZIP
+  acceptance was not rerun locally because the supported 7zz command
+  is unavailable here; its unchanged historical evidence is preserved.
+- Scope-limited fresh installation only. Explicit old-only development
+  secrets rename is tested with synthetic SOPS data; real development host
+  migration, application database rollback/restore and changed-image upgrade
+  qualification remain unperformed. A supported public predecessor is absent.
+
+## Remaining gates and recommendation
+
+HOLD until the actual custom-build dependency gate passes on both target
+architectures, exact-source CI and artifact rehearsal are reconciled, and
+disposable native ARM64 qualification demonstrates installation, startup,
+DNS-01, DDNS, compatible Vaultwarden clients/policy, encrypted backups,
+independent recovery, security integrations and managed paths. Record
+installed package versions and current vulnerability assessment, exact
+source and image identities, and a bounded failed-start/recovery drill.
+Use isolated provider resources and separate offline custody; preserve all
+prior acceptance receipts and restrictions.
+
+No inherited limitation is silently removed. Newly explicit limitations:
+historical development secret schema needs its matching reviewed recovery
+implementation; canonical X25519 Age custody is retained; newer clients
+and policy changes require qualification; Caddy linked-library security
+not yet proved. No merge, tag, stable release or publication is authorized.

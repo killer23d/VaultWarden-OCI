@@ -535,6 +535,7 @@ def recovery_menu() -> None:
         elif choice == "7": _guided_operation("restore")
         elif choice == "8": recovery_kit_menu()
         elif choice == "9": _guided_operation("retention")
+        elif choice == "12": _command_screen("Managed file locations", ["config", "locations"])
         elif choice in {"10", "11"}:
             remote = _prompt(" rclone REMOTE:folder (blank cancels): ")
             if not remote:
@@ -547,7 +548,7 @@ def recovery_menu() -> None:
           ("5", "Recovery inventory"), ("6", "Verify a local/remote backup without restoring"),
           ("7", "Guided local/remote restore"), ("8", "Export separate credential recovery kit"),
           ("9", "Review retention and storage estimates"), ("10", "Backup once to an alternate remote"),
-          ("11", "Inventory another remote folder")), handle)
+          ("11", "Inventory another remote folder"), ("12", "View managed file locations")), handle)
 
 
 def security_menu() -> None:
@@ -594,8 +595,9 @@ def config_menu() -> None:
         elif choice == "2": _command_screen("Validate config", ["config", "validate", "--file", "/etc/vaultwarden-oci/config.toml"])
         elif choice == "3": _command_screen("SOPS secrets edit", ["secrets", "edit"])
         elif choice == "4": _command_screen("Validate SOPS secrets", ["secrets", "validate"])
+        elif choice == "5": _command_screen("Managed file locations", ["config", "locations"])
     _menu("Configuration", (("1", "Edit config (validate before commit)"), ("2", "Validate config"),
-                            ("3", "Edit encrypted SOPS secrets"), ("4", "Validate encrypted secrets")), handle)
+                            ("3", "Edit encrypted SOPS secrets"), ("4", "Validate encrypted secrets"), ("5", "View managed file locations")), handle)
 
 
 def recovery_kit_menu() -> None:

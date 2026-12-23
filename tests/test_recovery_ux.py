@@ -946,7 +946,7 @@ class RecoveryKitTests(unittest.TestCase):
             values = {
                 "vaultwarden_admin_token": "vw-admin-secret",
                 "admin_basic_auth_password": "caddy-admin-secret",
-                "cloudflare_api_token": "cfut_" + "a" * 32,
+                "cloudflare_dns_token": "cfut_" + "a" * 32,
                 "smtp_username": "smtp-user",
                 "smtp_password": "smtp-pass",
             }

@@ -11,6 +11,7 @@ import shlex
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import tomllib
 from dataclasses import dataclass
@@ -29,6 +30,9 @@ TRANSIENT = RUN / "transient"
 LOCK = RUN / "lock"
 VAULTWARDEN_UID = VAULTWARDEN_GID = 65532
 CADDY_UID = CADDY_GID = 65533
+CONTAINER_DATA = Path("/data")
+CONTAINER_VAULTWARDEN_LOG = Path("/var/log/vaultwarden/vaultwarden.log")
+CONTAINER_CADDY_LOG = Path("/var/log/caddy/access.log")
 NAMES = {"vaultwarden": "vaultwarden-oci-vaultwarden", "caddy": "vaultwarden-oci-caddy"}
 _HOST = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 _OPTION_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -113,7 +117,7 @@ class Paths:
 
     @property
     def vaultwarden_log_file(self) -> Path:
-        return self.vaultwarden_log_path / "vaultwarden.log"
+        return self.vaultwarden_log_path / CONTAINER_VAULTWARDEN_LOG.name
 
     def secret_paths(self) -> secrets.SecretPaths:
         return secrets.SecretPaths(
@@ -121,6 +125,55 @@ class Paths:
             vaultwarden=self.secret_root / "vaultwarden",
             caddy=self.secret_root / "caddy",
         )
+
+
+def managed_file_locations(paths: Paths = Paths()) -> int:
+    """Administrator-only read-only inventory of managed locations, not health."""
+    from . import install, recovery, update
+
+    if os.geteuid() != 0:
+        print("FAIL: use sudo vwctl config locations", file=sys.stderr)
+        return 1
+    secret_paths = paths.secret_paths()
+    print("Managed file locations (configured; existence and health not verified)")
+    print("Host paths:")
+    print(f"  Vaultwarden application data: {paths.data}")
+    print(f"  Local encrypted backups: {recovery.BACKUP_DIR}")
+    print(f"  Config TOML: {paths.config}")
+    print(f"  Encrypted SOPS document: {secret_paths.encrypted}")
+    print(f"  Operational Age private key: {secret_paths.age_key} (root-only)")
+    print(f"  Vaultwarden log: {paths.vaultwarden_log_file}")
+    print(f"  Caddy access log: {paths.caddy_log_path / CONTAINER_CADDY_LOG.name}")
+    try:
+        _, _, directory = update._current(install.Layout(Path("/")))
+    except (UpdateError, OSError):
+        print("  Selected installed release: not established")
+    else:
+        print(f"  Selected installed release: {directory}")
+    print("Container paths (within the containers, not host shell paths):")
+    print(f"  Vaultwarden data: {CONTAINER_DATA}")
+    try:
+        config = load_config(paths.config)
+    except (RuntimeConfigError, OSError):
+        config = None
+    if config is not None and dict(config.vaultwarden_environment).get(
+        "CONFIG_FILE"
+    ) == operator_settings.TMPFS_CONFIG_FILE:
+        print(f"  Vaultwarden database: host {paths.data / recovery.DB_NAME}; container {CONTAINER_DATA / recovery.DB_NAME}")
+        print(f"  Vaultwarden attachments: host {paths.data / 'attachments'}; container {CONTAINER_DATA / 'attachments'}")
+    else:
+        print("  Effective database and attachments: not established (invalid/unavailable config or unreconciled legacy Admin file)")
+    print(f"  Vaultwarden log: {CONTAINER_VAULTWARDEN_LOG}")
+    print(f"  Caddy access log: {CONTAINER_CADDY_LOG}")
+    print("Remote destination (rclone, not a host filesystem path):")
+    if config is None:
+        print("  Offsite backup: not established (configuration unavailable or invalid)")
+    else:
+        print(f"  Offsite backup: {config.offsite_remote or 'not configured (local only)'}")
+    print("Off-host custody:")
+    print("  Offline recovery private identity: administrator off-host custody required; no persistent server path")
+    print("Use Doctor and recovery verification separately to establish health and recoverability.")
+    return 0
 
 
 Runner = Callable[..., CommandResult]
@@ -661,7 +714,7 @@ def render(
         'export ADMIN_TOKEN="$(cat /run/vw-secrets/vaultwarden_admin_token)"; fi; exec /start.sh'
     )
     caddy_command = (
-        'export CLOUDFLARE_API_TOKEN="$(cat /run/caddy-secrets/cloudflare_api_token)"; '
+        'export CLOUDFLARE_DNS_TOKEN="$(cat /run/caddy-secrets/cloudflare_dns_token)"; '
         'if [ -s /run/caddy-secrets/admin_basic_auth_hash ]; then '
         'export ADMIN_BASIC_AUTH_HASH="$(cat /run/caddy-secrets/admin_basic_auth_hash)"; fi; '
         'exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile'
@@ -681,7 +734,7 @@ services:
 {managed_environment}
       EXTENDED_LOGGING: "true"
       LOG_LEVEL: "info"
-      LOG_FILE: "/var/log/vaultwarden/vaultwarden.log"
+      LOG_FILE: {q(str(CONTAINER_VAULTWARDEN_LOG))}
       LOG_TIMESTAMP_FORMAT: "%Y-%m-%d %H:%M:%S.%3f%z"
       SMTP_HOST: {q(config.smtp_host)}
       SMTP_PORT: {q(str(config.smtp_port))}
@@ -692,7 +745,7 @@ services:
       SMTP_EMBED_IMAGES: {q("true" if config.smtp_embed_images else "false")}
       SMTP_ACCEPT_INVALID_CERTS: {q("true" if config.smtp_accept_invalid_certs else "false")}
       SMTP_ACCEPT_INVALID_HOSTNAMES: {q("true" if config.smtp_accept_invalid_hostnames else "false")}
-    volumes: [{q(str(paths.data) + ":/data")}, {q(str(paths.vaultwarden_log_path) + ":/var/log/vaultwarden")}, {q(str(paths.secret_root / "vaultwarden") + ":/run/vw-secrets:ro")}]
+    volumes: [{q(str(paths.data) + ":" + str(CONTAINER_DATA))}, {q(str(paths.vaultwarden_log_path) + ":" + str(CONTAINER_VAULTWARDEN_LOG.parent))}, {q(str(paths.secret_root / "vaultwarden") + ":/run/vw-secrets:ro")}]
     read_only: true
     tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777"]
     cap_drop: [ALL]
@@ -714,7 +767,7 @@ services:
     depends_on: {{vaultwarden: {{condition: service_healthy}}}}
     environment: {{VAULTWARDEN_DOMAIN: {q(config.domain)}, ACME_EMAIL: {q(config.acme_email)}}}
     ports: ["443:443/tcp"]
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", {q(str(paths.caddy_data) + ":/data")}, {q(str(paths.caddy_config) + ":/config")}, {q(str(paths.caddy_log_path) + ":/var/log/caddy")}, {q(str(paths.secret_root / "caddy") + ":/run/caddy-secrets:ro")}]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", {q(str(paths.caddy_data) + ":/data")}, {q(str(paths.caddy_config) + ":/config")}, {q(str(paths.caddy_log_path) + ":" + str(CONTAINER_CADDY_LOG.parent))}, {q(str(paths.secret_root / "caddy") + ":/run/caddy-secrets:ro")}]
     read_only: true
     tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777"]
     cap_drop: [ALL]
@@ -775,11 +828,11 @@ networks:
 }}
 {{$VAULTWARDEN_DOMAIN}} {{
  tls {{
-  dns cloudflare {{env.CLOUDFLARE_API_TOKEN}}
+  dns cloudflare {{env.CLOUDFLARE_DNS_TOKEN}}
   resolvers 1.1.1.1 1.0.0.1
  }}
  log {{
-  output file /var/log/caddy/access.log {{
+  output file {CONTAINER_CADDY_LOG} {{
    mode 0600
    roll_size 10MiB
    roll_keep 5
@@ -814,7 +867,7 @@ networks:
 }}
 '''
     dockerfile = f'''FROM {frozen.caddy_builder_image.reference} AS builder
-RUN xcaddy build \\
+RUN GOTOOLCHAIN=local xcaddy build v{frozen.caddy} \\
     --with github.com/caddy-dns/cloudflare@{frozen.caddy_dns_cloudflare} \\
     --with github.com/WeidiDeng/caddy-cloudflare-ip@{frozen.caddy_cloudflare_ip} \\
     --with github.com/fvbommel/caddy-combine-ip-ranges@{frozen.caddy_combine_ip_ranges} \\
@@ -1182,7 +1235,7 @@ def runtime_paths_check(
     elif all(secret_present):
         for key in secrets.REQUIRED:
             path = secret_paths.file(key)
-            secret_gid = caddy_gid if key == "cloudflare_api_token" else vaultwarden_gid
+            secret_gid = caddy_gid if key == "cloudflare_dns_token" else vaultwarden_gid
             problem = _file_problem(path, uid, secret_gid, 0o440)
             if problem:
                 problems.append(problem)

@@ -150,6 +150,12 @@ If the stack is running, accept the supported restart prompt or restart later wi
 
 ## Secrets validation fails
 
+If you just edited credentials, use the [validated editor instructions](CONFIGURATION.md#editing-and-applying-changes).
+Keep every YAML value double-quoted, and keep only the documented field names.
+An invalid edit preserves the previous encrypted document. Do not paste the
+decrypted file into a support request. For an older development document,
+see the [bounded DNS credential rename](CONFIGURATION.md#development-only-dns-credential-rename).
+
 **Diagnose:**
 
 ```bash
@@ -157,7 +163,7 @@ sudo vwctl secrets validate
 sudo vwctl secrets edit
 ```
 
-**Interpretation:** the SOPS document must remain decryptable by the operational Age identity and addressed to the configured offline recipient. The common required values are `cloudflare_api_token`, `smtp_username`, and `smtp_password`; admin protection requires both admin secrets together. CrowdSec setup separately requires the remediation token.
+**Interpretation:** the SOPS document must remain decryptable by the operational Age identity and addressed to the configured offline recipient. The common required values are `cloudflare_dns_token`, `smtp_username`, and `smtp_password`; admin protection requires both admin secrets together. CrowdSec setup separately requires the remediation token.
 
 **Correction:** use `vwctl secrets edit`. Do not decrypt the file into a persistent plaintext copy or place secrets in shell arguments/config.toml.
 
@@ -312,7 +318,7 @@ journalctl -u vaultwarden-oci-dns.service --no-pager --lines=100
 | `PLAN: DNS update required` | Dry run passed; an IPv4 update would be made, but **nothing has changed yet**. |
 | `expected exactly one existing Cloudflare A record` | Create the missing A record or remove duplicates **in Cloudflare**. The updater cannot create a record. |
 | `DNS-only` or `AAAA` | Set the single A record to **Proxied** (orange cloud); resolve explicit AAAA records. The updater does not manage IPv6. |
-| Token/zone/permission error | Check `cloudflare_api_token` and its zone scope using [Cloudflare tokens](CLOUDFLARE-TOKENS.md). Edit through `sudo vwctl secrets edit`. |
+| Token/zone/permission error | Check `cloudflare_dns_token` and its zone scope using [Cloudflare tokens](CLOUDFLARE-TOKENS.md). Edit through `sudo vwctl secrets edit`. |
 | Temporary HTTPS/network error | Check outbound access. The timed service defers the first two consecutive temporary failures, then fails on the third. |
 | Read-back mismatch | Inspect the exact record in Cloudflare; do not force an update or disable proxying. |
 
@@ -650,7 +656,7 @@ If `current` is quarantined and the ordinary launcher cannot run, use the exact
 installed candidate path printed in the recovery message:
 
 ```bash
-sudo /opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl update recover
+sudo '/opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl' update recover
 ```
 
 Substitute only the recorded candidate. This command requires an interactive
