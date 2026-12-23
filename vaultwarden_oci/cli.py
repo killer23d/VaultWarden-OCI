@@ -111,6 +111,7 @@ class VersionsManifest:
     caddy_cloudflare_ip: str = ""
     caddy_combine_ip_ranges: str = ""
     caddy_ratelimit: str = ""
+    caddy_module_replacements: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -216,6 +217,14 @@ def load_versions(path: Path = DEFAULT_VERSIONS_PATH, *, require_components: boo
             return ""
         return _pin(value, f"components.{key}")
 
+    # Optional only to read immutable historical manifests without rewriting
+    # them. The current release pins both reviewed same-module corrections.
+    patches = data.get("caddy_module_replacements", {})
+    allowed = {"golang.org/x/net", "github.com/klauspost/compress"}
+    if (not isinstance(patches, dict) or (patches and set(patches) != allowed)
+            or any(not isinstance(value, str) or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", value)
+                   for value in patches.values())):
+        raise VersionsError("caddy_module_replacements requires both exact reviewed upstream module versions")
     return VersionsManifest(
         1,
         _pin(project.get("version"), "vaultwarden_oci.version"),
@@ -225,6 +234,7 @@ def load_versions(path: Path = DEFAULT_VERSIONS_PATH, *, require_components: boo
         component("caddy_cloudflare_ip"),
         component("caddy_combine_ip_ranges"),
         component("caddy_ratelimit"),
+        tuple(sorted(patches.items())),
     )
 
 
@@ -666,6 +676,8 @@ def _versions() -> int:
         f"trusted-proxy {v.caddy_cloudflare_ip}; combine-ip-ranges {v.caddy_combine_ip_ranges}; "
         f"rate-limit {v.caddy_ratelimit}"
     )
+    for module, version in v.caddy_module_replacements:
+        print(f"Caddy build security pin: {module} {version}")
     return 0
 
 

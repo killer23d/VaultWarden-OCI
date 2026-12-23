@@ -75,6 +75,7 @@ class FrozenVersions:
     caddy_cloudflare_ip: str = ""
     caddy_combine_ip_ranges: str = ""
     caddy_ratelimit: str = ""
+    caddy_module_replacements: tuple[tuple[str, str], ...] = ()
 
     @property
     def caddy_image(self) -> str:
@@ -96,6 +97,8 @@ class FrozenVersions:
             "caddy_builder_digest": self.caddy_builder_image.digest,
             "caddy_runtime_digest": self.caddy_runtime_image.digest,
         }
+        if self.caddy_module_replacements:
+            exact["caddy_module_replacements"] = dict(self.caddy_module_replacements)
         suffix = hashlib.sha256(
             json.dumps(exact, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()[:12]
@@ -124,6 +127,8 @@ class FrozenVersions:
                 "caddy_ratelimit": self.caddy_ratelimit,
             },
             "images": images,
+            **({"caddy_module_replacements": dict(self.caddy_module_replacements)}
+               if self.caddy_module_replacements else {}),
         }
 
 
@@ -287,6 +292,7 @@ def _freeze(
     combine_ranges: str,
     rate_limit: str,
     digests: Mapping[str, str],
+    module_replacements: tuple[tuple[str, str], ...] = (),
 ) -> FrozenVersions:
     return FrozenVersions(
         source,
@@ -301,6 +307,7 @@ def _freeze(
         caddy_cloudflare_ip=trusted_proxy,
         caddy_combine_ip_ranges=combine_ranges,
         caddy_ratelimit=rate_limit,
+        caddy_module_replacements=module_replacements,
     )
 
 
@@ -328,6 +335,7 @@ def resolve_pinned_file(
         manifest.caddy_combine_ip_ranges,
         manifest.caddy_ratelimit,
         _image_digests(path, arch, require_all_architectures=require_all_architectures),
+        manifest.caddy_module_replacements,
     )
 
 
@@ -430,6 +438,8 @@ def _latest_project_version(
         },
         "release_source_sha256": _release_source_digest(source_root),
     }
+    if frozen.caddy_module_replacements:
+        exact["caddy_module_replacements"] = dict(frozen.caddy_module_replacements)
     suffix = hashlib.sha256(
         json.dumps(exact, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()[:12]
@@ -507,6 +517,7 @@ def _latest_snapshot(
     provisional = _freeze(
         "latest", arch, base.version, vaultwarden, caddy, plugin,
         trusted_proxy, combine_ranges, rate_limit, digests,
+        base.caddy_module_replacements if caddy == base.caddy else (),
     )
     project = _latest_project_version(base.version, provisional, source_root)
     return replace(provisional, project_version=project)
@@ -539,6 +550,9 @@ def frozen_versions_toml(frozen: FrozenVersions) -> str:
         f'caddy_combine_ip_ranges = "{frozen.caddy_combine_ip_ranges}"',
         f'caddy_ratelimit = "{frozen.caddy_ratelimit}"',
     ]
+    if frozen.caddy_module_replacements:
+        lines.extend(("", "[caddy_module_replacements]"))
+        lines.extend(f'"{module}" = "{version}"' for module, version in frozen.caddy_module_replacements)
     for pin in (frozen.vaultwarden_image, frozen.caddy_builder_image, frozen.caddy_runtime_image):
         lines.extend(("", f"[image_digests.{pin.name}]", f'{frozen.architecture} = "{pin.digest}"'))
     return "\n".join(lines) + "\n"

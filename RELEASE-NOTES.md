@@ -26,7 +26,8 @@ Credential editing presents double-quoted YAML values. The Cloudflare DNS
 credential is named `cloudflare_dns_token`, covering DNS-01 and DDNS;
 remediation credentials remain separate. The read-only managed-location
 view is available in Configuration and Backup and disaster recovery.
-Vaultwarden 1.38.0 and refreshed Caddy builder digests are proposed; the
+Vaultwarden 1.38.0, refreshed Caddy builder digests and two exact Caddy
+linked-library security replacements are proposed; the
 upstream account recovery policy and client compatibility change must be
 qualified. The exact manifest and outstanding release gates are explained
 in the [current refinement review](development/reports/RELEASE-REFINEMENT.md).

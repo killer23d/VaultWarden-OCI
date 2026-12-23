@@ -39,7 +39,8 @@ was contacted or changed. Recorded 2026-12-23.
 4. Updated Vaultwarden and Caddy builder pins; explicitly select the Caddy
    version and local toolchain in the build. CI inspects the actual linked
    binary for known vulnerable dependency versions rather than inferring
-   safety from Docker tags. No unverified dependency override.
+   safety from Docker tags. A confirmed vulnerable build required a bounded
+   correction using fixed exact upstream same-module replacements.
 5. Reviewed README and all administrator manuals for installation order,
    credential scope, editor operation, first start, backups, restore,
    troubleshooting, off-host custody, package maintenance and reboots.
@@ -63,6 +64,8 @@ Go 1.27.5 and xcaddy 0.4.7 on each architecture.
 | Caddy | 2.11.9 | 2.11.9 |
 | Caddy builder Go | 1.27.4 | 1.27.5 |
 | xcaddy | 0.4.7 | 0.4.7 |
+| Linked x/net | 0.60.0 (initial CI) | 0.64.0 (exact replacement) |
+| Linked compress | 1.20.1 (initial CI) | 1.20.2 (exact replacement) |
 | Caddy Cloudflare DNS | v0.2.4 | v0.2.4 |
 | Caddy Cloudflare IP | f53b62aa13cb7ad79c8b47aacc3f2f03989b67e5 | unchanged |
 | Caddy combined IP ranges | v0.0.1 | v0.0.1 |
@@ -107,12 +110,18 @@ upstream Age 1.3.1 and SOPS 3.13.3, not a modified production package policy.
   [compress advisory](https://github.com/advisories/GHSA-fpmh-frq8-7rj8)
   establish exposure requiring investigation: upstream Caddy go.mod
   references x/net 0.60.0 and compress 1.20.1; the identified fixed floors
-  are x/net 0.64.0 and compress 1.20.2. Actual linked versions may differ
-  after plugin resolution. The integration gate rejects missing build
-  metadata, lower versions and unverifiable module replacements. HOLD
-  until a clean exact build is observed; if vulnerable, use a reviewed
-  upstream patch or bounded compatible module update, then rebuild and
-  retest. Do not assume a new compiler fixes library vulnerabilities.
+  are x/net 0.64.0 and compress 1.20.2. Initial AMD64 CI actually linked the vulnerable versions despite Go
+  1.27.5 and otherwise passing routing/HTTP tests. The correction pins
+  the exact [x/net 0.64.0 module](https://github.com/golang/net/blob/v0.64.0/go.mod)
+  (requires Go 1.26.0) and [compress 1.20.2 module](https://github.com/klauspost/compress/blob/v1.20.2/go.mod)
+  (requires Go 1.25). The reviewed xcaddy same-module replacement mechanism
+  is pinned in the manifest, recorded in frozen snapshots and included in
+  the snapshot image identity. This is not a Caddy major upgrade or an
+  arbitrary fork. A latest override selecting a different Caddy version
+  does not force old replacements on that version. The gate rejects missing
+  build metadata, lower versions and unverifiable module replacements;
+  run actual custom builds on AMD64 and ARM64 to establish compatibility.
+  Do not assume a new compiler fixes library vulnerabilities.
 - Plugin refs remain exact; current upstream release/commit observations are
   [Cloudflare DNS](https://github.com/caddy-dns/cloudflare/releases/tag/v0.2.4),
   [Cloudflare IP](https://github.com/WeidiDeng/caddy-cloudflare-ip/commit/f53b62aa13cb7ad79c8b47aacc3f2f03989b67e5),
@@ -150,7 +159,7 @@ Local machine is an isolated AMD64 Linux development environment, not a
 supported appliance host. Test values and identities were synthetic; no
 real operator credentials were accessed or transmitted.
 
-- Full available Python discovery regression: 1,076 tests, 0 failures,
+- Full available Python discovery regression: 1,078 tests, 0 failures,
   0 errors. Intentional fail-closed diagnostic messages in negative
   fixtures are not failed tests. This includes focused editor, path,
   linked-build-policy and existing recovery/update/redaction tests.
@@ -197,7 +206,16 @@ GitHub, with tree `37c577ea50801808d54eb17aaca5a1b519767562`.
 The workflow now fetches a missing historical fixture by its exact commit
 SHA and checks its identity, rather than skipping a test or substituting
 a moving branch. Reconcile the corrected commit's entire CI separately;
-the original failed check remains in the initial run record.
+the original failed check remains in the initial run record. Corrected
+push CI [51456406384](https://github.com/killer23d/VaultWarden-OCI/actions/runs/51456406384)
+subsequently passed the entire quality-unit job, including all historical
+fixture transitions and the full automated regression suite.
+
+The same initial push CI job `159009654257` independently confirmed the
+actual Caddy build security gate HOLD: Go 1.27.5, x/net 0.60.0, compress
+1.20.1. Full adapted routes and real HTTP behavior passed on each of two
+attempts; vulnerable linked versions did not. The replacement correction
+and expanded two-architecture CI require fresh exact-head evidence.
 
 ## Remaining gates and recommendation
 

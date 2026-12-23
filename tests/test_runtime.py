@@ -114,7 +114,10 @@ class RuntimeContractTests(unittest.TestCase):
             paths = temp_paths(root)
             paths.transient.mkdir(parents=True)
             versions = root / "versions.toml"
-            versions.write_text(versions_text(), encoding="utf-8")
+            versions.write_text(versions_text() + '\n[caddy_module_replacements]\n'
+                                '"golang.org/x/net" = "v0.64.0"\n'
+                                '"github.com/klauspost/compress" = "v1.20.2"\n',
+                                encoding="utf-8")
             runtime.render(cfg, versions, paths)
             compose = paths.compose.read_text(encoding="utf-8")
             caddyfile = paths.caddyfile.read_text(encoding="utf-8")
@@ -133,6 +136,8 @@ class RuntimeContractTests(unittest.TestCase):
             dockerfile,
         )
         self.assertIn("RUN GOTOOLCHAIN=local xcaddy build v2.11.4", dockerfile)
+        self.assertIn("--replace golang.org/x/net=golang.org/x/net@v0.64.0", dockerfile)
+        self.assertIn("--replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2", dockerfile)
         self.assertIn("github.com/caddy-dns/cloudflare@v0.2.4", dockerfile)
         self.assertIn("github.com/WeidiDeng/caddy-cloudflare-ip@f53b62aa13cb7ad79c8b47aacc3f2f03989b67e5", dockerfile)
         self.assertIn("github.com/fvbommel/caddy-combine-ip-ranges@v0.0.1", dockerfile)

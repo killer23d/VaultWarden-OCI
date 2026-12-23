@@ -11,6 +11,12 @@ caddy_cloudflare_ip = "f53b62aa13cb7ad79c8b47aacc3f2f03989b67e5"
 caddy_combine_ip_ranges = "v0.0.1"
 caddy_ratelimit = "v0.1.0"
 
+# Same-module security corrections for the pinned Caddy version. These
+# exact upstream releases are included in the immutable build identity.
+[caddy_module_replacements]
+"golang.org/x/net" = "v0.64.0"
+"github.com/klauspost/compress" = "v1.20.2"
+
 [image_digests.vaultwarden]
 amd64 = "sha256:95bb647cb333f6f7dfa6732532368f837fd857eb64410c63308dc5364dbf82ab"
 arm64 = "sha256:7ec6641bf4360542ea5fced9b8bab8a2a1eedd8911682609f047dde979271129"

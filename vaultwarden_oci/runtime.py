@@ -866,12 +866,16 @@ networks:
  }}
 }}
 '''
+    module_replacements = "".join(
+        f" --replace {module}={module}@{version}"
+        for module, version in frozen.caddy_module_replacements
+    )
     dockerfile = f'''FROM {frozen.caddy_builder_image.reference} AS builder
 RUN GOTOOLCHAIN=local xcaddy build v{frozen.caddy} \\
     --with github.com/caddy-dns/cloudflare@{frozen.caddy_dns_cloudflare} \\
     --with github.com/WeidiDeng/caddy-cloudflare-ip@{frozen.caddy_cloudflare_ip} \\
     --with github.com/fvbommel/caddy-combine-ip-ranges@{frozen.caddy_combine_ip_ranges} \\
-    --with github.com/mholt/caddy-ratelimit@{frozen.caddy_ratelimit}
+    --with github.com/mholt/caddy-ratelimit@{frozen.caddy_ratelimit}{module_replacements}
 FROM {frozen.caddy_runtime_image.reference}
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 '''
