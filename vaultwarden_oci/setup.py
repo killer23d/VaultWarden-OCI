@@ -32,7 +32,6 @@ DOCKER_KEYRING = Path("/etc/apt/keyrings/docker.asc")
 CONFIG = Path("/etc/vaultwarden-oci/config.toml")
 AGE_KEY = Path("/etc/vaultwarden-oci/age-key.txt")
 ENCRYPTED = Path("/etc/vaultwarden-oci/secrets.sops.yaml")
-_RECIPIENT = re.compile(r"^age1[0-9a-z]{50,70}$")
 _EMAIL = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
 
@@ -365,7 +364,8 @@ def _validate_existing_secrets(operational: str, offline: str) -> None:
 
 
 def _ensure_secret_start(operational: str, offline: str) -> None:
-    if not _RECIPIENT.fullmatch(offline): raise SetupError("--offline-recipient must be an Age X25519 public recipient")
+    secret_owner.validate_recipient(offline)
+    secret_owner.validate_recipient(operational)
     if operational == offline: raise SetupError("operational and offline recovery Age identities must differ")
     if ENCRYPTED.exists() and ENCRYPTED.stat().st_size:
         _validate_existing_secrets(operational, offline); return
@@ -407,14 +407,14 @@ def main(
         ui.header("Host and dedicated storage preflight"); ui.ok(f"Ubuntu {host.version} {host.codename.title()} {host.architecture}; canonical URL {normalized_url}")
         selected = _select_storage(args, ui); ui.info(f"selected dedicated storage: {selected} -> {storage.STATE_ROOT}")
         offline = args.offline_recipient
-        if not offline and offline_recipient_factory is not None and not args.dry_run:
+        if offline is None and offline_recipient_factory is not None and not args.dry_run:
             ui.header("Offline recovery custody")
             ui.info("ensuring Age recovery tooling is available before generating custody material")
             ensure_recovery_custody_tooling()
             offline = offline_recipient_factory()
-        if not offline and not args.auto and sys.stdin.isatty(): offline = input("Offline recovery Age recipient (public age1... value; keep its private key off-host): ").strip()
-        if not offline: raise SetupError("an offline recovery public recipient is required; --auto cannot invent custody for an off-host private key")
-        if not _RECIPIENT.fullmatch(offline): raise SetupError("offline recovery recipient is not a valid Age X25519 recipient")
+        if offline is None and not args.auto and sys.stdin.isatty(): offline = input("Offline recovery Age recipient (public age1... value; keep its private key off-host): ").strip()
+        if offline is None: raise SetupError("an offline recovery public recipient is required; --auto cannot invent custody for an off-host private key")
+        secret_owner.validate_recipient(offline)
         if args.dry_run:
             ui.warn("dry run: no filesystem, package, config, secret, or systemd changes were made"); ui.action("re-run without --dry-run after verifying the selected dedicated device"); return 0
         identity = storage.provision(selected, acknowledge_existing=args.accept_existing_filesystem, acknowledge_format=args.confirm_format, interactive=not args.auto and sys.stdin.isatty())

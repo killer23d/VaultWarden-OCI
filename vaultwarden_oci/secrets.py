@@ -24,7 +24,18 @@ OPTIONAL = ("vaultwarden_admin_token",)
 # operations; never materialized into the Vaultwarden/Caddy secret mounts.
 TRANSIENT_ONLY = ("cloudflare_remediation_token", "email_api_token", "admin_basic_auth_password")
 DERIVED = ("admin_basic_auth_hash",)
-_RECIPIENT = re.compile(r"^age1[0-9a-z]{50,70}$")
+# Canonical native Age X25519 recipients use Bech32 (not Bech32m):
+# HRP "age", 32 bytes in 52 five-bit groups, six checksum characters.
+_BECH32_ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+_BECH32_GENERATORS = (0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3)
+_X25519_FIELD = 2**255 - 19
+# Canonical low-order Montgomery u coordinates cannot establish an Age
+# encryption shared secret. Noncanonical aliases are rejected independently.
+_X25519_LOW_ORDER = {
+    0, 1, _X25519_FIELD - 1,
+    int.from_bytes(bytes.fromhex("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"), "little"),
+    int.from_bytes(bytes.fromhex("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157"), "little"),
+}
 # Keep this validation aligned with pinned caddy-dns/cloudflare v0.2.4. The
 # plugin includes a rejected token in its provisioning error, so malformed
 # values must be rejected here before Caddy can log them.
@@ -52,8 +63,37 @@ Runner = Callable[..., CommandResult]
 
 
 def validate_recipient(value: str) -> str:
-    if not _RECIPIENT.fullmatch(value):
-        raise SecretsError("offline recovery recipient must be an Age X25519 recipient")
+    """Validate the canonical public X25519 recipient without external tools.
+
+    Do not include rejected input in diagnostics: it may be private key material.
+    This validates the public key encoding, not possession of its private key.
+    """
+    error = "offline recovery recipient must be a valid canonical Age X25519 public recipient"
+    if not isinstance(value, str) or len(value) != 62 or not value.startswith("age1"):
+        raise SecretsError(error)
+    try:
+        groups = [_BECH32_ALPHABET.index(char) for char in value[4:]]
+    except ValueError:
+        raise SecretsError(error) from None
+
+    checksum = 1
+    hrp = "age"
+    for group in [*(ord(c) >> 5 for c in hrp), 0, *(ord(c) & 31 for c in hrp), *groups]:
+        top = checksum >> 25
+        checksum = ((checksum & 0x1FFFFFF) << 5) ^ group
+        for bit, generator in enumerate(_BECH32_GENERATORS):
+            if (top >> bit) & 1:
+                checksum ^= generator
+    if checksum != 1 or groups[51] & 0x0F:
+        raise SecretsError(error)
+
+    # Exactly 32 bytes and four zero padding bits (already checked).
+    key = 0
+    for group in groups[:52]:
+        key = (key << 5) | group
+    coordinate = int.from_bytes((key >> 4).to_bytes(32, "big"), "little")
+    if coordinate >= _X25519_FIELD or coordinate in _X25519_LOW_ORDER:
+        raise SecretsError(error)
     return value
 
 

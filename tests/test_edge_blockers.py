@@ -9,7 +9,7 @@ from vaultwarden_oci.cli import CommandResult
 
 V4 = "173.245.48.0/20\n103.21.244.0/22"
 V6 = "2400:cb00::/32"
-OFFLINE = "age1" + "q" * 58
+OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
 
 
 def result(argv, stdout="", code=0):

@@ -699,6 +699,18 @@ public upgrade path, even where semantic version ordering would otherwise offer
 one. Preserve and independently verify a recovery artifact and use the supported
 fresh installation and recovery procedure; do not patch the old updater.
 
+Historical installed controllers may still offer a numerically newer stable
+release before understanding its policy. The first stable candidate itself
+refuses stable update preparation and activation (including stable-based
+`--use-latest` snapshots), before candidate-owned preparation operations.
+This does not retrospectively authenticate downloads or prevent arbitrary old
+controller behavior before the candidate interface is called. Never attempt a
+public upgrade from a historical snapshot. The candidate-side refusal is a
+fresh-install-only safeguard, not a substitute for the installed controller's
+independent artifact verification. A future explicitly supported transition
+must qualify both sides and implement candidate-side admission with the
+verified predecessor context; adding a matrix row alone is insufficient.
+
 For a future direct public update, the target must explicitly declare the stable
 predecessor version, architecture and SHA-256 fingerprint of its entire installed
 immutable release (canonical manifest, filenames, bytes, modes and directories).

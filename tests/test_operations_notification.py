@@ -32,7 +32,7 @@ class NotificationOperationsBoundaryTests(unittest.TestCase):
         return runtime.RuntimeConfig(
             domain="vault.example.invalid",
             acme_email="acme@example.invalid",
-            offline_recovery_recipient="age1" + "a" * 58,
+            offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8',
             signups_allowed=False,
             smtp_host="smtp.example.invalid",
             smtp_port=587,

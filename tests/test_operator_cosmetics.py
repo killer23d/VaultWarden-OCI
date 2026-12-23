@@ -193,7 +193,7 @@ class OperatorCosmeticsTests(unittest.TestCase):
     def test_operator_entrypoint_notify_skips_unconfigured_before_secrets_or_delivery(self) -> None:
         config = SimpleNamespace(
             notification_provider=None,
-            offline_recovery_recipient="age1" + "a" * 58,
+            offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8',
         )
         output = io.StringIO()
         with (
@@ -219,7 +219,7 @@ class OperatorCosmeticsTests(unittest.TestCase):
     def test_operator_entrypoint_notify_configured_success_preserves_delivery_owner(self) -> None:
         config = SimpleNamespace(
             notification_provider="mailgun",
-            offline_recovery_recipient="age1" + "a" * 58,
+            offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8',
         )
         result = notification.DeliveryResult(
             "vaultwarden-oci-health.service",
@@ -252,7 +252,7 @@ class OperatorCosmeticsTests(unittest.TestCase):
     def test_operator_entrypoint_notify_configured_failure_remains_nonzero(self) -> None:
         config = SimpleNamespace(
             notification_provider="mailgun",
-            offline_recovery_recipient="age1" + "a" * 58,
+            offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8',
         )
         error = io.StringIO()
         with (

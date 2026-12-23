@@ -8,7 +8,7 @@ from unittest import mock
 from fixture_recovery_state import new_custody_paths
 from vaultwarden_oci import recovery_ux, setup, setup_frontend
 
-OFFLINE = "age1" + "q" * 58
+OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
 
 
 def install_args(*extra: str) -> list[str]:

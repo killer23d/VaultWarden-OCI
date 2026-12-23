@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
 
 from vaultwarden_oci import edge, runtime, update_candidate
 
-OFFLINE = "age1" + "q" * 58
+OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
 
 
 def run(argv: list[str]) -> None:

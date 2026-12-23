@@ -13,7 +13,7 @@ from unittest import mock
 
 from vaultwarden_oci import offsite, recovery, runtime
 
-OFFLINE = "age1" + "q" * 58
+OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
 
 
 def sample_config() -> str:

@@ -167,7 +167,7 @@ class NotificationDeliveryTests(unittest.TestCase):
         return runtime.RuntimeConfig(
             domain="vault.example.org",
             acme_email="acme@example.org",
-            offline_recovery_recipient="age1" + "q" * 58,
+            offline_recovery_recipient='age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y',
             signups_allowed=False,
             smtp_host="smtp.example.org",
             smtp_port=587,

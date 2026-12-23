@@ -12,7 +12,7 @@ from unittest import mock
 
 from vaultwarden_oci import recovery_ux
 
-RECIPIENT = "age1" + "q" * 58
+RECIPIENT = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
 
 
 class ExplicitRecoveryKitIdentityTests(unittest.TestCase):

@@ -16,7 +16,7 @@ def config_data(provider: str = "cyberpersons") -> dict[str, object]:
     return {
         "schema_version": 1,
         "site": {"domain": "vault.example.net", "acme_email": "admin@example.net"},
-        "secrets": {"offline_recovery_recipient": "age1" + "q" * 58},
+        "secrets": {"offline_recovery_recipient": 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'},
         "vaultwarden": {"signups_allowed": False},
         "smtp": {
             "host": "smtp.example.net",

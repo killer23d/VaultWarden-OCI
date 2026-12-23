@@ -55,7 +55,12 @@ class ReleaseSurfaceTests(unittest.TestCase):
                 self.assertNotIn(phrase, text, path)
 
     def test_fresh_install_template_matches_current_schema(self) -> None:
-        parsed = runtime.parse_config(tomllib.loads(install.CONFIG_TEMPLATE))
+        data = tomllib.loads(install.CONFIG_TEMPLATE)
+        # The scaffold is deliberately not usable for encryption until custody is supplied.
+        with self.assertRaisesRegex(runtime.RuntimeConfigError, "Age X25519"):
+            runtime.parse_config(data)
+        data["secrets"]["offline_recovery_recipient"] = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+        parsed = runtime.parse_config(data)
         self.assertEqual(parsed.domain, "vault.invalid")
         self.assertEqual(parsed.smtp_host, "smtp.invalid")
         self.assertFalse(parsed.signups_allowed)

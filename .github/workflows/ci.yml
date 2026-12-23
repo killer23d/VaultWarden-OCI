@@ -149,6 +149,15 @@ jobs:
               PYTHONPATH="$work/predecessor" python3 "$correction_source/tests/acceptance_previous_update_success.py" "$correction_source" "$work/success"
             )
           done
+      - name: Historical installed-controller stable admission
+        run: |
+          work="$(mktemp -d)"
+          trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
+          for ref in 2df889a05a4d7814639030b6d8642821527c63f6 f03897d0ab73281acb8a254917533bf89b7bc096 79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7; do
+            mkdir "$work/$ref"
+            git archive "$ref" | tar -x -C "$work/$ref"
+            PYTHONPATH="$work/$ref" python3 -B tests/acceptance_legacy_stable_admission.py "$PWD" "$work/$ref"
+          done
       - name: Unit and bounded integration suite
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: CLI help is authoritative
@@ -426,6 +435,8 @@ jobs:
           curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 -o /tmp/sops
           echo "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b  /tmp/sops" | sha256sum --check --status
           sudo install -m 755 /tmp/sops /usr/local/bin/sops
+      - name: Actual native Age and pinned SOPS recipient boundary
+        run: python3 tests/acceptance_age_recipient_crypto.py
       - name: Real Age SOPS rclone recovery path
         run: python3 tests/acceptance_recovery_crypto.py
       - name: Real AES-256 recovery-kit ZIP path

@@ -14,7 +14,7 @@ class FirstRunCredentialTemplateTests(unittest.TestCase):
         text = setup._config_text(
             "vault.example.com",
             "admin@example.com",
-            "age1" + "q" * 58,
+            'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y',
         )
         setup._validate_config_text(text)
         self.assertIn('host = "smtp.invalid"', text)
@@ -33,8 +33,8 @@ class FirstRunCredentialTemplateTests(unittest.TestCase):
         self.assertNotIn("# [notifications]", text)
 
     def test_initial_sops_plaintext_prepopulates_complete_external_field_map(self) -> None:
-        offline = "age1" + "q" * 58
-        operational = "age1" + "p" * 58
+        offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+        operational = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
         captured: dict[str, str] = {}
 
         with tempfile.TemporaryDirectory() as directory:

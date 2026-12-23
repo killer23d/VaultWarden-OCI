@@ -10,7 +10,7 @@ from unittest import mock
 
 from vaultwarden_oci import setup, setup_frontend
 
-OFFLINE = "age1" + "q" * 58
+OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
 SITE = ["--domain=example.net", "--url=https://vault.example.net", "--email=admin@example.net"]
 
 

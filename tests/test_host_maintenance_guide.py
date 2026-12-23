@@ -187,7 +187,7 @@ class HostMutationBindingTests(unittest.TestCase):
             mock.patch.object(owner.storage, "verify"),
             mock.patch.object(owner.update_guard, "load", return_value=None),
             journal_probe(self.root / "restore-transaction.json"),
-            mock.patch.object(owner.runtime, "load_config", return_value=SimpleNamespace(offline_recovery_recipient="age1" + "a" * 58)),
+            mock.patch.object(owner.runtime, "load_config", return_value=SimpleNamespace(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8')),
             mock.patch.object(owner, "_host_lock", return_value=self.root / "lock"),
         )
         for patch in patches:

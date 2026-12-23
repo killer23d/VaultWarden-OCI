@@ -337,7 +337,7 @@ sudo ./setup.sh install \
   --accept-existing-filesystem --auto
 ```
 
-Replace the placeholders. For an approved **blank** device, use `--confirm-format` **instead of** `--accept-existing-filesystem`. A fully headless run without an offline recipient is deliberately rejected before installing or changing storage. Supplying a recipient never causes a new one to be silently substituted. The headless path does **not** open credential editors automatically; complete Step 5 yourself.
+Replace the placeholders. For an approved **blank** device, use `--confirm-format` **instead of** `--accept-existing-filesystem`. A fully headless run without an offline recipient is deliberately rejected before installing or changing storage. Supplying a recipient never causes a new one to be silently substituted. Setup checks the canonical lowercase native X25519 public recipient (Bech32 encoding, exact key length, checksum and padding, usable key type) before provisioning storage. Empty, malformed, noncanonical or unsupported recipients fail even in dry run. Obtain the public value from your actual off-host identity with `age-keygen -y`; syntax validation is not proof of private-key custody. The headless path does **not** open credential editors automatically; complete Step 5 yourself.
 
 **Dry run:** `--dry-run` checks host/inputs/devices without formatting, mounting or installing; a headless/`--auto` dry run still needs `--offline-recipient`.
 
