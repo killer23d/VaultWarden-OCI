@@ -180,6 +180,25 @@ real operator credentials were accessed or transmitted.
   migration, application database rollback/restore and changed-image upgrade
   qualification remain unperformed. A supported public predecessor is absent.
 
+## Exact-head CI reconciliation
+
+The initial submitted implementation tree
+`60854402a0d8e27cdbc74b97cf76f45ae2a78518` passed two independent
+source-archive rehearsals. Push CI run
+[51456170532](https://github.com/killer23d/VaultWarden-OCI/actions/runs/51456170532)
+passed native Ubuntu 26.04 ARM64 compatibility, real exact Vaultwarden
+image Admin credential behavior, real Docker origin packet isolation,
+Age/SOPS/rclone and AES-256 recovery-kit crypto, CrowdSec packaging and
+Ubuntu 26.04 compatibility/security integrations. Its quality-unit job
+reported an invalid reference to historical rc.35
+`826693a4c8a53c19094ff5694d3a55b1fa9d2d94` after the older host
+transition passed. The exact object was independently fetched from
+GitHub, with tree `37c577ea50801808d54eb17aaca5a1b519767562`.
+The workflow now fetches a missing historical fixture by its exact commit
+SHA and checks its identity, rather than skipping a test or substituting
+a moving branch. Reconcile the corrected commit's entire CI separately;
+the original failed check remains in the initial run record.
+
 ## Remaining gates and recommendation
 
 HOLD until the actual custom-build dependency gate passes on both target

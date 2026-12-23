@@ -36,6 +36,30 @@ jobs:
         run: python3 -m compileall -q vaultwarden_oci tests
       - name: Parse shell glue
         run: bash -n setup.sh dashboard.sh vaultwarden_oci/dashboard.sh tests/acceptance_edge_packet.sh .github/scripts/retry-command.sh
+      - name: Ensure immutable historical fixture commits are available
+        run: |
+          # A deleted development branch can make an accepted commit absent
+          # even in a full checkout. Fetch the exact historical object, never
+          # substitute a moving branch or skip a missing fixture.
+          for ref in \
+            e466153e0cc97a2dc6c3f6dc8a4bc8df857e6133 \
+            7c173c168d4fed7fb3f0398f944f3b256b9a584d \
+            76af92e2b45479afed1bcb406191a2cbee16bde1 \
+            826693a4c8a53c19094ff5694d3a55b1fa9d2d94 \
+            cf446b5138f0b5e7a606f296b67360f713b92e69 \
+            6ecbc7cb421d05cb4caee117e26a9fdf105a4550 \
+            34042a07dd3d981911d25ce766353eff12e1e0fa \
+            16961409bbc284799b3eecdd94a8a99faa520c06 \
+            053dbe1aa8a7556c842717672525fe4949356337 \
+            2df889a05a4d7814639030b6d8642821527c63f6 \
+            f03897d0ab73281acb8a254917533bf89b7bc096 \
+            79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7 \
+            ; do
+            if ! git cat-file -e "$ref^{commit}"; then
+              git fetch --no-tags origin "$ref"
+            fi
+            test "$(git rev-parse "$ref^{commit}")" = "$ref"
+          done
       - name: Historical compatibility transition and current predecessor update
         run: |
           transition_host="$(mktemp -d /tmp/vwoci-transition-host.XXXXXX)"
