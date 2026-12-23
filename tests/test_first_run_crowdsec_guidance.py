@@ -182,7 +182,7 @@ class FirstRunCrowdSecGuidanceTests(unittest.TestCase):
         rendered = output.getvalue()
         self.assertIn("activation=target-managed", rendered)
         self.assertIn("unit-file=disabled", rendered)
-        self.assertIn("next=monotonic/systemd-managed", rendered)
+        self.assertIn("next=unknown", rendered)
 
     def test_human_status_calls_unconfigured_operational_notifications_what_they_are(self) -> None:
         payload = {

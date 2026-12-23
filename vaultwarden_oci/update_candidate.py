@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from . import admin, cli, edge, predecessor_transition, restore_transaction, runtime, secrets
+from . import admin, cli, edge, predecessor_transition, release_artifact, restore_transaction, runtime, secrets
 from .update_versions import FrozenVersions, UpdateError, resolve_pinned_file
 
 PRESTART_FAILURE = 20
@@ -124,6 +124,23 @@ def _ensure_compose_features(runner=cli.run_command) -> None:
         raise UpdateError("Docker Compose with --no-build and --pull is required")
 
 
+def _require_candidate_admission(frozen: FrozenVersions) -> None:
+    """The first stable release is fresh-install-only, even for legacy callers.
+
+    Historical controllers can invoke this interface without authenticating the
+    candidate or checking the source-only predecessor policy. They also discard
+    that policy when freezing the source. No stable update is supported until a
+    future explicitly qualified controller/candidate admission protocol exists.
+    This is a candidate-side refusal, not independent artifact authentication.
+    """
+    base = frozen.project_version.split(".latest.", 1)[0]
+    if release_artifact.STABLE.fullmatch(base):
+        raise UpdateError(
+            "stable candidate updates are not supported by this release; "
+            "use a supported fresh installation and recovery"
+        )
+
+
 def prepare(
     versions_path: Path,
     render_root: Path,
@@ -132,6 +149,7 @@ def prepare(
 ) -> dict[str, object]:
     """Render/build/validate while the old application stack stays live."""
     frozen = resolve_pinned_file(versions_path)
+    _require_candidate_admission(frozen)
     _ensure_compose_features(runner)
     config = runtime.load_config()
     values = secrets.load(config.offline_recovery_recipient, runner=runner)
@@ -281,8 +299,9 @@ def activate(
 ) -> None:
     """Activate only resources rendered and validated by this candidate release."""
     frozen = resolve_pinned_file(versions_path)
-    manifest = _load_manifest(render_root)
     try:
+        _require_candidate_admission(frozen)
+        manifest = _load_manifest(render_root)
         if restore_transaction.pending():
             raise UpdateError("ordinary restore transaction unresolved; candidate activation blocked")
         if manifest.get("project_version") != frozen.project_version:

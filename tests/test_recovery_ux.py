@@ -16,8 +16,8 @@ from fixture_recovery_state import new_custody_paths
 from vaultwarden_oci import recovery, recovery_ux, sevenzip_secure, setup_frontend
 from vaultwarden_oci.cli import CommandResult
 
-OFFLINE = "age1" + "q" * 58
-OPERATIONAL = "age1" + "p" * 58
+OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+OPERATIONAL = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
 
 
 def command_result(argv, stdout="", code=0):
@@ -189,7 +189,7 @@ class RecoveryInventoryTests(unittest.TestCase):
                     {
                         "schema_version": 1,
                         "verified_objects": {
-                            str(artifact): {"verified_at": "2026-08-20T02:00:00Z", "size": 3}
+                            str(artifact): {"verified_at": "2026-08-20T02:00:00Z", "size": 3, "sha256": "a" * 64}
                         },
                     }
                 ),
@@ -225,7 +225,7 @@ class RecoveryInventoryTests(unittest.TestCase):
             paths.state_file.parent.mkdir(parents=True)
             nested_object = "bw-backup:bw-backup/pr372-b/deep/" + newer
             paths.state_file.write_text(
-                json.dumps({"verified_objects": {nested_object: {"verified_at": "2026-10-15T23:00:00Z", "size": 301}}}),
+                json.dumps({"schema_version": 1, "verified_objects": {nested_object: {"verified_at": "2026-10-15T23:00:00Z", "size": 301, "sha256": "a" * 64}}}),
                 encoding="utf-8",
             )
             with mock.patch.object(recovery, "list_remote", return_value=entries):
@@ -358,7 +358,7 @@ class OfflineIdentityAcquisitionTests(unittest.TestCase):
                 mock.patch.object(recovery_ux.getpass, "getpass", return_value="AGE-SECRET-KEY-1WRONG"),
                 mock.patch("sys.stdin.isatty", return_value=True),
                 mock.patch("sys.stdout.isatty", return_value=True),
-                mock.patch.object(recovery_ux.secrets, "derive_recipient", return_value="age1" + "z" * 58),
+                mock.patch.object(recovery_ux.secrets, "derive_recipient", return_value='age14mj7gp8ngpcvd3h84rlvqzylyrdl3c7kawe5v9q6g4n5ct0kjvyqnt5zrs'),
                 self.assertRaisesRegex(recovery_ux.RecoveryUXError, "does not match"),
             ):
                 with recovery_ux.acquire_offline_identity(
@@ -421,7 +421,7 @@ class OfflineIdentityAcquisitionTests(unittest.TestCase):
                 mock.patch("builtins.input", side_effect=lambda _="": next(answers)),
                 mock.patch("sys.stdin.isatty", return_value=True),
                 mock.patch("sys.stdout.isatty", return_value=True),
-                mock.patch.object(recovery_ux.secrets, "derive_recipient", return_value="age1" + "z" * 58),
+                mock.patch.object(recovery_ux.secrets, "derive_recipient", return_value='age14mj7gp8ngpcvd3h84rlvqzylyrdl3c7kawe5v9q6g4n5ct0kjvyqnt5zrs'),
                 self.assertRaisesRegex(recovery_ux.RecoveryUXError, "does not match"),
             ):
                 with recovery_ux.acquire_offline_identity(
@@ -1039,7 +1039,7 @@ class RecoveryKitTests(unittest.TestCase):
             offline = root / "wrong.age"
             offline.write_text("WRONG", encoding="utf-8")
             with (
-                mock.patch.object(recovery_ux.secrets, "derive_recipient", side_effect=[OPERATIONAL, "age1" + "z" * 58]),
+                mock.patch.object(recovery_ux.secrets, "derive_recipient", side_effect=[OPERATIONAL, 'age14mj7gp8ngpcvd3h84rlvqzylyrdl3c7kawe5v9q6g4n5ct0kjvyqnt5zrs']),
                 mock.patch.object(recovery_ux, "_seven") as seven,
                 self.assertRaisesRegex(recovery_ux.RecoveryUXError, "does not match"),
             ):

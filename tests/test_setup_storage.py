@@ -110,7 +110,7 @@ class StorageContractTests(unittest.TestCase):
 class SetupContractTests(unittest.TestCase):
     def test_domain_url_email_normalization_has_one_url_authority(self) -> None:
         host, url, email = setup._normalize("Example.COM.", "https://vault.example.com/", "admin@example.com")
-        self.assertEqual((host, url, email), ("vault.example.com", "https://vault.example.com", "admin@example.com")); self.assertNotIn("https://vault.example.com", setup._config_text(host, email, "age1" + "q" * 58))
+        self.assertEqual((host, url, email), ("vault.example.com", "https://vault.example.com", "admin@example.com")); self.assertNotIn("https://vault.example.com", setup._config_text(host, email, 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'))
 
     def test_setup_dependencies_install_and_verify_default_nano_editor(self) -> None:
         commands: list[tuple[str, ...]] = []
@@ -146,6 +146,7 @@ class SetupContractTests(unittest.TestCase):
             if command[:3] == ("apt-get", "install", "-y") and "ca-certificates" in command
         )
         self.assertIn("nano", package_install)
+        self.assertIn("python3-yaml", package_install)
         self.assertIn(("nano", "--version"), checks)
 
     def test_docker_source_uses_only_validated_supported_host_suite(self) -> None:
@@ -195,10 +196,10 @@ class SetupContractTests(unittest.TestCase):
         with self.assertRaisesRegex(setup.SetupError, "email"): setup._normalize("example.com", "https://vault.example.com", 'admin"@example.com')
 
     def test_generated_config_is_parsed_by_canonical_runtime_owner(self) -> None:
-        setup._validate_config_text(setup._config_text("vault.example.com", "admin@example.com", "age1" + "q" * 58))
+        setup._validate_config_text(setup._config_text("vault.example.com", "admin@example.com", 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'))
 
     def test_config_rerun_is_idempotent_and_does_not_overwrite_operator_changes(self) -> None:
-        offline = "age1" + "q" * 58
+        offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.toml"; desired = setup._config_text("vault.example.com", "admin@example.com", offline); path.write_text(desired)
             with mock.patch.object(setup, "CONFIG", path):
@@ -206,14 +207,14 @@ class SetupContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(setup.SetupError, "differs"): setup._ensure_config("vault.example.com", "admin@example.com", offline)
 
     def test_corrupt_existing_secrets_fail_rerun(self) -> None:
-        offline = "age1" + "q" * 58; operational = "age1" + "p" * 58
+        offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'; operational = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
         with tempfile.TemporaryDirectory() as directory:
             encrypted = Path(directory) / "secrets.sops.yaml"; encrypted.write_text("broken\n")
             with mock.patch.object(setup, "ENCRYPTED", encrypted), mock.patch.object(setup.secret_owner, "encrypted_recipients", side_effect=setup.secret_owner.SecretsError("bad metadata")):
                 with self.assertRaises(setup.secret_owner.SecretsError): setup._ensure_secret_start(operational, offline)
 
     def test_supported_operational_exceptions_use_fail_action_ui(self) -> None:
-        offline = "age1" + "q" * 58
+        offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
         argv = ["install", "--domain", "example.com", "--url", "https://vault.example.com", "--email", "admin@example.com", "--data-device", "/dev/vdb", "--offline-recipient", offline, "--accept-existing-filesystem", "--auto"]
         host = mock.Mock(distro="ubuntu", version="24.04", codename="noble", architecture="amd64")
         for exc in (setup.secret_owner.SecretsError("bad metadata"), setup.UpdateError("registry unavailable"), cli.LockBusyError("busy")):
@@ -223,7 +224,7 @@ class SetupContractTests(unittest.TestCase):
                 self.assertIn("FAIL", rendered); self.assertIn("ACTION", rendered)
 
     def test_secret_plaintext_is_stdin_only_not_argv(self) -> None:
-        offline = "age1" + "q" * 58; operational = "age1" + "p" * 58; captured = {}
+        offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'; operational = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'; captured = {}
         with tempfile.TemporaryDirectory() as directory:
             encrypted = Path(directory) / "secrets.sops.yaml"
             def fake_must(argv, label, input_text=None, env=None):

@@ -21,7 +21,7 @@ sudo vwctl handover
 
 Or use **Setup and readiness → Administrator handover**. This human-readable report selects fields from the installed version manifest and existing operational observations. It includes the configured Vault URL, platform, operational state, backup policy and receipt history, retention, scheduling and invocation evidence, optional notification readiness and Worker boot opt-in. It withholds raw diagnostics, keys, credentials, remote destinations and internal identifiers. Treat the Vault hostname itself as site information when sharing the report.
 
-Exit 0 means the selected local operational observation is OPERATIONAL with no blocking Doctor/runtime/storage/guard or identity problem; exit 1 reports attention, failure or incomplete observation. A successful report is not `readiness` PASS or a cryptographic/provider attestation. Historical receipts and current boot/source/dispatch evidence remain distinct. The standard backup cadence is not proof of effective override settings; use `vwctl timers` and review the actual systemd schedule when needed. No backup, DNS write, mail, configuration change or attestation is authorized by opening the report.
+Exit 0 means the selected local operational observation is OPERATIONAL with no blocking Doctor/runtime/storage/guard or identity problem; exit 1 reports attention, failure or incomplete observation. A successful report is not `readiness` PASS or a cryptographic/provider attestation. Historical receipts and current boot/source/dispatch evidence remain distinct. The standard backup cadence is not proof of effective override settings; use `vwctl timers` and review the actual systemd schedule when needed. NEXT uses the observed systemd calendar/monotonic deadline converted to UTC at inspection time; unavailable evidence is unknown, and wall-clock changes can change the displayed projection. No backup, DNS write, mail, configuration change or attestation is authorized by opening the report.
 
 ## Dashboard
 
@@ -690,14 +690,51 @@ A narrowly supported predecessor transition may print one additional pre-recover
 
 The broader host CrowdSec package/Hub/acquisition/firewall transition is not allowed to occur until the target-owned retry has created and verified the pre-update recovery point. An explicitly tested supported-predecessor transition may then install a host dependency required by the target appliance security/runtime contract. This is a narrow compatibility exception, not ordinary Ubuntu maintenance: it happens only after candidate prevalidation and verified recovery, does not include a kernel upgrade or reboot, and its host package/security-control changes are **forward-only state outside `.vwrec` rollback**. If later candidate activation fails and the application is coherently rolled back, the rollback restores application data, release selection, application systemd units, and update guard state; it does not uninstall or downgrade that compatibility dependency. Leave the retained host controls in place, require the predecessor to remain healthy with the Worker still local-only and Fail Open confirmed and the firewall still INPUT-only, then retry the same supported target update. Do not manually remove the dependency to make the host look like its pre-update package set.
 
-Explicit current-upstream discovery:
+### Public release compatibility and authenticity
 
-```bash
-sudo vwctl update check --use-latest
-sudo vwctl update apply --use-latest
-```
+The initial stable release supports **fresh installation only**. The authenticated
+`release-predecessors.json` matrix is deliberately empty. Historical prereleases,
+development snapshots and `*.latest.*` snapshots have no promised in-place
+public upgrade path, even where semantic version ordering would otherwise offer
+one. Preserve and independently verify a recovery artifact and use the supported
+fresh installation and recovery procedure; do not patch the old updater.
 
-`--use-latest` resolves supported mutable upstreams once to exact refs/digests and freezes them. It must never leave floating `latest` state. The update-check timer checks/notifies automatically; application **apply** remains operator-driven.
+Historical installed controllers may still offer a numerically newer stable
+release before understanding its policy. The first stable candidate itself
+refuses stable update preparation and activation (including stable-based
+`--use-latest` snapshots), before candidate-owned preparation operations.
+This does not retrospectively authenticate downloads or prevent arbitrary old
+controller behavior before the candidate interface is called. Never attempt a
+public upgrade from a historical snapshot. The candidate-side refusal is a
+fresh-install-only safeguard, not a substitute for the installed controller's
+independent artifact verification. A future explicitly supported transition
+must qualify both sides and implement candidate-side admission with the
+verified predecessor context; adding a matrix row alone is insufficient.
+
+For a future direct public update, the target must explicitly declare the stable
+predecessor version, architecture and SHA-256 fingerprint of its entire installed
+immutable release (canonical manifest, filenames, bytes, modes and directories).
+An absent or mismatched row is not eligible. ARM64 requires native validation;
+AMD64 remains best effort. A future declaration requires independent successful
+native transition and rollback evidence, including installed dependencies, prior
+controller and recovery compatibility. The updater refuses missing Python YAML
+support before pre-recovery candidate execution and does not install host
+packages automatically for this policy.
+
+The installed updater independently authenticates the newest stable release
+using the fixed project's GitHub HTTPS API. It requires an immutable release,
+a direct commit tag, a complete recomputed Git tree and exactly one uploaded
+`vaultwarden-oci-source.tar.gz` asset with an independently obtained SHA-256 and
+size. The complete archive inventory, modes and blobs must match that Git tree
+before extraction; no auto-generated tarball or fallback to an older release
+is accepted. The release commit, tree and archive digest are displayed with
+the plan. This is GitHub repository/platform trust, not an independent publisher
+signature.
+
+Public `vwctl update ... --use-latest` is not eligible under the tested
+predecessor policy. The explicit fresh-install `setup.sh --use-latest` choice
+and gated developer/test source freeze remain distinct. The update-check timer
+checks/notifies automatically; application **apply** remains operator-driven.
 
 **Expected success:** check reports a coherent candidate/no-update state; apply may stop at an explicitly described prerequisite/handoff boundary, and the final apply ends with exact active version plus healthy status/doctor. If the candidate reports a pre-existing Vaultwarden Admin config transition, existing Admin policy remains effective until the separate explicit reconciliation described above. **On failure:** follow the updater's recovery/rollback message; do not manually repoint either `current` or `/usr/local/bin/vwctl`. If a supported compatibility dependency was already installed, do not manually remove it after application rollback; verify predecessor health and retry the supported target update.
 

@@ -16,9 +16,9 @@ from unittest import mock
 from vaultwarden_oci import recovery, secrets
 from vaultwarden_oci.cli import CommandResult
 
-OFFLINE = "age1" + "q" * 58
-OPERATIONAL = "age1" + "p" * 58
-NEW_OPERATIONAL = "age1" + "n" * 58
+OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+OPERATIONAL = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
+NEW_OPERATIONAL = 'age1a4y5rcg3c5f8cv7lr3veres09yqzujzf2au2jcnsp557w52cjfysupeg89'
 AGE_HEADER = b"age-encryption.org/v1\n"
 VALUES = {
     "cloudflare_api_token": "A" * 40,
@@ -282,7 +282,9 @@ class RecoveryIntegrationTests(unittest.TestCase):
                     "schema_version": 1,
                     "offsite": {
                         "verified_at": "2026-10-15T22:18:52Z",
-                        "remote_object": "offsite:recovery/previous.vwrec",
+                        "remote_object": "offsite:recovery/recovery-20261015T221852Z-previous.vwrec",
+                        "sha256": "a" * 64,
+                        "size": 123,
                     },
                 }), encoding="utf-8",
             )

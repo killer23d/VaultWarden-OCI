@@ -24,8 +24,18 @@ OPTIONAL = ("vaultwarden_admin_token",)
 # operations; never materialized into the Vaultwarden/Caddy secret mounts.
 TRANSIENT_ONLY = ("cloudflare_remediation_token", "email_api_token", "admin_basic_auth_password")
 DERIVED = ("admin_basic_auth_hash",)
-_RECIPIENT = re.compile(r"^age1[0-9a-z]{50,70}$")
-_RECIPIENT_LINE = re.compile(r"^\s*-?\s*recipient:\s*(age1[0-9a-z]{50,70})\s*$")
+# Canonical native Age X25519 recipients use Bech32 (not Bech32m):
+# HRP "age", 32 bytes in 52 five-bit groups, six checksum characters.
+_BECH32_ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+_BECH32_GENERATORS = (0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3)
+_X25519_FIELD = 2**255 - 19
+# Canonical low-order Montgomery u coordinates cannot establish an Age
+# encryption shared secret. Noncanonical aliases are rejected independently.
+_X25519_LOW_ORDER = {
+    0, 1, _X25519_FIELD - 1,
+    int.from_bytes(bytes.fromhex("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"), "little"),
+    int.from_bytes(bytes.fromhex("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157"), "little"),
+}
 # Keep this validation aligned with pinned caddy-dns/cloudflare v0.2.4. The
 # plugin includes a rejected token in its provisioning error, so malformed
 # values must be rejected here before Caddy can log them.
@@ -53,8 +63,37 @@ Runner = Callable[..., CommandResult]
 
 
 def validate_recipient(value: str) -> str:
-    if not _RECIPIENT.fullmatch(value):
-        raise SecretsError("offline recovery recipient must be an Age X25519 recipient")
+    """Validate the canonical public X25519 recipient without external tools.
+
+    Do not include rejected input in diagnostics: it may be private key material.
+    This validates the public key encoding, not possession of its private key.
+    """
+    error = "offline recovery recipient must be a valid canonical Age X25519 public recipient"
+    if not isinstance(value, str) or len(value) != 62 or not value.startswith("age1"):
+        raise SecretsError(error)
+    try:
+        groups = [_BECH32_ALPHABET.index(char) for char in value[4:]]
+    except ValueError:
+        raise SecretsError(error) from None
+
+    checksum = 1
+    hrp = "age"
+    for group in [*(ord(c) >> 5 for c in hrp), 0, *(ord(c) & 31 for c in hrp), *groups]:
+        top = checksum >> 25
+        checksum = ((checksum & 0x1FFFFFF) << 5) ^ group
+        for bit, generator in enumerate(_BECH32_GENERATORS):
+            if (top >> bit) & 1:
+                checksum ^= generator
+    if checksum != 1 or groups[51] & 0x0F:
+        raise SecretsError(error)
+
+    # Exactly 32 bytes and four zero padding bits (already checked).
+    key = 0
+    for group in groups[:52]:
+        key = (key << 5) | group
+    coordinate = int.from_bytes((key >> 4).to_bytes(32, "big"), "little")
+    if coordinate >= _X25519_FIELD or coordinate in _X25519_LOW_ORDER:
+        raise SecretsError(error)
     return value
 
 
@@ -133,28 +172,50 @@ def ensure_runtime(
 
 
 def _recipients(path: Path) -> set[str]:
+    """Parse only authoritative SOPS Age metadata using Ubuntu PyYAML.
+
+    Reject aliases, duplicate mapping keys, duplicate recipients and multiple
+    documents; never infer custody from application data or reserialize the
+    encrypted document.
+    """
+    try:
+        import yaml
+    except ImportError as exc:
+        raise SecretsError("structured SOPS metadata parser is unavailable") from exc
+
+    class MetadataLoader(yaml.SafeLoader):
+        def compose_node(self, parent, index):
+            if self.check_event(yaml.AliasEvent) or getattr(self.peek_event(), "anchor", None) is not None:
+                raise yaml.YAMLError("aliases are not supported")
+            return super().compose_node(parent, index)
+
+        def construct_mapping(self, node, deep=False):
+            result = {}
+            for key_node, value_node in node.value:
+                key = self.construct_object(key_node, deep=deep)
+                if not isinstance(key, str) or key in result:
+                    raise yaml.YAMLError("ambiguous mapping key")
+                result[key] = self.construct_object(value_node, deep=deep)
+            return result
+
     try:
         text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as exc:
-        raise SecretsError(f"cannot read encrypted secrets metadata: {exc}") from exc
+        payload = yaml.load(text, Loader=MetadataLoader)
+    except (OSError, UnicodeError, yaml.YAMLError, ValueError, RecursionError) as exc:
+        raise SecretsError("cannot inspect encrypted SOPS recipient metadata") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("sops"), dict):
+        raise SecretsError("encrypted document has no supported SOPS metadata")
+    age = payload["sops"].get("age")
+    if not isinstance(age, list) or not age:
+        raise SecretsError("encrypted document has no supported SOPS Age recipient list")
     found: set[str] = set()
-    try:
-        payload = json.loads(text)
-    except json.JSONDecodeError:
-        payload = None
-    if isinstance(payload, dict):
-        sops = payload.get("sops")
-        age = sops.get("age") if isinstance(sops, dict) else None
-        if isinstance(age, list):
-            for item in age:
-                if isinstance(item, dict) and isinstance(item.get("recipient"), str):
-                    found.add(item["recipient"])
-    if found:
-        return found
-    for line in text.splitlines():
-        match = _RECIPIENT_LINE.fullmatch(line)
-        if match:
-            found.add(match.group(1))
+    for item in age:
+        if not isinstance(item, dict) or not isinstance(item.get("recipient"), str):
+            raise SecretsError("invalid SOPS Age recipient metadata")
+        recipient = validate_recipient(item["recipient"])
+        if recipient in found:
+            raise SecretsError("duplicate SOPS Age recipient metadata")
+        found.add(recipient)
     return found
 
 
@@ -275,6 +336,8 @@ def edit_encrypted(
             raise SecretsError("ordinary restore transaction unresolved; reconcile before editing secrets")
         if original.is_symlink() or not original.is_file():
             raise SecretsError(f"encrypted secrets are not a regular file: {original}")
+        _secure_file(original, os.geteuid())
+        original_recipients = encrypted_recipients(original)
         descriptor, name = tempfile.mkstemp(
             prefix=".secrets-edit-",
             suffix=".sops.yaml",
@@ -300,6 +363,8 @@ def edit_encrypted(
                     f"SOPS editor exited with status {completed.returncode}; original secrets were not changed"
                 )
             validate_encrypted(offline, paths=candidate_paths)
+            if encrypted_recipients(candidate) != original_recipients:
+                raise SecretsError("SOPS edit changed recovery recipients; original secrets were not changed")
             durability.fsync_file(candidate)
             durability.replace(candidate, original)
             os.chmod(original, 0o600)

@@ -11,8 +11,8 @@ from unittest import mock
 from vaultwarden_oci import admin, runtime, secrets
 from vaultwarden_oci.cli import CommandResult, DoctorCheck
 
-OFFLINE = "age1" + "q" * 58
-OPERATIONAL = "age1" + "p" * 58
+OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+OPERATIONAL = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
 ADMIN_PHC = "$argon2id$v=19$m=65540,t=3,p=4$c2FsdA$YWJjZA"
 VALUES = {
     "cloudflare_api_token": "A" * 40,

@@ -88,7 +88,7 @@ class SupportBundleRedactionRegressionTests(unittest.TestCase):
                 mock.patch("vaultwarden_oci.operations.os.geteuid", return_value=0),
                 mock.patch(
                     "vaultwarden_oci.operations.runtime.load_config",
-                    return_value=mock.Mock(offline_recovery_recipient="age1" + "q" * 58),
+                    return_value=mock.Mock(offline_recovery_recipient='age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'),
                 ),
                 mock.patch("vaultwarden_oci.operations.secrets.load", return_value=loaded),
                 mock.patch("vaultwarden_oci.operations.status_payload", return_value=self.base_status()),

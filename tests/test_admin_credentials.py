@@ -65,14 +65,15 @@ class AdminCredentialTests(unittest.TestCase):
             return_value=admin_values("abc"),
         ):
             with self.assertRaisesRegex(secrets.SecretsError, "8-256 printable characters"):
-                secrets.validate_encrypted("age1" + "a" * 58)
+                secrets.validate_encrypted('age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8')
 
     def test_sops_edit_does_not_commit_admin_source_rejected_by_runtime(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             encrypted = root / "secrets.sops.yaml"
             age_key = root / "age-key.txt"
-            encrypted.write_text("stable-encrypted", encoding="utf-8")
+            encrypted.write_text(("value: stable-encrypted\nsops:\n  age:\n    - recipient: age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8\n"), encoding="utf-8")
+            encrypted.chmod(0o600)
             age_key.write_text("AGE-SECRET-KEY-TEST", encoding="utf-8")
             paths = secrets.SecretPaths(
                 encrypted=encrypted,
@@ -83,7 +84,7 @@ class AdminCredentialTests(unittest.TestCase):
             )
 
             def editor(argv, check=False, env=None):
-                Path(argv[-1]).write_text("candidate-encrypted", encoding="utf-8")
+                Path(argv[-1]).write_text(("value: candidate-encrypted\nsops:\n  age:\n    - recipient: age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8\n"), encoding="utf-8")
                 return mock.Mock(returncode=0)
 
             with (
@@ -95,13 +96,13 @@ class AdminCredentialTests(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(secrets.SecretsError, "8-256 printable characters"):
                     secrets.edit_encrypted(
-                        "age1" + "a" * 58,
+                        'age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8',
                         paths=paths,
                         editor=("sops",),
                         lock_path=root / "lock",
                     )
 
-            self.assertEqual(encrypted.read_text(encoding="utf-8"), "stable-encrypted")
+            self.assertEqual(encrypted.read_text(encoding="utf-8"), ("value: stable-encrypted\nsops:\n  age:\n    - recipient: age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8\n"))
 
     def test_vaultwarden_phc_uses_constrained_tty_without_secret_in_argv(self) -> None:
         password = "correct-horse-battery-staple"

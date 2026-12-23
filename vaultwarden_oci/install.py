@@ -73,7 +73,7 @@ acme_email = "admin@vault.invalid"
 
 [secrets]
 # Public recipient for a distinct offline recovery Age identity. Keep its private key off-host.
-offline_recovery_recipient = "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+offline_recovery_recipient = "REPLACE_WITH_YOUR_AGE_PUBLIC_RECIPIENT"
 
 [vaultwarden]
 signups_allowed = false

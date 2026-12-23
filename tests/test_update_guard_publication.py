@@ -88,7 +88,7 @@ class GuardPublicationOrderingTests(unittest.TestCase):
                 mock.patch.object(
                     update_appliance,
                     "_preflight",
-                    return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58),
+                    return_value=mock.Mock(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8'),
                 ),
                 mock.patch.object(
                     update,
@@ -182,7 +182,7 @@ class GuardPublicationOrderingTests(unittest.TestCase):
                 with (
                     mock.patch.object(install, "_frozen_source", exact_source),
                     mock.patch.object(update, "_validate_source"),
-                    mock.patch.object(update_appliance, "_preflight", return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58)),
+                    mock.patch.object(update_appliance, "_preflight", return_value=mock.Mock(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8')),
                     mock.patch.object(update, "_gate_current"),
                     mock.patch.object(install, "stage_release") as stage,
                     mock.patch.object(update_appliance, "_engage_transaction_guard") as engage,

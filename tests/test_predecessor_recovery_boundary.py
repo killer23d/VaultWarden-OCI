@@ -78,7 +78,7 @@ class PredecessorRecoveryBoundaryTests(unittest.TestCase):
                 mock.patch.object(
                     update_appliance,
                     "_preflight",
-                    return_value=mock.Mock(offline_recovery_recipient="age1" + "q" * 58),
+                    return_value=mock.Mock(offline_recovery_recipient='age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'),
                 ) as preflight,
                 mock.patch.object(install, "stage_release") as stage,
                 mock.patch.object(update_appliance.update_guard, "engage") as guard,

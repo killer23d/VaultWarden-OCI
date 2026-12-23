@@ -9,7 +9,7 @@ from unittest import mock
 
 from vaultwarden_oci import edge, runtime, secrets
 
-OFFLINE = "age1" + "q" * 58
+OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
 
 
 def versions_text() -> str:

@@ -133,7 +133,7 @@ class InterruptedApplyTests(unittest.TestCase):
                 mock.patch.object(
                     update_appliance,
                     "_preflight",
-                    return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58),
+                    return_value=mock.Mock(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8'),
                 ),
                 mock.patch.object(
                     update,
@@ -209,7 +209,7 @@ class InterruptedApplyTests(unittest.TestCase):
                 mock.patch.object(
                     update_appliance,
                     "_preflight",
-                    return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58),
+                    return_value=mock.Mock(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8'),
                 ),
                 mock.patch.object(
                     update,
@@ -275,7 +275,7 @@ class InterruptedApplyTests(unittest.TestCase):
                 mock.patch.object(
                     update_appliance,
                     "_preflight",
-                    return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58),
+                    return_value=mock.Mock(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8'),
                 ),
                 mock.patch.object(update, "_current", side_effect=current),
                 mock.patch.object(update, "_gate_current"),

@@ -252,7 +252,7 @@ class VwctlUnitTests(unittest.TestCase):
     def _notification_doctor_checks(self, notifications_toml: str) -> dict[str, cli.DoctorCheck]:
         from vaultwarden_oci import edge, recovery, runtime
 
-        recipient = "age1" + "q" * 58
+        recipient = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config = root / "config.toml"
@@ -378,7 +378,7 @@ class VwctlIntegrationTests(unittest.TestCase):
                 self.assertIn("--use-latest", result.stdout)
 
     def test_config_validate_rejects_plaintext_secret_fields(self) -> None:
-        recipient = "age1" + "q" * 58
+        recipient = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "config.toml"
             config.write_text(

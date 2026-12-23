@@ -497,38 +497,89 @@ def _verify_age_artifact(path: Path) -> None:
 
 
 def _atomic_json(path: Path, payload: Mapping[str, object]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.parent / f".{path.name}.{os.getpid()}.tmp"
+    durability.atomic_write(path, (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8"), 0o600)
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate recovery state key")
+        result[key] = value
+    return result
+
+
+def _read_state_bytes(path: Path) -> bytes | None:
     try:
-        fd = os.open(
-            tmp,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
-            0o600,
-        )
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2, sort_keys=True)
-            handle.write("\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp, path)
-        os.chmod(path, 0o600)
-    except Exception:
-        tmp.unlink(missing_ok=True)
-        raise
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise RecoveryError("recovery state is not a regular file")
+        return handle.read()
+
+
+def _decode_state(raw: bytes | None) -> dict[str, object]:
+    if raw is None:
+        return {"schema_version": 1}
+    try:
+        state = json.loads(raw, object_pairs_hook=_unique_object)
+    except (UnicodeError, ValueError, RecursionError):
+        return {"schema_version": 1, "state_error": "unreadable recovery state"}
+    if not isinstance(state, dict):
+        return {"schema_version": 1, "state_error": "invalid recovery state"}
+    if "schema_version" in state and (type(state["schema_version"]) is not int or state["schema_version"] != 1):
+        raise RecoveryError("unsupported recovery state schema; original evidence retained")
+    if "schema_version" not in state or state.get("state_error"):
+        return {"schema_version": 1, "state_error": "invalid recovery state"}
+    return state
 
 
 def _load_state(path: Path) -> dict[str, object]:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {"schema_version": 1}
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return {"schema_version": 1, "state_error": "unreadable recovery state"}
-    return value if isinstance(value, dict) else {"schema_version": 1, "state_error": "invalid recovery state"}
+        return _decode_state(_read_state_bytes(path))
+    except (OSError, RecoveryError):
+        return {"schema_version": 1, "state_error": "unavailable or unsupported recovery state"}
 
 
-def _record_local(paths: RecoveryPaths, verified: VerifiedRecovery) -> None:
-    state = _load_state(paths.state_file)
+def _state_for_write(path: Path, *, check_storage: Callable[[], None] = lambda: None) -> dict[str, object]:
+    """Read fresh state under the common mutation lock, preserving invalid bytes."""
+    check_storage()
+    raw = _read_state_bytes(path)
+    state = _decode_state(raw)
+    malformed = bool(state.get("state_error"))
+    for key in ("local", "offsite", "verified_objects"):
+        if key in state and not isinstance(state[key], dict):
+            malformed = True
+            del state[key]
+    for key in ("local", "offsite"):
+        if key in state and not valid_receipt_metadata(state[key]):
+            malformed = True
+    objects = state.get("verified_objects")
+    if isinstance(objects, dict) and any(not valid_receipt_metadata(item) for item in objects.values()):
+        malformed = True
+    if malformed:
+        assert raw is not None
+        saved = path.with_name(path.name + ".invalid-" + hashlib.sha256(raw).hexdigest())
+        check_storage()
+        existing = _read_state_bytes(saved)
+        if existing is None:
+            durability.atomic_write(saved, raw, 0o600)
+        else:
+            info = saved.lstat()
+            if existing != raw or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600:
+                raise RecoveryError("malformed recovery evidence archive conflicts; original retained")
+            durability.fsync_file_and_parent(saved)
+        check_storage()
+        if state.get("state_error"):
+            return {"schema_version": 1}
+    return state
+
+
+def _record_local(paths: RecoveryPaths, verified: VerifiedRecovery, *, check_storage: Callable[[], None] | None = None) -> None:
+    check_storage = check_storage or _retention_gate(paths)
+    state = _state_for_write(paths.state_file, check_storage=check_storage)
     state.update(
         {
             "schema_version": 1,
@@ -541,11 +592,13 @@ def _record_local(paths: RecoveryPaths, verified: VerifiedRecovery) -> None:
             },
         }
     )
+    check_storage()
     _atomic_json(paths.state_file, state)
 
 
-def _record_offsite(paths: RecoveryPaths, *, remote_object: str, verified: VerifiedRecovery) -> None:
-    state = _load_state(paths.state_file)
+def _record_offsite(paths: RecoveryPaths, *, remote_object: str, verified: VerifiedRecovery, check_storage: Callable[[], None] | None = None) -> None:
+    check_storage = check_storage or _retention_gate(paths)
+    state = _state_for_write(paths.state_file, check_storage=check_storage)
     state.update(
         {
             "schema_version": 1,
@@ -557,6 +610,7 @@ def _record_offsite(paths: RecoveryPaths, *, remote_object: str, verified: Verif
             },
         }
     )
+    check_storage()
     _atomic_json(paths.state_file, state)
 
 
@@ -677,12 +731,12 @@ def create_recovery(
                 f"verified recovery artifact {verified.artifact} was created, but {exc}"
             ) from exc
         check_storage()
-        _record_local(paths, verified)
+        _record_local(paths, verified, check_storage=check_storage)
         if remote:
             try:
                 remote_object = publish_offsite(verified, remote, paths=paths, runner=runner)
                 check_storage()
-                _record_offsite(paths, remote_object=remote_object, verified=verified)
+                _record_offsite(paths, remote_object=remote_object, verified=verified, check_storage=check_storage)
             except (RecoveryError, OSError) as exc:
                 raise RecoveryError(
                     f"offsite publication failed; verified local backup is retained at "
@@ -1511,6 +1565,26 @@ def prune_remote(
     return decision
 
 
+def _valid_receipt_time(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.tzinfo is not None and parsed <= datetime.now(timezone.utc)
+    except (ValueError, OverflowError):
+        return False
+
+
+def valid_receipt_metadata(receipt: object) -> bool:
+    return (
+        isinstance(receipt, dict)
+        and _valid_receipt_time(receipt.get("verified_at"))
+        and isinstance(receipt.get("sha256"), str)
+        and re.fullmatch(r"[0-9a-f]{64}", receipt["sha256"]) is not None
+        and type(receipt.get("size")) is int and receipt["size"] > 0
+    )
+
+
 def backup_receipt_evidence(
     remote: str | None,
     paths: RecoveryPaths = RecoveryPaths(),
@@ -1536,12 +1610,10 @@ def backup_receipt_evidence(
         if not isinstance(receipt, dict):
             continue
         when, location = receipt.get("verified_at"), receipt.get(location_key)
-        digest, size = receipt.get("sha256"), receipt.get("size")
+        size = receipt.get("size")
         if not (
-            isinstance(when, str) and when
+            valid_receipt_metadata(receipt)
             and isinstance(location, str) and location
-            and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)
-            and isinstance(size, int) and not isinstance(size, bool) and size > 0
         ):
             continue
         row["verified_at"] = when
@@ -1576,20 +1648,19 @@ def backup_receipt_evidence(
 
 def status_rows(paths: RecoveryPaths = RecoveryPaths()) -> list[dict[str, str]]:
     state = _load_state(paths.state_file)
+    evidence = backup_receipt_evidence(None, paths, state=state)
     rows: list[dict[str, str]] = []
-    for key in ("local", "offsite"):
+    for key, location_key in (("local", "artifact"), ("offsite", "remote_object")):
         value = state.get(key)
-        if isinstance(value, dict) and isinstance(value.get("verified_at"), str):
-            rows.append(
-                {
-                    "kind": key,
-                    "state": "verified",
-                    "verified_at": str(value["verified_at"]),
-                    "location": str(value.get("artifact") or value.get("remote_object") or "-"),
-                }
-            )
-        else:
-            rows.append({"kind": key, "state": "none", "verified_at": "-", "location": "-"})
+        row = evidence[key]
+        status = str(row["state"])
+        location = value.get(location_key) if isinstance(value, dict) else None
+        rows.append({
+            "kind": key,
+            "state": "none" if status == "never_verified" else status,
+            "verified_at": str(row["verified_at"] or "-"),
+            "location": location if isinstance(location, str) and status == "verified" else "-",
+        })
     return rows
 
 

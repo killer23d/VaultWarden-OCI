@@ -124,7 +124,7 @@ class InstallLayoutTests(unittest.TestCase):
             backups = install.Layout(root).path(recovery.BACKUP_DIR)
             artifact = root / "offhost.vwrec"
             artifact.write_bytes(b"fixture")
-            paths = recovery.RecoveryPaths(backups=backups, state_file=root / "history")
+            paths = recovery.RecoveryPaths(backups=backups, state_file=root / "history", lock=root / "run/lock")
             for record in (True, False):
                 with mock.patch.object(recovery, "_decrypt_and_validate",
                                        side_effect=recovery.RecoveryError("decrypt reached")):

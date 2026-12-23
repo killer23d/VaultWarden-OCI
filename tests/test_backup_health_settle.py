@@ -357,7 +357,7 @@ class BackupHealthSettleTests(unittest.TestCase):
                     recovery.RecoveryError,
                     "verified recovery artifact .* was created",
                 ):
-                    recovery.create_recovery("age1" + "q" * 58, paths=paths, runner=runner)
+                    recovery.create_recovery('age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y', paths=paths, runner=runner)
 
             artifacts = list(paths.backups.glob("*.vwrec"))
             self.assertEqual(len(artifacts), 1)

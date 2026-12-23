@@ -167,7 +167,7 @@ class TransactionOrderTests(unittest.TestCase):
             with (
                 mock.patch.object(install, "_frozen_source", exact_source),
                 mock.patch.object(update, "_validate_source"),
-                mock.patch.object(update_appliance, "_preflight", side_effect=lambda *_a, **_k: events.append("prestage") or mock.Mock(offline_recovery_recipient="age1" + "a" * 58)),
+                mock.patch.object(update_appliance, "_preflight", side_effect=lambda *_a, **_k: events.append("prestage") or mock.Mock(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8')),
                 mock.patch.object(update, "_current", side_effect=current),
                 mock.patch.object(install, "ensure_lock_path", return_value=temp / "lock"),
                 mock.patch.object(cli, "mutation_lock", return_value=contextlib.nullcontext()),
@@ -202,7 +202,7 @@ class TransactionOrderTests(unittest.TestCase):
             with (
                 mock.patch.object(install, "_frozen_source", exact_source),
                 mock.patch.object(update, "_validate_source"),
-                mock.patch.object(update_appliance, "_preflight", return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58)),
+                mock.patch.object(update_appliance, "_preflight", return_value=mock.Mock(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8')),
                 mock.patch.object(update, "_current", return_value=(Path("releases/1.0.0"), "1.0.0", temp / "old")),
                 mock.patch.object(install, "stage_release") as stage,
             ):
@@ -231,7 +231,7 @@ class TransactionOrderTests(unittest.TestCase):
             with (
                 mock.patch.object(install, "_frozen_source", exact_source),
                 mock.patch.object(update, "_validate_source"),
-                mock.patch.object(update_appliance, "_preflight", return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58)),
+                mock.patch.object(update_appliance, "_preflight", return_value=mock.Mock(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8')),
                 mock.patch.object(update, "_current", return_value=(Path("releases/1.0.0"), "1.0.0", old)),
                 mock.patch.object(install, "ensure_lock_path", return_value=temp / "lock"),
                 mock.patch.object(cli, "mutation_lock", return_value=contextlib.nullcontext()),
@@ -284,7 +284,7 @@ class SchedulerAndHostTests(unittest.TestCase):
                 mock.patch.object(update_appliance.os, "geteuid", return_value=0),
                 mock.patch.object(update_appliance, "host_upgrade_identity", return_value=("/release", "config")),
                 mock.patch.object(update_appliance.storage, "verify"),
-                mock.patch.object(update_appliance.runtime, "load_config", return_value=mock.Mock(offline_recovery_recipient="age1" + "a" * 58)),
+                mock.patch.object(update_appliance.runtime, "load_config", return_value=mock.Mock(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8')),
                 mock.patch.object(update_appliance.recovery, "create_recovery", return_value=verified),
                 mock.patch.object(update_appliance, "_host_lock", return_value=temp / "test-lock"),
                 mock.patch.object(update_appliance.cli, "mutation_lock", return_value=contextlib.nullcontext()),

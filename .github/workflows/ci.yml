@@ -15,8 +15,23 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
+      - name: Install native structured YAML parser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml
+          python3 -c 'import yaml; print(yaml.__version__)'
       - name: Verify Python 3.12
         run: python3 -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.version'
+      - name: Rehearse exact source release artifact (no publication)
+        run: |
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          commit="$(git rev-parse HEAD)"
+          tree="$(git rev-parse HEAD^{tree})"
+          PYTHONDONTWRITEBYTECODE=1 python3 -B .github/scripts/build-source-release.py --commit "$commit" --tree "$tree" --output "$work/first"
+          PYTHONDONTWRITEBYTECODE=1 python3 -B .github/scripts/build-source-release.py --commit "$commit" --tree "$tree" --output "$work/second"
+          cmp "$work/first/vaultwarden-oci-source.tar.gz" "$work/second/vaultwarden-oci-source.tar.gz"
+          cmp "$work/first/source-release-evidence.json" "$work/second/source-release-evidence.json"
       - name: Compile Python
         run: python3 -m compileall -q vaultwarden_oci tests
       - name: Parse shell glue
@@ -57,9 +72,8 @@ jobs:
           PYTHONPATH=/tmp/vwoci-transition-predecessor python3 /tmp/vwoci-transition-candidate/tests/acceptance_previous_update.py install-previous /tmp/vwoci-transition-predecessor "$transition_handoff_host"
           PYTHONPATH=/tmp/vwoci-transition-candidate python3 /tmp/vwoci-transition-candidate/tests/acceptance_predecessor_controller_handoff.py /tmp/vwoci-transition-candidate "$transition_handoff_host"
 
-          # Separately prove the exact accepted rc.25 predecessor can update to
-          # this candidate. The preserved baseline branch is not the current
-          # supported predecessor. Advance this pin only with acceptance of a
+          # Separately exercise the historical rc.25 developer-source update
+          # against this candidate. This does not qualify any public predecessor. Advance this pin only with acceptance of a
           # new predecessor, never by guessing from a moving branch. Documentation-
           # only and other non-release changes intentionally retain the same
           # versions.toml project version and therefore have no distinct release
@@ -134,6 +148,15 @@ jobs:
               PYTHONPATH="$work/predecessor" python3 "$correction_source/tests/acceptance_previous_update.py" install-previous "$work/predecessor" "$work/success"
               PYTHONPATH="$work/predecessor" python3 "$correction_source/tests/acceptance_previous_update_success.py" "$correction_source" "$work/success"
             )
+          done
+      - name: Historical installed-controller stable admission
+        run: |
+          work="$(mktemp -d)"
+          trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
+          for ref in 2df889a05a4d7814639030b6d8642821527c63f6 f03897d0ab73281acb8a254917533bf89b7bc096 79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7; do
+            mkdir "$work/$ref"
+            git archive "$ref" | tar -x -C "$work/$ref"
+            PYTHONPATH="$work/$ref" python3 -B tests/acceptance_legacy_stable_admission.py "$PWD" "$work/$ref"
           done
       - name: Unit and bounded integration suite
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
@@ -274,6 +297,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install native structured YAML parser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml
+          python3 -c 'import yaml; print(yaml.__version__)'
       - name: Verify Resolute native runtime
         run: |
           . /etc/os-release
@@ -394,6 +422,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install native structured YAML parser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml
+          python3 -c 'import yaml; print(yaml.__version__)'
       - name: Install pinned recovery tools
         run: |
           sudo apt-get update
@@ -402,6 +435,8 @@ jobs:
           curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 -o /tmp/sops
           echo "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b  /tmp/sops" | sha256sum --check --status
           sudo install -m 755 /tmp/sops /usr/local/bin/sops
+      - name: Actual native Age and pinned SOPS recipient boundary
+        run: python3 tests/acceptance_age_recipient_crypto.py
       - name: Real Age SOPS rclone recovery path
         run: python3 tests/acceptance_recovery_crypto.py
       - name: Real AES-256 recovery-kit ZIP path
