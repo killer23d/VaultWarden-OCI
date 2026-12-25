@@ -9,14 +9,20 @@ out=$(realpath "$out")
 work=$(mktemp -d)
 cid=
 cleanup() {
-    local rc=$?
+    local rc=$? manifest_rc=0 cleanup_rc=0
     trap - EXIT
     set +e
+    printf '%s\n' "$rc" >"$out/primary-exit.txt"
     if [[ -n "$cid" ]]; then docker rm "$cid" >/dev/null 2>&1; fi
     # Scope permission repair to our own private disposable workspace.
-    find "$work" -xdev -type d -user "$(id -u)" -exec chmod u+w {} + 2>/dev/null
-    if rm -rf -- "$work"; then echo CI_SCAN_CLEANUP=PASS; else echo CI_SCAN_CLEANUP=FAIL; fi
-    exit "$rc"
+    find "$work" -xdev -type d -user "$(id -u)" -exec chmod u+rwx {} + 2>/dev/null
+    rm -rf -- "$work" || cleanup_rc=1
+    printf '%s\n' "$cleanup_rc" >"$out/cleanup-exit.txt"
+    (cd "$out"; find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS && sha256sum -c --strict SHA256SUMS --quiet) || manifest_rc=1
+    echo "CI_SCAN_PRIMARY_EXIT=$rc CLEANUP_EXIT=$cleanup_rc MANIFEST_EXIT=$manifest_rc"
+    if ((rc)); then exit "$rc"; fi
+    if ((cleanup_rc || manifest_rc)); then exit 1; fi
+    exit 0
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -31,7 +37,10 @@ case "$arch" in
     *) echo "Unsupported image architecture"; exit 1 ;;
 esac
 docker image save --output "$work/image.tar" "$id"
-python3 tests/acceptance_image_identity.py "$work/image.tar" "$id" "$layers" "$arch" "$out/archive-identity.json"
+printf '%s\n' "$id" >"$out/docker-image-id.txt"
+printf '%s\n' "$layers" >"$out/docker-rootfs-diffids.json"
+docker version --format '{{.Server.Version}}' >"$out/docker-server-version.txt"
+python3 tests/acceptance_image_identity.py "$work/image.tar" "$id" "$layers" "$arch" "$out/archive-identity.json" 2>&1 | tee "$out/archive-identity.log"
 cid=$(docker create "$id")
 docker cp "$cid:/usr/bin/caddy" "$work/caddy"
 docker rm "$cid" >/dev/null
@@ -83,4 +92,3 @@ printf '%s\n' "$asset $sum" >"$out/trivy-asset.txt"
     --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --no-progress --timeout 10m \
     --output "$out/trivy.json" --input "$work/image.tar"
 python3 tests/acceptance_image_identity.py "$work/image.tar" "$id" "$layers" "$arch" "$out/archive-identity.json" --scan "$out/trivy.json"
-(cd "$out"; find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS; sha256sum -c SHA256SUMS --quiet)

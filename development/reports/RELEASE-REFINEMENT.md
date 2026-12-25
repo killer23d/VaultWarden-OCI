@@ -323,3 +323,31 @@ and reboot remain independently bounded, not a project update transaction.
 
 Do not deploy, merge, tag or publish. The first stable release still has
 no supported public in-place update predecessor.
+
+### Hosted J1E identity follow-up
+
+The first corrective commit `1ef3a2d8899f0ff241a013fb7802d14cac225290`
+completed both real Caddy builds and HTTP/config behavior checks; the
+compiled Go floors (including absence of JOSE v3) passed on ARM64.
+Both push and PR workflows passed nine of ten jobs, including AMD64
+custom-image and Go scanning. ARM64 failed before scanning, at the strict
+Docker-save identity comparison (push 51738974066, PR 51738978510).
+Docker's containerd image store can expose an OCI target/index digest
+rather than a configuration digest; see the
+[Docker Engine maintainer explanation](https://github.com/kubernetes-sigs/kind/issues/3795).
+This is a hypothesis for the specific failure, not a confirmed explanation.
+The follow-up verifier preserves the direct config-digest case and can
+also prove the exact target by hashing its OCI manifest/index descriptor
+chain, config and each layer against the Docker archive and rootfs DiffIDs.
+An absent, ambiguous, corrupt or mismatched chain fails closed. The scan
+still must identify the verified raw config digest; no equivalence based
+only on matching metadata is accepted. Failure diagnostics and checksummed
+partial receipts are retained. Repeat actual hosted and historical VM8
+identity checks; security clearance remains HOLD.
+
+Follow-up local regression: 1,083 tests, no failures/errors (log SHA-256
+`f934ba4ba59d65f6207adeae7dc9c0fac9114c3d20cd1a6b66c122fd124b24f5`).
+Synthetic tests cover legacy configuration IDs, single OCI manifest and
+nested index targets, invalid descriptor bytes, wrong layer content,
+wrong platform, scanner ID mismatch and changed archive bytes. Actual
+ARM64 hosted follow-up is still required.

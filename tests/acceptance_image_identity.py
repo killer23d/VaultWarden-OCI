@@ -24,11 +24,74 @@ def read_member(archive, name, limit=16 * 1024 * 1024):
     path = PurePosixPath(name)
     if path.is_absolute() or ".." in path.parts:
         raise ValueError("unsafe archive member reference")
-    member = archive.getmember(name)
+    try:
+        member = archive.getmember(name)
+    except KeyError as exc:
+        raise ValueError("required archive member missing") from exc
     if not member.isfile() or member.size > limit:
         raise ValueError("unexpected manifest/config member")
     with archive.extractfile(member) as stream:
         return stream.read()
+
+
+def prove_oci_target(archive, expected_id, config_id, layer_names, arch):
+    """For containerd image stores, bind a target digest through the OCI graph.
+
+    No semantic equality fallback: every traversed descriptor is checked against
+    its raw bytes, and its final config and layers must be the Docker save entry.
+    """
+    index_raw = read_member(archive, "index.json")
+    index = json.loads(index_raw)
+    if index.get("schemaVersion") != 2:
+        raise ValueError("invalid OCI save index")
+    def desc_bytes(desc):
+        target = desc.get("digest", "")
+        if not DIGEST.fullmatch(target):
+            raise ValueError("invalid OCI descriptor digest")
+        name = "blobs/sha256/" + target.split(":")[1]
+        raw = read_member(archive, name)
+        if "sha256:" + hashlib.sha256(raw).hexdigest() != target or len(raw) != desc.get("size"):
+            raise ValueError("OCI descriptor bytes mismatch")
+        return raw
+
+    def eligible(desc):
+        platform = desc.get("platform")
+        return not platform or (platform.get("architecture") == arch and platform.get("os") == "linux")
+
+    def walk(obj, chain, depth):
+        if depth > 4 or obj.get("schemaVersion") != 2:
+            raise ValueError("invalid OCI manifest graph")
+        if "manifests" in obj:
+            for desc in obj["manifests"]:
+                if eligible(desc):
+                    yield from walk(json.loads(desc_bytes(desc)), chain + [desc["digest"]], depth + 1)
+        elif "config" in obj and "layers" in obj:
+            if obj["config"].get("digest") != config_id:
+                return
+            desc_bytes(obj["config"])
+            names = []
+            for layer in obj["layers"]:
+                d = layer.get("digest", "")
+                if not DIGEST.fullmatch(d):
+                    raise ValueError("invalid OCI layer digest")
+                name = "blobs/sha256/" + d.split(":")[1]
+                member = archive.getmember(name)
+                if not member.isfile() or member.size != layer.get("size"):
+                    raise ValueError("OCI layer descriptor size mismatch")
+                names.append(name)
+            if names == layer_names:
+                yield chain
+
+    if "sha256:" + hashlib.sha256(index_raw).hexdigest() == expected_id:
+        paths = list(walk(index, [expected_id], 0))
+    else:
+        roots = [d for d in index.get("manifests", []) if d.get("digest") == expected_id and eligible(d)]
+        if len(roots) != 1:
+            raise ValueError("Docker target digest not uniquely present in OCI save index")
+        paths = list(walk(json.loads(desc_bytes(roots[0])), [expected_id], 0))
+    if len(paths) != 1:
+        raise ValueError("Docker target does not uniquely bind the saved config and layers")
+    return paths[0]
 
 
 def inspect_archive(path: Path, expected_id: str, expected_layers: list[str], arch: str) -> dict:
@@ -47,8 +110,15 @@ def inspect_archive(path: Path, expected_id: str, expected_layers: list[str], ar
         config = json.loads(raw)
         layers = entry["Layers"]
         ids = config["rootfs"]["diff_ids"]
-        if actual_id != expected_id or ids != expected_layers:
-            raise ValueError("Docker config or rootfs identity differs from the saved archive")
+        print(f"DOCKER_INSPECT_ID={expected_id}")
+        print(f"ARCHIVE_RAW_CONFIG_ID={actual_id}")
+        print("DOCKER_ROOTFS_DIFF_IDS_MATCH=" + str(ids == expected_layers).upper())
+        if ids != expected_layers:
+            raise ValueError("Docker rootfs identity differs from the saved archive")
+        target_chain = []
+        if actual_id != expected_id:
+            target_chain = prove_oci_target(archive, expected_id, actual_id, layers, arch)
+            print("DOCKER_OCI_TARGET_CHAIN=" + ",".join(target_chain))
         if config.get("architecture") != arch or config.get("os") != "linux":
             raise ValueError("Docker archive platform mismatch")
         if len(layers) != len(ids) or not layers:
@@ -80,7 +150,8 @@ def inspect_archive(path: Path, expected_id: str, expected_layers: list[str], ar
                 raise ValueError("layer uncompressed DiffID mismatch")
     with path.open("rb") as stream:
         archive_id = digest(stream)
-    return {"image_config_digest": actual_id, "archive_digest": archive_id,
+    return {"docker_image_id": expected_id, "oci_target_chain": target_chain,
+            "image_config_digest": actual_id, "archive_digest": archive_id,
             "architecture": arch, "diff_ids": ids, "config": config}
 
 
@@ -122,7 +193,7 @@ def main():
     args = parser.parse_args()
     if args.scan:
         receipt = json.loads(args.receipt.read_text())
-        if (receipt["image_config_digest"] != args.image_id or receipt["architecture"] != args.architecture
+        if (receipt["docker_image_id"] != args.image_id or receipt["architecture"] != args.architecture
                 or receipt["diff_ids"] != json.loads(args.layers_json)):
             raise ValueError("receipt not bound to expected Docker image")
         scan_identity(receipt, json.loads(args.scan.read_text()), args.archive)
