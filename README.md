@@ -8,7 +8,7 @@ VaultWarden-OCI installs [Vaultwarden](https://github.com/dani-garcia/vaultwarde
 
 ## New here? Follow this path
 
-1. Prepare a fresh Ubuntu server, attach a **separate data disk**, and make sure you know which disk is the boot disk. For OCI, configure and verify **private-only SSH** before deploying; use [the Cloud Shell and private SSH guide](docs/OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md).
+1. Prepare a fresh Ubuntu server, [apply Ubuntu security updates and reboot if required](docs/INSTALL.md#3-download-the-correct-code-and-identify-the-disk), attach a **separate data disk**, and make sure you know which disk is the boot disk. For OCI, configure and verify **private-only SSH** before deploying; use [the Cloud Shell and private SSH guide](docs/OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md).
 2. In Cloudflare, prepare **one Proxied (orange-cloud) A record** for your vault hostname (and no explicit AAAA record). Create **two separate API tokens** for DNS/certificates and CrowdSec. See [Cloudflare tokens](docs/CLOUDFLARE-TOKENS.md).
 3. Have an authenticated SMTP account ready for invitations and other Vaultwarden emails.
 4. Select the separately approved **immutable release tag or reviewed commit**, with the exact source SHA and component pins confirmed. Follow [Install](docs/INSTALL.md#3-download-the-correct-code-and-identify-the-disk) rather than installing a moving branch. The first stable software release is fresh-install-only; historical development snapshots have no supported in-place upgrade path.
@@ -64,6 +64,10 @@ off-host recovery custody or external network protection. Existing installed and
 source-checkout `dashboard.sh` launchers remain supported. See
 [the console and available guides](docs/OPERATIONS.md#dashboard) for navigation,
 cancellation, and recovery-required states.
+
+### Routine maintenance
+
+Once a week, run `sudo vwctl guide host-maintenance` and review the dashboard. Reboot when required using the reboot guide. When an application update is available, run `sudo vwctl guide update` to review and apply the supported project release, including its container images. Upgrade Ubuntu LTS only through a supported, documented transition. You do not need to maintain individual container packages, Go libraries or vulnerability databases. The project maintains component pins; upstream projects maintain their software.
 
 ## Backup and disaster-recovery essentials
 
