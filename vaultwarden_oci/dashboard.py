@@ -375,6 +375,9 @@ def draw_status(payload: dict[str, object]) -> None:
     else:
         update_text = STYLE.warning("update evidence unknown")
     print(f" {STYLE.bold('Update:')} {update_text} (check age {_fmt_age(update.get('check_age_seconds'))})")
+    if (not update.get("error") and update.get("check_stale") is False
+            and update.get("check_state") == "current" and update.get("available") is True):
+        print(" ACTION: review the supported project release with sudo vwctl guide update")
     storage = _object(payload.get("storage"))
     storage_text = _state(storage.get("state", "unknown"))
     used = storage.get("used_percent")
@@ -383,6 +386,7 @@ def draw_status(payload: dict[str, object]) -> None:
     reboot = payload.get("reboot_required")
     reboot_text = "required" if reboot is True else "not required" if reboot is False else "unknown"
     print(f" {STYLE.bold('Host:')} storage {storage_text} | reboot {reboot_text}")
+    print(" Routine: weekly Ubuntu package maintenance — sudo vwctl guide host-maintenance")
     print(STYLE.info(" INFO: observed local evidence; public ingress and off-host custody need separate verification."))
     print(STYLE.info(DIVIDER))
 

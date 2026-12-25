@@ -71,6 +71,36 @@ def _must(
     return result
 
 
+def _warn_host_maintenance(ui: UI) -> None:
+    """Advisory only: inspect cached apt state without refreshing or upgrading."""
+    ui.header("Ubuntu package maintenance")
+    ui.action("Before installing, run sudo apt-get update and sudo apt-get upgrade; resolve failures first.")
+    if Path("/var/run/reboot-required").exists():
+        ui.warn("Ubuntu reports a reboot is required. Complete the planned reboot before first start.")
+    try:
+        result = subprocess.run(
+            ["apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade"],
+            check=False, capture_output=True, text=True,
+            env={**os.environ, "LC_ALL": "C"}, timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        ui.warn("Cached Ubuntu package preview unavailable; verify package updates manually.")
+        return
+    summary = re.search(
+        r"^(\d+) upgraded, (\d+) newly installed, (\d+) to remove and (\d+) not upgraded\.$",
+        result.stdout, re.MULTILINE,
+    )
+    if result.returncode != 0 or summary is None:
+        ui.warn("Cached Ubuntu package preview unavailable; verify package updates manually.")
+        return
+    upgraded, added, removed, held = map(int, summary.groups())
+    if upgraded or added or removed or held:
+        ui.warn(f"Cached package preview: {upgraded} upgrades, {added} new, {removed} removals, {held} not upgraded; review before installation.")
+    else:
+        ui.info("Cached package preview shows no ordinary upgrades; this is not proof that Ubuntu is fully patched.")
+    ui.info("Preview uses existing apt indexes only; security coverage and held updates require review. Setup does not upgrade or reboot Ubuntu.")
+
+
 def ensure_recovery_custody_tooling() -> None:
     """Ensure age-keygen exists before setup creates transient custody material."""
     age_keygen = shutil.which("age-keygen")
@@ -417,6 +447,7 @@ def main(
         secret_owner.validate_recipient(offline)
         if args.dry_run:
             ui.warn("dry run: no filesystem, package, config, secret, or systemd changes were made"); ui.action("re-run without --dry-run after verifying the selected dedicated device"); return 0
+        _warn_host_maintenance(ui)
         identity = storage.provision(selected, acknowledge_existing=args.accept_existing_filesystem, acknowledge_format=args.confirm_format, interactive=not args.auto and sys.stdin.isatty())
         ui.ok(f"dedicated storage proven: UUID={identity.uuid} {identity.fs_type} at {identity.mount}")
         _install_dependencies(host, ui); ui.header("Immutable application install")
