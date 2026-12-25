@@ -73,8 +73,17 @@ packages and any reboot-required notice. On Ubuntu Pro-capable hosts,
 `sudo pro security-status` can help identify remaining security updates,
 including ESM coverage; do not assume an unavailable ESM update is fixed or
 automatically attach a subscription. Follow Ubuntu's supported maintenance
-guidance for kernel or held-back updates. If a reboot is needed, deliberately
-perform and verify it before installing Vaultwarden-OCI.
+guidance for kernel or held-back updates. Check whether Ubuntu requests a reboot:
+
+```bash
+if [ -f /var/run/reboot-required ]; then
+    echo 'Reboot required'
+else
+    echo 'No reboot required'
+fi
+```
+
+If required, run `sudo reboot`, reconnect, and repeat the update review before installing VaultWarden-OCI. A fresh cloud image is not necessarily fully patched. Do not install over a failed package transaction. You do not need to patch individual container packages or Go libraries.
 
 In the Ubuntu terminal, install Git and CA certificates:
 
