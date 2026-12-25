@@ -49,6 +49,13 @@ For each task, use this order of authority:
 
 `development/reports/TEST-STRATEGY.md` is the current supporting validation policy. [The consolidated historical infrastructure and host acceptance record](development/acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md) records **historical results, not a second product authority**. Obsolete workstream prompt archives do not belong in the normal repository surface.
 
+## Maintenance and security policy
+
+- Design for unattended normal operation and a junior administrator. Routine human maintenance is weekly Ubuntu package updates, a deliberate reboot when required, supported application/container updates through the existing guide, and supported Ubuntu LTS transitions when necessary. Do not promise untested LTS transitions.
+- Prefer official upstream images and supported fixes. Project maintainers own component pins, custom Caddy dependencies, architecture builds and CI security qualification; administrators do not maintain upstream libraries or reconcile CVEs.
+- Assess material applicable security risks, available supported fixes, exposure and residual limitations. Zero scanner findings is not a release requirement. Do not fork upstream images merely to eliminate scanner rows, suppress findings, or waive unresolved material release risks.
+- Reuse existing update, host-maintenance, dashboard and recovery owners. Automate checks and actionable reporting; retain deliberate approval for application changes and reboots. No resident vulnerability scanner or mandatory Ubuntu Pro enrollment.
+
 ## Product invariants
 
 - Supported hosts are Ubuntu 24.04 LTS Noble and Ubuntu 26.04 LTS Resolute on `amd64` and `arm64`. Ubuntu 24.04 retains its earlier scoped real-host baseline. Ubuntu 26.04 ARM64 has historical disposable OCI qualification, most recently rc.34 and rc.35 for the scopes recorded above. It does not imply equivalent qualification of this candidate, 26.04 AMD64 real-host coverage or production approval.
