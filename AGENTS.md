@@ -10,6 +10,15 @@ separate final authorization. The starting source was
 only: `release-predecessors.json` is intentionally empty. Never promote an
 unsupported development update or rewrite a historical archive.
 
+Stage J security correction remains in progress: the pre-correction native
+functional candidate is `84c8cbdf5eab814bef999c182a62b381b177d113`.
+Advisory collection and native preservation were reported complete, but
+security clearance was not established. Review the Stage J section of the
+refinement report before changing dependency pins. Every corrected source
+tree must get actual ARM64/AMD64 custom builds, verified linked metadata,
+exact image scan evidence and the applicable native requalification. Do not
+treat previous functional evidence or a successful Doctor as security clearance.
+
 Qualification is scoped, not universal. Read
 [RS-03 qualification](development/acceptance/RS03-RELEASE-QUALIFICATION.md)
 and the [current refinement review](development/reports/RELEASE-REFINEMENT.md).

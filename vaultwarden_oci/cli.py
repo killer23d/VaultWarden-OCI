@@ -217,14 +217,23 @@ def load_versions(path: Path = DEFAULT_VERSIONS_PATH, *, require_components: boo
             return ""
         return _pin(value, f"components.{key}")
 
-    # Optional only to read immutable historical manifests without rewriting
-    # them. The current release pins both reviewed same-module corrections.
+    # Preserve immutable historical manifests without rewriting them. A
+    # nonempty replacement set must be one complete reviewed profile, never
+    # a partial security correction or an arbitrary module substitution.
     patches = data.get("caddy_module_replacements", {})
-    allowed = {"golang.org/x/net", "github.com/klauspost/compress"}
-    if (not isinstance(patches, dict) or (patches and set(patches) != allowed)
+    prior = {"golang.org/x/net", "github.com/klauspost/compress"}
+    current = prior | {
+        "github.com/go-chi/chi/v5", "github.com/smallstep/certificates",
+        "go.opentelemetry.io/otel", "go.opentelemetry.io/otel/log",
+        "go.opentelemetry.io/otel/metric", "go.opentelemetry.io/otel/sdk",
+        "go.opentelemetry.io/otel/sdk/log", "go.opentelemetry.io/otel/sdk/metric",
+        "go.opentelemetry.io/otel/trace",
+    }
+    if (not isinstance(patches, dict)
+            or (patches and set(patches) not in (prior, current))
             or any(not isinstance(value, str) or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", value)
                    for value in patches.values())):
-        raise VersionsError("caddy_module_replacements requires both exact reviewed upstream module versions")
+        raise VersionsError("caddy_module_replacements requires a complete reviewed exact-version profile")
     return VersionsManifest(
         1,
         _pin(project.get("version"), "vaultwarden_oci.version"),

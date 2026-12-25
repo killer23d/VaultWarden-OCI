@@ -766,6 +766,14 @@ Storage, selected release and recovery protection are checked again at the
 mutation boundary; a changed prerequisite requires a fresh review.
 The displayed apt simulation is a preview, not a frozen operating-system package
 transaction; repository indexes can change before the separately approved apply.
+Review host security status as part of regular maintenance. On an
+Ubuntu Pro-capable host, `sudo pro security-status` can distinguish standard
+security updates from ESM updates. A normal apt upgrade may leave held-back
+packages or security updates requiring additional coverage. Identify and
+review those separately; neither an empty ordinary upgrade preview nor a
+passing application Doctor establishes complete host security clearance.
+Do not enable Ubuntu Pro or remove required appliance packages automatically.
+A kernel upgrade or required reboot remains a separate administrator decision.
 Type `REFRESH` only for the index refresh/simulation and `HOST-UPGRADE` only for
 the package operation. A failed or interrupted package operation may leave
 partially changed Ubuntu state and requires package diagnostics.

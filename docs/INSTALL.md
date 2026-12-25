@@ -57,6 +57,25 @@ Prepare an authenticated SMTP account. Use `starttls` for a provider's port 587 
 release tag or reviewed commit. Do not use the moving default branch or a
 `--use-latest` dependency override as an approved release.
 
+Before installing the appliance, bring the fresh Ubuntu host's security
+packages up to date. In its terminal, refresh the signed package indexes and
+review the simulated transaction:
+
+```bash
+sudo apt-get update
+sudo apt-get -s upgrade
+```
+
+If the preview is appropriate for this server, apply the reviewed Ubuntu
+updates separately with `sudo apt-get upgrade`. Do not continue after a
+failed or interrupted package operation. Review security updates, held-back
+packages and any reboot-required notice. On Ubuntu Pro-capable hosts,
+`sudo pro security-status` can help identify remaining security updates,
+including ESM coverage; do not assume an unavailable ESM update is fixed or
+automatically attach a subscription. Follow Ubuntu's supported maintenance
+guidance for kernel or held-back updates. If a reboot is needed, deliberately
+perform and verify it before installing Vaultwarden-OCI.
+
 In the Ubuntu terminal, install Git and CA certificates:
 
 ```bash

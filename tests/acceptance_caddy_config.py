@@ -73,9 +73,28 @@ def check_build_security(info: str) -> None:
             )
         else:
             current = None
-    floors = {"Go": (1, 27, 5), "golang.org/x/net": (0, 64, 0),
-              "github.com/klauspost/compress": (1, 20, 2)}
-    unresolved = []
+    floors = {
+        "Go": (1, 27, 5), "golang.org/x/net": (0, 64, 0),
+        "github.com/klauspost/compress": (1, 20, 2),
+        "github.com/go-chi/chi/v5": (5, 5, 0),
+        "github.com/smallstep/certificates": (0, 31, 0),
+        "github.com/go-jose/go-jose/v4": (4, 1, 9),
+        "go.step.sm/crypto": (0, 95, 0),
+        "go.opentelemetry.io/otel": (1, 47, 0),
+        "go.opentelemetry.io/otel/log": (1, 47, 0),
+        "go.opentelemetry.io/otel/metric": (1, 47, 0),
+        "go.opentelemetry.io/otel/sdk": (1, 47, 0),
+        "go.opentelemetry.io/otel/sdk/log": (1, 47, 0),
+        "go.opentelemetry.io/otel/sdk/metric": (1, 47, 0),
+        "go.opentelemetry.io/otel/trace": (1, 47, 0),
+    }
+    # Neither affected line has a verified fixed release. A same-module
+    # replacement of Smallstep must eliminate vulnerable imports, not merely
+    # add a fixed v4 beside a still-linked v3.
+    forbidden = ("github.com/go-jose/go-jose", "github.com/go-jose/go-jose/v3")
+    unresolved = [name for name in forbidden if name in versions]
+    for name in forbidden:
+        print(f"BUILD_SECURITY_FORBIDDEN {name}={'PRESENT' if name in versions else 'ABSENT'}")
     for name, minimum in floors.items():
         value = versions.get(name, "missing")
         print(f"BUILD_SECURITY_COMPONENT {name}={value}")

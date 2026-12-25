@@ -234,3 +234,92 @@ historical development secret schema needs its matching reviewed recovery
 implementation; canonical X25519 Age custody is retained; newer clients
 and policy changes require qualification; Caddy linked-library security
 not yet proved. No merge, tag, stable release or publication is authorized.
+
+
+## Stage J — security corrective candidate (2026-12-25 UTC)
+
+**HOLD — corrective development and security verification in progress.**
+This section preserves the prior exact-candidate functional qualification;
+it is not evidence of native acceptance for the new dependency profile.
+
+### Baseline and collected evidence
+
+The operator-supplied VM8 handover identifies the pre-correction exact
+candidate `84c8cbdf5eab814bef999c182a62b381b177d113`, tree
+`d3f8f222e4285a19f4a8543e62726b88cdbfe2d4`. The operator's reconciliation
+reported native before/after identity equality, prior receipts verified,
+and J1CD evidence manifest SHA-256
+`76cdb6aab722895baee08e9412c04f7f9d0797c8ad68fb104326d5b73f1f5cbf`.
+The original acceptance instrument exited 1; read-only Go module cache
+cleanup failed. Its original result is preserved. Collection reported 11
+OSV/upstream records in seven alias groups (some overlap), 59 binary
+finding rows, and seven Trivy scan reports, of which the native custom
+ARM64 image identity remained incomplete. No secret values, production
+configuration or private custody material were accessed here.
+
+### Corrective work and disposition
+
+| Workstream | Implemented or investigated | Remaining gate |
+| --- | --- | --- |
+| JSEC-01 | Pin same-module chi 5.5.0, Smallstep certificates 0.31.0, and the coordinated OpenTelemetry core/log/metric/SDK/trace modules 1.47.0; preserve x/net 0.64.0 and compress 1.20.2. Explicitly reject linked Go JOSE v3/unversioned lines. | Actual builds and binary scans on both architectures; any remaining advisories need disposition. Source-level reachability is not established. |
+| JSEC-02 | Retain existing immutable Caddy builder/runtime pins pending registry and Alpine package reconciliation. | Verify refreshed digests or bounded package correction, both architectures. |
+| JSEC-03 | Current upstream stable Vaultwarden release observed as 1.38.0; retain official image policy. | Reconcile exact platform digests and Debian source-package advisory status, including unresolved fixes. |
+| JSEC-04 | Add image archive verifier (config SHA-256, platform, ordered uncompressed layer DiffIDs, content-addressed blobs, archive digest) and exact custom-image CI scan on both architecture jobs; retain strict scanner ID comparison. | Run the actual builds/scans; reconcile the historical mismatch without retroactively passing it. |
+| JSEC-05 | Improve junior administrator initial Ubuntu security maintenance and ongoing standard/ESM/held-update guidance. No host mutation. | Identify the three reported ESM Apps updates, refresh security information and independently plan authorized host maintenance. |
+| JSEC-06 | New CI scanner cleanup repairs only private workspace directory permissions and preserves primary exit status. | Exercise corrective Cloud Shell cleanup and retain original instrument failure; no evidence rewritten. |
+
+Authoritative dependency records inspected:
+- [chi 5.5.0 release](https://github.com/go-chi/chi/releases/tag/v5.5.0) and
+  the operator-collected GO-2026-6824 fixed floor.
+- [Caddy 2.11.9 go.mod](https://github.com/caddyserver/caddy/blob/v2.11.9/go.mod)
+  requires Smallstep 0.30.2 and Go JOSE v3 indirectly. The released
+  [Smallstep 0.31.0 go.mod](https://github.com/smallstep/certificates/blob/v0.31.0/go.mod)
+  no longer requires v3, requires crypto 0.95.0 and Go JOSE v4.1.9.
+  [Upstream migration](https://github.com/smallstep/certificates/issues/2847)
+  documents the unpatched v3 line. Moving Smallstep is a compatibility
+  hypothesis until actual Caddy build and behavior tests pass; do not
+  substitute v4 directly for the incompatible v3 module path.
+- [OpenTelemetry 1.47.0 release](https://github.com/open-telemetry/opentelemetry-go/releases/tag/v1.47.0)
+  confirms the Logs API/SDK stable-version transition and both relevant
+  security corrections. The SDK/log 1.47.0 module exists and requires
+  the coordinated 1.47.0 API/SDK modules. The chosen fixed floor is
+  narrower than general dependency modernization.
+- [Go JOSE upstream advisory](https://github.com/advisories/GHSA-mgcc-cww5-fp2q)
+  confirms no patched v3 release in that advisory. The compiled binary
+  gate rejects v3 even if v4 is also linked.
+
+The operator's Trivy 0.77.0 receipts reported 74 HIGH rows per Vaultwarden
+architecture, 29 per builder architecture, 22 per base-runtime architecture,
+and 14 for the historical custom ARM64 scan with incomplete identity.
+Rows are not unique CVEs or proven exploitability. The existing host report
+recorded 450 packages, 63 standard security updates and three ESM Apps
+updates from cached data (71 upgrades simulated, four not upgraded).
+These facts remain review inputs, not authorization to patch or reboot VM8.
+
+### Local validation and pending qualification
+
+Direct Git TLS verification failed in the development executor; source
+was materialized from authorized GitHub file reads, verifying every blob
+and the original 224-file tree. Baseline full local unittest discovery:
+1,078 tests, 0 failures/errors (log SHA-256
+`895eac8d8d5aa72e91577963780234c0b417848f7b7fe845ce50bb001dab954f`).
+Corrective full local discovery: 1,082 tests, 0 failures/errors (log
+SHA-256 `8f0e8e1abe927ec04bfad3a4a60d5426044c75ccaca0fb2285bfb8c815598b8f`).
+Python compilation, Bash syntax, YAML parsing and whitespace checks passed.
+No local Docker daemon or native VM8 contact: actual builds, scans,
+registry assessment, source reachability and exact-head hosted CI are
+pending; the correction is not qualified at this point.
+
+Prior acceptance evidence is retained for historical scope. The change
+impacts Caddy compilation, routing/security integration and runtime
+image identity; it also changes installer version manifest validation.
+Re-run all static/unit/hosted tests and exact image/binary scans.
+Native admission must be explicit for the corrected candidate, including
+fresh-install/start requirements, DNS-01/DDNS, client/application
+behavior, security integrations, backup and independent restore
+verification to the scope genuinely affected. Retain unrelated evidence
+only after an explicit inheritance review; any host package maintenance
+and reboot remain independently bounded, not a project update transaction.
+
+Do not deploy, merge, tag or publish. The first stable release still has
+no supported public in-place update predecessor.
