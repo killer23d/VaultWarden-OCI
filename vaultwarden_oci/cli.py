@@ -607,6 +607,12 @@ def _parser() -> argparse.ArgumentParser:
         choices=("website", "application", "storage", "backup", "email", "automation", "update"),
     )
     diagnose.add_argument("--json", action="store_true", help="stable structured diagnostic report")
+    diagnostic_output = diagnose.add_mutually_exclusive_group()
+    diagnostic_output.add_argument("--output", type=Path, help="create one protected sanitized text report")
+    diagnostic_output.add_argument(
+        "--support-bundle", action="store_true",
+        help="create the existing bounded sanitized support bundle instead",
+    )
 
     backup = commands.add_parser("backup", help="create and verify one encrypted .vwrec recovery point")
     backup.add_argument("--remote", help="override configured rclone REMOTE:folder for this backup only")
@@ -1149,6 +1155,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             mode=args.mode,
             subsystem=args.subsystem,
             machine=args.json,
+            output=args.output,
+            support_bundle=args.support_bundle,
         )
     return 2
 

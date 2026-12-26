@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import json
+import io
 import os
 import subprocess
 import sys
-import time
+import tempfile
+from contextlib import redirect_stdout
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Sequence
 
-from . import cli, dns_publication, operations, recovery, runtime, troubleshooting
+from . import cli, dns_publication, durability, operations, recovery, runtime, troubleshooting
 
 SUBSYSTEMS = (
     "website",
@@ -762,6 +764,40 @@ def print_report(payload: dict[str, object]) -> None:
         print("  - " + str(limitation))
 
 
+def export_report(payload: dict[str, object], output: Path) -> Path:
+    """Create one protected, redacted report without replacing an existing path."""
+    final = output if output.is_absolute() else Path.cwd() / output
+    if final.parent.is_symlink() or not final.parent.is_dir():
+        raise DiagnosticsError(
+            f"diagnostic report output parent must be an existing directory: {final.parent}"
+        )
+    if final.exists() or final.is_symlink():
+        raise DiagnosticsError(f"diagnostic report output already exists: {final}")
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        print_report(payload)
+    content = operations.redact(buffer.getvalue()).encode("utf-8")
+    descriptor, name = tempfile.mkstemp(prefix=f".{final.name}.", suffix=".tmp", dir=final.parent)
+    os.close(descriptor)
+    temporary = Path(name)
+    try:
+        with temporary.open("wb") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fchmod(handle.fileno(), 0o600)
+            os.fsync(handle.fileno())
+        try:
+            os.link(temporary, final, follow_symlinks=False)
+        except FileExistsError as exc:
+            raise DiagnosticsError(f"diagnostic report output already exists: {final}") from exc
+        except OSError as exc:
+            raise DiagnosticsError(f"cannot publish diagnostic report {final}: {exc}") from exc
+        durability.fsync_file_and_parent(final)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return final
+
+
 def exit_code(payload: dict[str, object]) -> int:
     if payload.get("overall") == "FAIL":
         return 1
@@ -775,11 +811,38 @@ def command(
     mode: str | None,
     subsystem: str | None,
     machine: bool,
+    output: Path | None = None,
+    support_bundle: bool = False,
 ) -> int:
+    if support_bundle and machine:
+        print("FAIL: --support-bundle does not provide JSON output; use vwctl support-bundle.", file=sys.stderr)
+        return 2
+    if support_bundle:
+        try:
+            operations.support_bundle()
+            return 0
+        except (operations.OperationsError, OSError) as exc:
+            print(f"FAIL: {exc}", file=sys.stderr)
+            return 1
     selected_mode = mode or "quick"
-    if mode is None and sys.stdin.isatty() and sys.stdout.isatty() and not machine:
+    if (
+        mode is None
+        and subsystem is None
+        and output is None
+        and sys.stdin.isatty()
+        and sys.stdout.isatty()
+        and not machine
+    ):
         return interactive()
     payload = collect(selected_mode, subsystem)
+    if output is not None:
+        try:
+            final = export_report(payload, output)
+        except (DiagnosticsError, OSError) as exc:
+            print(f"FAIL: diagnostic report could not be exported: {exc}", file=sys.stderr)
+            return 1
+        if not machine:
+            print(f"PASS: sanitized diagnostic report created: {final}")
     if machine:
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
@@ -815,12 +878,7 @@ def interactive() -> int:
     modes = {"1": ("quick", None), "2": ("complete", None)}
     scopes = dict(zip(("3", "4", "5", "6", "7", "8", "9"), SUBSYSTEMS))
     if choice == "s":
-        try:
-            operations.support_bundle()
-            return 0
-        except (operations.OperationsError, OSError) as exc:
-            print(f"FAIL: {exc}", file=sys.stderr)
-            return 1
+        return command(mode="quick", subsystem=None, machine=False, support_bundle=True)
     if choice in modes:
         return command(mode=modes[choice][0], subsystem=None, machine=False)
     if choice in scopes:

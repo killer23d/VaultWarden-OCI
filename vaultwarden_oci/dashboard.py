@@ -515,17 +515,38 @@ def setup_menu() -> None:
 
 def diagnostics_menu() -> None:
     def handle(choice: str) -> None:
-        if choice == "1": _command_screen("Doctor", ["doctor"])
-        elif choice == "2": _command_screen("Vaultwarden logs", ["logs", "vaultwarden", "--tail", "200"])
-        elif choice == "3": _command_screen("Caddy logs", ["logs", "caddy", "--tail", "200"])
-        elif choice == "4": journal_menu()
-        elif choice == "5":
+        if choice == "1": _command_screen("Quick diagnostics", ["diagnose", "--mode", "quick"])
+        elif choice == "2": _command_screen("Complete diagnostics", ["diagnose", "--mode", "complete"])
+        elif choice in {"3", "4", "5", "6", "7", "8", "9"}:
+            subsystem = {
+                "3": "website", "4": "application", "5": "storage", "6": "backup",
+                "7": "email", "8": "automation", "9": "update",
+            }[choice]
+            _command_screen(
+                subsystem.replace("_", " ").capitalize() + " diagnostics",
+                ["diagnose", "--mode", "quick", "--subsystem", subsystem],
+            )
+        elif choice == "s":
             print("INFO: writes a protected, sanitized local support archive; review it before sharing.")
-            _command_screen("Sanitized support bundle", ["support-bundle"])
-        elif choice == "6": _command_screen("Exact installed versions", ["versions"])
-        elif choice == "7": guide(["troubleshoot"], nested=True)
-    _menu("Diagnose a problem", (("1", "Doctor"), ("2", "Vaultwarden logs"), ("3", "Caddy logs"),
-                                ("4", "Choose system journal"), ("5", "Create sanitized support bundle"), ("6", "Exact versions"), ("7", "Guided troubleshooting")), handle)
+            _command_screen("Sanitized support bundle", ["diagnose", "--support-bundle"])
+        elif choice == "g": guide(["troubleshoot"], nested=True)
+    _menu(
+        "VaultWarden-OCI Diagnostics\nObserve · Understand · Resolve",
+        (
+            ("1", "Quick diagnostics"),
+            ("2", "Complete diagnostics"),
+            ("3", "Website and connectivity"),
+            ("4", "Application and containers"),
+            ("5", "Storage and host resources"),
+            ("6", "Backup and recovery"),
+            ("7", "Email and notifications"),
+            ("8", "Scheduled operations"),
+            ("9", "Update and release status"),
+            ("s", "Create sanitized support bundle"),
+            ("g", "Guided troubleshooting"),
+        ),
+        handle,
+    )
 
 
 def recovery_menu() -> None:

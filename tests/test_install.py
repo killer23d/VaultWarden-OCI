@@ -61,6 +61,7 @@ class InstallLayoutTests(unittest.TestCase):
         source = root / "source"
         source.mkdir()
         shutil.copy2(ROOT / "vwctl", source / "vwctl")
+        shutil.copy2(ROOT / "diagnostics.sh", source / "diagnostics.sh")
         shutil.copytree(ROOT / "vaultwarden_oci", source / "vaultwarden_oci")
         shutil.copytree(ROOT / "systemd", source / "systemd")
         shutil.copy2(ROOT / "email-providers.toml", source / "email-providers.toml")
@@ -221,6 +222,7 @@ class InstallLayoutTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE((release_dir / "versions.toml").stat().st_mode), 0o444)
             self.assertEqual(stat.S_IMODE((release_dir / "email-providers.toml").stat().st_mode), 0o444)
             self.assertEqual(stat.S_IMODE((release_dir / "vwctl").stat().st_mode), 0o555)
+            self.assertEqual(stat.S_IMODE((release_dir / "diagnostics.sh").stat().st_mode), 0o555)
             self.assertEqual(stat.S_IMODE((release_dir / "systemd").stat().st_mode), 0o555)
             self.assertTrue((release_dir / "vaultwarden_oci/install.py").is_file())
             installed_versions = (release_dir / "versions.toml").read_text(encoding="utf-8")

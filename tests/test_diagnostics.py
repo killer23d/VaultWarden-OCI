@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from vaultwarden_oci import cli, diagnostics, update_versions
+from vaultwarden_oci import cli, dashboard, diagnostics, install, update_versions
 
 
 def status_fixture() -> dict[str, object]:
@@ -251,6 +254,28 @@ class DiagnosticCommandTests(unittest.TestCase):
         prompt.assert_not_called()
         collect.assert_called_once_with("quick", None)
 
+    def test_explicit_subsystem_or_output_never_opens_interactive_menu(self) -> None:
+        report = {"overall": "PASS", "mode": "quick", "subsystem": "backup",
+                  "installed_release": "test", "counts": {}, "limitations": [], "results": []}
+        with (
+            mock.patch.object(diagnostics.sys.stdin, "isatty", return_value=True),
+            mock.patch.object(diagnostics.sys.stdout, "isatty", return_value=True),
+            mock.patch.object(diagnostics, "collect", return_value=report) as collect,
+            mock.patch.object(diagnostics, "interactive") as interactive,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(
+                diagnostics.command(
+                    mode=None,
+                    subsystem="backup",
+                    machine=False,
+                    output=Path("/proc/diagnostics-test.txt"),
+                ),
+                1,
+            )
+        interactive.assert_not_called()
+        collect.assert_called_once_with("quick", "backup")
+
     def test_cli_json_uses_canonical_command_and_never_hangs(self) -> None:
         report = {"overall": "PASS", "schema_version": 1, "results": []}
         output = io.StringIO()
@@ -261,7 +286,124 @@ class DiagnosticCommandTests(unittest.TestCase):
                 cli.main(["diagnose", "--mode", "complete", "--subsystem", "website", "--json"]),
                 0,
             )
-        command.assert_called_once_with(mode="complete", subsystem="website", machine=True)
+        command.assert_called_once_with(
+            mode="complete",
+            subsystem="website",
+            machine=True,
+            output=None,
+            support_bundle=False,
+        )
+
+    def test_dashboard_routes_every_scope_through_canonical_diagnose_command(self) -> None:
+        with mock.patch.object(dashboard, "_menu") as menu:
+            dashboard.diagnostics_menu()
+        handler = menu.call_args.args[2]
+        expected = {
+            "1": ["diagnose", "--mode", "quick"],
+            "2": ["diagnose", "--mode", "complete"],
+            "3": ["diagnose", "--mode", "quick", "--subsystem", "website"],
+            "4": ["diagnose", "--mode", "quick", "--subsystem", "application"],
+            "5": ["diagnose", "--mode", "quick", "--subsystem", "storage"],
+            "6": ["diagnose", "--mode", "quick", "--subsystem", "backup"],
+            "7": ["diagnose", "--mode", "quick", "--subsystem", "email"],
+            "8": ["diagnose", "--mode", "quick", "--subsystem", "automation"],
+            "9": ["diagnose", "--mode", "quick", "--subsystem", "update"],
+            "s": ["diagnose", "--support-bundle"],
+        }
+        for choice, argv in expected.items():
+            with self.subTest(choice=choice), mock.patch.object(dashboard, "_command_screen") as command:
+                handler(choice)
+            command.assert_called_once()
+            self.assertEqual(command.call_args.args[1], argv)
+
+    def test_diagnostics_shell_launcher_is_thin_and_uses_sibling_vwctl(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            launcher = root / "diagnostics.sh"
+            launcher.write_bytes((Path(__file__).resolve().parents[1] / "diagnostics.sh").read_bytes())
+            launcher.chmod(0o755)
+            command = root / "vwctl"
+            command.write_text(
+                "#!/usr/bin/env python3\nimport json,sys\n"
+                "print(json.dumps(sys.argv[1:]))\n",
+                encoding="utf-8",
+            )
+            command.chmod(0o755)
+            result = subprocess.run(
+                [str(launcher), "--mode", "quick", "--json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), ["diagnose", "--mode", "quick", "--json"])
+
+    def test_shell_launcher_is_part_of_immutable_release_inventory(self) -> None:
+        self.assertIn("diagnostics.sh", install.RELEASE_FILES)
+        self.assertTrue(os.access(Path(__file__).resolve().parents[1] / "diagnostics.sh", os.X_OK))
+
+    def test_support_bundle_uses_existing_owner_without_collecting_diagnostics(self) -> None:
+        with (
+            mock.patch.object(diagnostics.operations, "support_bundle") as bundle,
+            mock.patch.object(diagnostics, "collect") as collect,
+        ):
+            self.assertEqual(
+                diagnostics.command(
+                    mode=None,
+                    subsystem=None,
+                    machine=False,
+                    support_bundle=True,
+                ),
+                0,
+            )
+        bundle.assert_called_once_with()
+        collect.assert_not_called()
+
+    def test_report_export_is_protected_redacted_and_refuses_overwrite(self) -> None:
+        payload = {
+            "overall": "UNKNOWN",
+            "mode": "quick",
+            "subsystem": "all",
+            "installed_release": "test",
+            "counts": {"UNKNOWN": 1},
+            "limitations": [],
+            "results": [{
+                "result_id": "email.test",
+                "subsystem": "email",
+                "status": "UNKNOWN",
+                "title": "Email",
+                "observed": "token=must-not-escape",
+                "impact": "Unavailable",
+                "next_step": "Review configuration",
+                "guide": None,
+            }],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "report.txt"
+            final = diagnostics.export_report(payload, output)
+            self.assertEqual(final, output)
+            self.assertEqual(os.stat(output).st_mode & 0o777, 0o600)
+            text = output.read_text(encoding="utf-8")
+            self.assertNotIn("must-not-escape", text)
+            with self.assertRaises(diagnostics.DiagnosticsError):
+                diagnostics.export_report(payload, output)
+
+    def test_report_export_failure_is_not_success_shaped(self) -> None:
+        output = Path("missing-parent/report.txt")
+        report = {"overall": "PASS", "mode": "quick", "subsystem": "all",
+                  "installed_release": "test", "counts": {}, "limitations": [], "results": []}
+        rendered = io.StringIO()
+        with (
+            mock.patch.object(diagnostics, "collect", return_value=report),
+            redirect_stdout(rendered),
+            redirect_stderr(rendered),
+        ):
+            code = diagnostics.command(
+                mode="quick", subsystem=None, machine=False, output=output
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL", rendered.getvalue())
+        self.assertNotIn("PASS", rendered.getvalue())
 
     def test_human_report_explains_blockers_without_exposing_raw_details(self) -> None:
         report = self_payload = {
