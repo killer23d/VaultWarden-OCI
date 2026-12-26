@@ -159,9 +159,86 @@ class DiagnosticCollectionTests(unittest.TestCase):
 
         with mock.patch.object(diagnostics, "_image_identity_results", return_value=[]):
             report = diagnostics.collect("quick", status_observer=failed)
-        self.assertIn(report["overall"], {"WARN", "UNKNOWN"})
+        self.assertEqual(report["overall"], "UNKNOWN")
         self.assertIn("OSError", json.dumps(report))
         self.assertNotIn("unsafe local failure", json.dumps(report))
+        self.assertEqual(diagnostics.exit_code(report), 2)
+
+    def test_unknown_backup_update_and_total_evidence_are_not_downgraded_to_warn(self) -> None:
+        payload = status_fixture()
+        payload["operational"]["backup"]["local"] = {"state": "unknown"}  # type: ignore[index]
+        payload["operational"]["backup"]["offsite"] = {"state": "unknown"}  # type: ignore[index]
+        payload["operational"]["backup"]["policy"] = "offsite_enabled"  # type: ignore[index]
+        payload["update"]["check_state"] = "unknown"  # type: ignore[index]
+        with mock.patch.object(diagnostics, "_image_identity_results", return_value=[]):
+            report = diagnostics.collect("quick", status_observer=lambda: payload)
+        rows = {row["result_id"]: row for row in report["results"]}
+        self.assertEqual(rows["backup.local"]["status"], "UNKNOWN")
+        self.assertEqual(rows["backup.offsite"]["status"], "UNKNOWN")
+        self.assertEqual(rows["update.check"]["status"], "UNKNOWN")
+        self.assertEqual(rows["update.review"]["status"], "UNKNOWN")
+
+    def test_unknown_backup_policy_is_unknown_not_standalone_warning(self) -> None:
+        payload = status_fixture()
+        payload["operational"]["backup"]["policy"] = "unknown"  # type: ignore[index]
+        with mock.patch.object(diagnostics, "_image_identity_results", return_value=[]):
+            report = diagnostics.collect("quick", status_observer=lambda: payload)
+        row = next(
+            item for item in report["results"]
+            if item["result_id"] == "backup.policy"
+        )
+        self.assertEqual(row["status"], "UNKNOWN")
+
+    def test_suspended_automation_is_warning_not_recorded_failure(self) -> None:
+        payload = status_fixture()
+        payload["automation"]["overall"] = "FAIL"  # type: ignore[index]
+        payload["operational"]["automation"].update(  # type: ignore[index]
+            activation="FAIL",
+            boot_persistence="disabled",
+            execution="success_recorded",
+        )
+        with mock.patch.object(diagnostics, "_image_identity_results", return_value=[]):
+            report = diagnostics.collect("quick", status_observer=lambda: payload)
+        row = next(
+            item for item in report["results"]
+            if item["result_id"] == "automation.overall"
+        )
+        self.assertEqual(row["status"], "WARN")
+
+    def test_guarded_or_incomplete_evidence_suppresses_corrective_guides(self) -> None:
+        for guard in (
+            {"state": "active", "detail": "update recovery guard"},
+            {"state": "active", "detail": "ordinary restore transaction requires reconciliation"},
+        ):
+            payload = status_fixture()
+            payload["operational"]["update_guard"] = guard  # type: ignore[index]
+            with mock.patch.object(diagnostics, "_image_identity_results", return_value=[]):
+                report = diagnostics.collect("quick", status_observer=lambda: payload)
+            guarded = next(
+                row for row in report["results"]
+                if row["result_id"] == "backup.local"
+            )
+            self.assertIsNone(guarded["guide"])
+        payload = status_fixture()
+        payload["storage"]["state"] = "failure"  # type: ignore[index]
+        with mock.patch.object(diagnostics, "_image_identity_results", return_value=[]):
+            report = diagnostics.collect("quick", status_observer=lambda: payload)
+        self.assertTrue(all(row["guide"] is None for row in report["results"]))
+
+    def test_email_success_from_another_provider_is_not_a_pass(self) -> None:
+        payload = status_fixture()
+        payload["operational"]["notification"].update(  # type: ignore[index]
+            operational_route="configured",
+            delivery_history={"state": "success", "provider": "old"},
+            history_provider_match="different_provider",
+        )
+        with mock.patch.object(diagnostics, "_image_identity_results", return_value=[]):
+            report = diagnostics.collect("quick", status_observer=lambda: payload)
+        row = next(
+            item for item in report["results"]
+            if item["result_id"] == "email.operational"
+        )
+        self.assertEqual(row["status"], "WARN")
 
     def test_subsystem_selection_only_returns_requested_scope(self) -> None:
         report = diagnostics.collect(
@@ -309,6 +386,9 @@ class DiagnosticCommandTests(unittest.TestCase):
             "8": ["diagnose", "--mode", "quick", "--subsystem", "automation"],
             "9": ["diagnose", "--mode", "quick", "--subsystem", "update"],
             "s": ["diagnose", "--support-bundle"],
+            "10": ["logs", "vaultwarden", "--tail", "200"],
+            "11": ["logs", "caddy", "--tail", "200"],
+            "12": ["versions"],
         }
         for choice, argv in expected.items():
             with self.subTest(choice=choice), mock.patch.object(dashboard, "_command_screen") as command:
@@ -404,6 +484,15 @@ class DiagnosticCommandTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("FAIL", rendered.getvalue())
         self.assertNotIn("PASS", rendered.getvalue())
+
+    def test_missing_https_client_is_unknown_not_failure(self) -> None:
+        completed = cli.CommandResult(("curl",), "unavailable", None, "", "missing")
+        with (
+            mock.patch.object(diagnostics.runtime, "load_config", return_value=SimpleNamespace(domain="vault.invalid")),
+            mock.patch.object(diagnostics, "_bounded_runner", return_value=(lambda _argv: completed, {"timed_out": False})),
+        ):
+            result = diagnostics._https_probe()
+        self.assertEqual(result.status, "UNKNOWN")
 
     def test_human_report_explains_blockers_without_exposing_raw_details(self) -> None:
         report = self_payload = {

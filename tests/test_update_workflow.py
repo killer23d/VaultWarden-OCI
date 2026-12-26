@@ -224,6 +224,11 @@ class UpdateTransactionTests(unittest.TestCase):
         source.mkdir()
         (source / "vwctl").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
         os.chmod(source / "vwctl", 0o755)
+        (source / "diagnostics.sh").write_text(
+            "#!/usr/bin/env bash\nexec \"$(dirname \"$0\")/vwctl\" diagnose \"$@\"\n",
+            encoding="utf-8",
+        )
+        os.chmod(source / "diagnostics.sh", 0o755)
         text = baseline_versions_text(version) if baseline_manifest else versions_text(version)
         (source / "versions.toml").write_text(text, encoding="utf-8")
         (source / "email-providers.toml").write_text(f"# catalog {version}\n", encoding="utf-8")

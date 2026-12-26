@@ -530,6 +530,13 @@ def diagnostics_menu() -> None:
             print("INFO: writes a protected, sanitized local support archive; review it before sharing.")
             _command_screen("Sanitized support bundle", ["diagnose", "--support-bundle"])
         elif choice == "g": guide(["troubleshoot"], nested=True)
+        elif choice == "10": _command_screen(
+            "Vaultwarden logs", ["logs", "vaultwarden", "--tail", "200"]
+        )
+        elif choice == "11": _command_screen(
+            "Caddy logs", ["logs", "caddy", "--tail", "200"]
+        )
+        elif choice == "12": _command_screen("Exact installed versions", ["versions"])
     _menu(
         "VaultWarden-OCI Diagnostics\nObserve · Understand · Resolve",
         (
@@ -544,6 +551,9 @@ def diagnostics_menu() -> None:
             ("9", "Update and release status"),
             ("s", "Create sanitized support bundle"),
             ("g", "Guided troubleshooting"),
+            ("10", "Vaultwarden logs"),
+            ("11", "Caddy logs"),
+            ("12", "Exact installed versions"),
         ),
         handle,
     )

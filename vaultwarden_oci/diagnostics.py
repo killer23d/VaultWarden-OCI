@@ -90,16 +90,55 @@ def _issue_subsystem(result_id: str) -> str:
     return "application"
 
 
-def _issue_result(issue: troubleshooting.Issue) -> DiagnosticResult:
+def _issue_result(
+    issue: troubleshooting.Issue,
+    payload: dict[str, object],
+) -> DiagnosticResult:
+    status = "FAIL" if issue.severity == "CRITICAL" else "WARN"
+    if issue.id in {"backup.policy", "evidence.unavailable"}:
+        status = "UNKNOWN"
+    if issue.id == "update.review":
+        update = _object(payload.get("update"))
+        if update.get("check_state") not in {"current", "stale", "failed"}:
+            status = "UNKNOWN"
     return DiagnosticResult(
         result_id=issue.id,
         subsystem=_issue_subsystem(issue.id),
-        status="FAIL" if issue.severity == "CRITICAL" else "WARN",
+        status=status,
         title=issue.title,
         observed=issue.evidence[0],
         impact=issue.impact,
         next_step=issue.next_action,
-        guide=issue.guide,
+        guide=troubleshooting.allowed_guide(issue, payload),
+    )
+
+
+def _guard_result_guide(
+    result: DiagnosticResult,
+    payload: dict[str, object],
+) -> DiagnosticResult:
+    if result.guide is None:
+        return result
+    issue = troubleshooting.Issue(
+        result.result_id,
+        "WARNING" if result.status != "FAIL" else "CRITICAL",
+        result.title,
+        (),
+        result.impact,
+        result.next_step,
+        "",
+        result.guide,
+    )
+    allowed = troubleshooting.allowed_guide(issue, payload)
+    return DiagnosticResult(
+        result.result_id,
+        result.subsystem,
+        result.status,
+        result.title,
+        result.observed,
+        result.impact,
+        result.next_step,
+        allowed,
     )
 
 
@@ -332,8 +371,13 @@ def _email_results(payload: dict[str, object]) -> list[DiagnosticResult]:
         observed = "Optional operational notifications are intentionally not configured."
     elif route == "configured":
         history = _object(mail.get("delivery_history"))
-        status = "PASS" if history.get("state") == "success" else "WARN"
-        observed = "The operational route is configured; matching delivery success is established." if status == "PASS" else "The operational route is configured, but current delivery confidence is not established."
+        matched = mail.get("history_provider_match") == "matches_configured_provider"
+        status = "PASS" if history.get("state") == "success" and matched else "WARN"
+        observed = (
+            "The operational route is configured; matching delivery success is established."
+            if status == "PASS"
+            else "The operational route is configured, but matching current delivery confidence is not established."
+        )
     elif route == "attention":
         status, observed = "WARN", "The operational notification route needs configuration or evidence review."
     else:
@@ -369,12 +413,12 @@ def _automation_results(payload: dict[str, object]) -> list[DiagnosticResult]:
     execution = auto.get("execution")
     activation = auto.get("activation")
     persistence = auto.get("boot_persistence")
-    if execution == "success_recorded" and activation == "PASS" and persistence == "persistent":
-        status, observed = "PASS", "Required automation is active, persistent and has current successful execution evidence."
-    elif execution in {"failed"} or _object(payload.get("automation")).get("overall") == "FAIL":
+    if execution == "failed":
         status, observed = "FAIL", "Required scheduled work has a recorded failure."
     elif persistence in {"disabled", "runtime_only"}:
         status, observed = "WARN", "Automation is not persistently enabled; intentional suspension is not a failure."
+    elif execution == "success_recorded" and activation == "PASS" and persistence == "persistent":
+        status, observed = "PASS", "Required automation is active, persistent and has current successful execution evidence."
     else:
         status, observed = "UNKNOWN", "Required scheduling, persistence or successful execution is not established."
     return [
@@ -402,7 +446,10 @@ def _update_results(payload: dict[str, object]) -> list[DiagnosticResult]:
     elif update.get("available") is True:
         check_status = "WARN"
         observed = "A supported application update is recorded as available."
-    elif update.get("check_state") in {"failed", "stale", "unknown"}:
+    elif update.get("check_state") == "unknown":
+        check_status = "UNKNOWN"
+        observed = "The persisted update check is missing, invalid or unavailable."
+    elif update.get("check_state") in {"failed", "stale"}:
         check_status = "WARN"
         observed = "The update check is stale, failed or unavailable."
     else:
@@ -581,6 +628,9 @@ def _https_probe() -> DiagnosticResult:
     if state["timed_out"] or completed.returncode == 28:
         status = "UNKNOWN"
         observed = "The configured HTTPS request timed out."
+    elif completed.kind == "unavailable" or completed.returncode is None:
+        status = "UNKNOWN"
+        observed = "The HTTPS client was unavailable or the configured observation could not run."
     elif completed.kind == "success":
         try:
             code = int(completed.stdout.strip())
@@ -660,7 +710,13 @@ def collect(
     else:
         evidence_error = None
 
-    results = [*_quick_results(payload), *(_issue_result(issue) for issue in troubleshooting.classify(payload))]
+    results = [
+        *_quick_results(payload),
+        *(
+            _issue_result(issue, payload)
+            for issue in troubleshooting.classify(payload)
+        ),
+    ]
     if evidence_error:
         results.append(_simple(
             "diagnostics.local_evidence",
@@ -699,15 +755,28 @@ def collect(
 
     if subsystem is not None:
         results = [result for result in results if result.subsystem == subsystem]
-    deduplicated = {result.result_id: result for result in results}
-    results = list(deduplicated.values())
+    precedence = {"PASS": 0, "SKIP": 1, "WARN": 2, "UNKNOWN": 3, "FAIL": 4}
+    deduplicated: dict[str, DiagnosticResult] = {}
+    for result in results:
+        previous = deduplicated.get(result.result_id)
+        if previous is None or precedence[result.status] >= precedence[previous.status]:
+            deduplicated[result.result_id] = result
+    results = [
+        _guard_result_guide(result, payload)
+        for result in deduplicated.values()
+    ]
     results.sort(key=lambda row: (
         {"FAIL": 0, "WARN": 1, "UNKNOWN": 2, "SKIP": 3, "PASS": 4}[row.status],
         row.subsystem, row.result_id,
     ))
     counts = {status: sum(row.status == status for row in results) for status in STATUSES}
     statuses = {status for status, amount in counts.items() if amount}
-    overall = "FAIL" if "FAIL" in statuses else "WARN" if "WARN" in statuses else "UNKNOWN" if "UNKNOWN" in statuses else "PASS"
+    overall = (
+        "FAIL" if "FAIL" in statuses
+        else "UNKNOWN" if "UNKNOWN" in statuses
+        else "WARN" if "WARN" in statuses
+        else "PASS"
+    )
     try:
         release = cli.load_versions().version
     except cli.VersionsError:
