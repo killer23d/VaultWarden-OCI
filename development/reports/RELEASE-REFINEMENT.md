@@ -1,7 +1,10 @@
 # First stable release refinement — review and qualification
 
-**Recommendation: HOLD.** This is a development candidate, not a published
-release or authority to deploy. No production or protected acceptance host
+**Current recommendation:** scoped integration into v3 is authorized; public
+release and deployment remain on HOLD pending the final decision. See the
+[final readiness disposition](#j2c--j2d-final-readiness-disposition-2026-12-26).
+The following dated entries retain their historical dispositions. This is not
+a published release or authority to deploy. No production or protected acceptance host
 was contacted or changed. Recorded 2026-12-23.
 
 ## Baseline and scope
@@ -455,3 +458,84 @@ maintain container internals.
   required. Do not use the public updater to replace a same-version
   development installation. See [J2B3C plan](../acceptance/J2B3C-NATIVE-QUALIFICATION.md).
   RELEASE_CLEARANCE=PENDING.
+
+
+## J2C / J2D final readiness disposition (2026-12-26)
+
+### Corrective source and accepted evidence
+
+- J2B3B: **PASS_SCOPED**, closed at
+  `1f307bbb6f8a5c55d7b62ddc6d60fa50c0eb4108`, tree
+  `1a9571cb106e93d4114286b56690377b932efdda`. Reported local regression:
+  1,097/1,097 passed. Exact [PR CI run 51908306101](https://github.com/killer23d/VaultWarden-OCI/actions/runs/51908306101)
+  independently checked: ten of ten jobs succeeded. Both corrected Caddy
+  architecture scans had zero findings at the recorded scan time.
+- J2B3C: **PASS_SCOPED**. Disposable ARM64 VM9 received the frozen corrective
+  candidate using a separate development-only release identity. A fresh
+  encrypted recovery point was copied off-host and independently decrypted
+  and verified before candidate activation. Original local archives,
+  configuration, encrypted secrets and dedicated storage were preserved.
+  The native Caddy build passed real HTTP behavior, linked module checks and
+  an independently identified image scan (zero findings). Its binary
+  SHA-256 matched CI; complete package set, base layers and runtime image
+  configuration matched the reviewed content. Image byte equality with
+  hosted CI and with the later running image was not established.
+- The supported host-maintenance apply initially refused a busy appliance
+  mutation lock. A later attempt succeeded with verified recovery and no
+  automatic reboot. The resulting kernel was 7.0.0-1021-oracle. After an
+  explicit reboot, a different boot was observed, automatic startup and
+  Worker reconciliation succeeded, natural health/DNS timing was correlated
+  using raw systemd timestamps, Doctor reported 23 PASS, zero WARN/FAIL and
+  four optional SKIP, local/public HTTPS returned 200/200/401, and all
+  required timers were active through the persistent target. Final recovery
+  archive checks and zero failed systemd units passed.
+- J2C evidence audit: **PASS_SCOPED**. Operator-supplied Cloud Shell evidence
+  manifest SHA-256
+  `8beb5abbc559989b13f687b9f1c9e9d3a09105686193eb09b244fcdcb76127e1`;
+  final native reconciliation manifest SHA-256
+  `00a181638b91464645d682ad08b2b59c254d3254aef72b18448091476d44ea73`.
+  VM8 was reported stopped by the final OCI console receipt; that specific
+  marker was not captured inside the hashed native log. Prior failed
+  acceptance instruments remain evidence, not product failures. No repeat
+  scan, forced timer dispatch, new reboot or feature expansion is warranted
+  solely to replace already accepted evidence.
+
+### Residual risks and limits
+
+- Official Vaultwarden 1.38.0 image scans: 437 Debian rows per architecture,
+  230 distinct source/advisory identities, 24 distinct HIGH, no CRITICAL;
+  the reviewed Debian tracker had no published fix for those identities.
+  Individual reachability was not proved. Maintain upstream monitoring and
+  supported image updates; do not claim CVE-free operation or transfer
+  component/CVE maintenance to junior administrators. Publication requires
+  explicit residual-risk acceptance. Ubuntu Pro remains optional.
+- Native current-boot backup and maintenance natural execution were not
+  observed at closure; update-check completed, but its exact natural timer
+  dispatch was not independently established. Earlier VM8 scheduled jobs
+  passed within their historical scope. VM9's independently verified archive
+  was empty of user/cipher records; populated restore is historical VM8
+  evidence, not a VM9 corrected-candidate populated restore. Full pre/post
+  reboot hash comparison is incomplete; the archive/config checks are scoped.
+- Box transfer preserved historical remote inventory (metadata, not every
+  archive's bytes). Box download was host-mediated; old OAuth credential
+  revocation and independent offline custody copy require operator
+  reconciliation. Cloud Shell custody is off-host, not proven air-gapped.
+  The specific host-maintenance recovery artifact was owner-verified; an
+  independent off-host copy of that artifact was not established.
+- External origin-denial and public SSH absence were not established by this
+  evidence; public SSH was used for test management. Verify those separately
+  for any real deployment. SMTP transport passed, mailbox receipt was not
+  independently established. Optional operational notification delivery,
+  positive retention, native Ubuntu 26.04 AMD64 and production cutover
+  remain outside the accepted scope.
+
+### Decision boundary
+
+The corrected software and native qualification are accepted within scope.
+Integration into v3 may proceed after repository checks under the operator's
+explicit authorization. This is not a tag, release, deployment authorization
+or acceptance of residual risks. Retain first-stable fresh-install-only
+admission; no public upgrade predecessor. No new features, discretionary
+refinements or repeated historical tests. Reopen development only for a
+reproducible material defect. **Publication remains HOLD** until an explicit
+release decision covering the residual security and operational limitations.

@@ -26,12 +26,18 @@ Credential editing presents double-quoted YAML values. The Cloudflare DNS
 credential is named `cloudflare_dns_token`, covering DNS-01 and DDNS;
 remediation credentials remain separate. The read-only managed-location
 view is available in Configuration and Backup and disaster recovery.
-Vaultwarden 1.38.0, refreshed Caddy builder digests and two exact Caddy
-linked-library security replacements are proposed; the
-upstream account recovery policy and client compatibility change must be
-qualified. The exact manifest and outstanding release gates are explained
-in the [current refinement review](development/reports/RELEASE-REFINEMENT.md).
-This candidate is on **HOLD**, not an authorization to install or publish.
+Vaultwarden 1.38.0 and Caddy 2.11.9 use exact reviewed image, Go module
+and Alpine runtime package pins. Host maintenance permits new dependencies
+but forbids removals, with a recovery safeguard and a separate reboot decision.
+Corrective development and native ARM64 qualification passed within their
+recorded scope. The exact corrective source passed 1,097 regression tests
+and ten hosted CI jobs; both corrected Caddy architecture scans reported
+zero findings at the time of scanning. This does not imply that Vaultwarden
+or the host is vulnerability-free.
+
+See the [final readiness disposition](development/reports/RELEASE-REFINEMENT.md#j2c--j2d-final-readiness-disposition-2026-12-26)
+for scope and outstanding publication gates. Integration is not publication
+or permission to deploy.
 
 ## Known limitations
 
@@ -44,16 +50,19 @@ This candidate is on **HOLD**, not an authorization to install or publish.
   This limitation requires a future explicitly designed custody/archive
   transition; do not rotate an existing matching identity casually.
 - Vaultwarden 1.38.0 requires updated clients for account encryption version 2.
-  Newly changed runtime images and custom Caddy's linked dependency security
-  require fresh native and CI evidence before release.
+  Corrected Caddy builds and native ARM64 checks passed within scope; full
+  native/CI image byte equality was not established. Official Vaultwarden
+  image scans recorded 24 distinct open HIGH source/advisory identities
+  with no published Debian fix at review time. Maintainers monitor upstream
+  fixes; release risk acceptance remains separate.
 - Ubuntu 26.04 ARM64 has scoped native qualification; Ubuntu 26.04 AMD64
   real-host acceptance was not performed.
 - Cloudflare account resource coexistence is not established. Verify the
   actual deployment's HTTPS, origin denial, private SSH, Worker Fail Open,
   recovery custody and restore drill. Worker boot activation is opt-in.
 - Optional automatic failure-alert mailbox delivery and positive live retention
-  pruning were not exercised in final qualification; direct SMTP receipt was
-  verified separately. Do not treat off-host custody as air-gapped custody.
+  pruning were not exercised in final qualification; SMTP transport passed; independent mailbox receipt was not established
+  for this candidate. Do not treat off-host custody as air-gapped custody.
 
 Detailed qualification, inherited evidence and remaining coverage are recorded
 in [maintainer acceptance evidence](development/acceptance/RS03-RELEASE-QUALIFICATION.md).

@@ -10,28 +10,22 @@ separate final authorization. The starting source was
 only: `release-predecessors.json` is intentionally empty. Never promote an
 unsupported development update or rewrite a historical archive.
 
-Stage J security correction remains in progress: the pre-correction native
-functional candidate is `84c8cbdf5eab814bef999c182a62b381b177d113`.
-Advisory collection and native preservation were reported complete, but
-security clearance was not established. Review the Stage J section of the
-refinement report before changing dependency pins. Every corrected source
-tree must get actual ARM64/AMD64 custom builds, verified linked metadata,
-exact image scan evidence and the applicable native requalification. Do not
-treat previous functional evidence or a successful Doctor as security clearance.
+Stage J corrective development (J2B3B) is closed PASS_SCOPED at
+`1f307bbb6f8a5c55d7b62ddc6d60fa50c0eb4108`. Native ARM64 corrective
+qualification (J2B3C) is PASS_SCOPED; the [final closure record](development/reports/RELEASE-REFINEMENT.md#j2c--j2d-final-readiness-disposition-2026-12-26)
+records the verified scope and outstanding publication gates. Integration
+into v3 is separately authorized; publication and production deployment
+remain separate decisions. Do not treat a passing Doctor or zero findings
+in one image as universal security clearance.
 
 Qualification is scoped, not universal. Read
 [RS-03 qualification](development/acceptance/RS03-RELEASE-QUALIFICATION.md)
-and the [current refinement review](development/reports/RELEASE-REFINEMENT.md).
-Earlier rc.34 native ARM64 operational evidence and rc.35 corrected installation,
-custody and admission evidence are preserved. They do not qualify newly changed
-images, secret schema, custom builds or dashboard behavior. Keep all inherited
-limitations, including Ubuntu 26.04 AMD64 real-host and production cutover not
-run, unverified shared Cloudflare resources, off-host rather than proven
-air-gapped custody, optional failure-alert delivery and positive retention not
-run, Worker boot opt-in disabled, and scope-specific restore limitations.
-ARM64 native OCI qualification is mandatory for the first stable candidate;
-AMD64 CI/build coverage is best effort, with any exclusion explicit.
-Do not use protected acceptance or production hosts for candidate mutation.
+and the current refinement review. Earlier native results remain historical;
+no repeat of unchanged acceptance is required merely to create evidence.
+ARM64 native OCI qualification is mandatory; AMD64 CI/build coverage is
+supplementary. Preserve native AMD64, credential, recovery, security and
+provider limitations. Do not use protected acceptance or production hosts
+for candidate mutation.
 
 ## Start here
 

@@ -781,7 +781,11 @@ Do not enable Ubuntu Pro or remove required appliance packages automatically.
 A kernel upgrade or required reboot remains a separate administrator decision.
 Type `REFRESH` only for the index refresh/simulation and `HOST-UPGRADE` only for
 the package operation. A failed or interrupted package operation may leave
-partially changed Ubuntu state and requires package diagnostics.
+partially changed Ubuntu state and requires package diagnostics. If the only
+reported error is that another mutating vwctl operation holds the lock, and
+package installation has not begun, wait for that operation to finish, review
+host health and run the maintenance guide again. Never delete the lock, kill
+its owner or automatically retry a partially applied package transaction.
 
 The explicit CLI forms remain:
 
