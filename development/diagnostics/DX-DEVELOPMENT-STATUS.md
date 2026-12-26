@@ -354,3 +354,72 @@ Current disposition after DX-03:
 - `DX_BUDGET_STATUS=UNVERIFIABLE; DX-03 PLANNING CUMULATIVE TARGET $7`
 - `DX_PR_NUMBER=458`
 - `DX_FINAL_HEAD=82142db8bd72b5d87858b5871b8b2b1ea7492c70`
+
+## DX-04 — Documentation, UX and permanent maintenance policy
+
+- Status: **PASS**
+- Implementation checkpoint: `a8bbc2c7e61de2eebe6feee1f347819220c31656`
+- Protected references remained unchanged from the DX-01 inventory.
+
+Completed:
+
+- Added a junior-administrator Quick/Complete/subsystem guide with examples,
+  classifications, exit behavior, evidence limitations and safe report export.
+- Updated the command reference, operations and troubleshooting runbooks,
+  README and installed file-location reference.
+- Added maintainer guidance requiring authoritative-policy consumption and
+  compatibility regression when operational interfaces or release metadata
+  evolve.
+- Added permanent AGENTS instructions for capability-driven, operationally
+  read-only diagnostics without a separate updater or duplicate policy model.
+- Documented that simulated future-version regression is not native or
+  upstream qualification.
+- Kept navigation to mutating workflows separate from diagnostic observation.
+
+Files changed:
+
+- `AGENTS.md`
+- `development/DEVELOPMENT.md`
+- `README.md`
+- `docs/reference/COMMANDS.md`
+- `docs/reference/FILE-LOCATIONS.md`
+- `docs/runbooks/03-OPERATIONS.md`
+- `docs/runbooks/07-TROUBLESHOOTING.md`
+
+Tests executed:
+
+- `PYTHONPATH=tests:. /tmp/dx-venv/bin/python -m unittest -v tests.test_administrator_documentation`
+  — PASS, 7 tests
+- The temporary venv used only PyYAML for existing documentation tests; it
+  is not part of the repository or diagnostic runtime.
+
+Known limitations:
+
+- Full authoritative regression and independent review remain DX-05.
+- No native ARM64 or production appliance validation has occurred.
+- Integration against the completed v0.1.0 baseline remains pending and out of
+  scope for this DX branch.
+
+Recommended next action: perform DX-05 independent review and full available
+regression. Recommended next model: Claude Sonnet 5.6 for independent review,
+where available; otherwise record that it was not performed.
+
+Current disposition after DX-04:
+
+- `DX_DEVELOPMENT=PARTIAL`
+- `DX_BASELINE_SHA=330553e52b81d3895ad87e0397902750f80a345f`
+- `DX_PROTECTED_REF_MUTATION=PASS`
+- `DX_INDEPENDENT_REVIEW=NOT_STARTED`
+- `DX_REGRESSION_GATE=PARTIAL`
+- `DX_FUTURE_VERSION_REGRESSION=PASS; SIMULATED`
+- `DX_VERSION_COUPLING_AUDIT=PASS`
+- `DX_PINNED_VERSION_INTEGRITY=PASS`
+- `DX_READ_ONLY_GATE=PASS`
+- `DX_SANITIZATION_GATE=PASS; FOCUSED TESTS`
+- `DX_AGENTS_POLICY=PASS`
+- `DX_NATIVE_ARM64_ACCEPTANCE=NOT_STARTED`
+- `DX_RELEASE_INTEGRATION=PENDING`
+- `DX_KNOWN_OPEN_DEFECTS=NONE_KNOWN`
+- `DX_BUDGET_STATUS=UNVERIFIABLE; DX-04 PLANNING CUMULATIVE TARGET $8`
+- `DX_PR_NUMBER=458`
+- `DX_FINAL_HEAD=a8bbc2c7e61de2eebe6feee1f347819220c31656`
