@@ -1088,7 +1088,6 @@ class RecoveryKitTests(unittest.TestCase):
             return mock.Mock(returncode=2, stdout="", stderr="")
 
         with (
-            mock.patch.object(sevenzip_secure.shutil, "which", return_value="/usr/bin/7zz"),
             mock.patch.object(sevenzip_secure.subprocess, "run", side_effect=fake_run),
         ):
             sevenzip_secure.run(["7zz", "t", "-p", "/tmp/kit.zip"], password_input="")
@@ -1107,7 +1106,6 @@ class RecoveryKitTests(unittest.TestCase):
             return mock.Mock(returncode=1, stdout="", stderr="")
 
         with (
-            mock.patch.object(sevenzip_secure.shutil, "which", return_value="/usr/bin/7zz"),
             mock.patch.object(sevenzip_secure.subprocess, "run", side_effect=fake_run),
         ):
             recovery_ux._seven(["7zz", "t", "-p", "/tmp/kit.zip"], password_input=secret)

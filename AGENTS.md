@@ -96,8 +96,12 @@ No file browser, decryption, provider read, or arbitrary path input belongs ther
 
 The installed operator-editable non-secret config authority is `/etc/vaultwarden-oci/config.toml`; the source-controlled version authority is `versions.toml`. `email-providers.toml` is immutable release metadata, not a second operator-editable config authority.
 The manifest determines exact runtime image tags/digests and plugin refs;
-SOPS's exact binary checksums belong to the existing installer owner.
-Host dependencies use signed Ubuntu/Docker/CrowdSec package repositories and
+SOPS and 7-Zip exact binary checksums belong to the existing installer owner.
+7-Zip is a narrow upstream exception for the recovery-kit parser because
+ordinary Ubuntu repositories lack the reviewed security fix; it uses an
+absolute managed path, not a distro fallback. Maintain and test both
+architecture pins; Ubuntu Pro stays optional. Other host dependencies use
+signed Ubuntu/Docker/CrowdSec package repositories and
 maintained OS updates, not a blanket apt freeze. Record actual installed
 versions per OS/architecture at qualification; do not mistake upstream tags
 or builder image environment metadata for the custom binary's linked

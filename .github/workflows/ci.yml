@@ -333,7 +333,7 @@ jobs:
       - name: Verify supported package and Docker repository availability
         run: |
           sudo apt-get update
-          for package in ca-certificates curl gnupg age nano rclone 7zip util-linux; do
+          for package in ca-certificates curl gnupg age nano rclone util-linux; do
             apt-cache show "$package" >/dev/null
           done
           docker_release="$(curl -fsSL https://download.docker.com/linux/ubuntu/dists/resolute/Release)"
@@ -460,8 +460,8 @@ jobs:
       - name: Install pinned recovery tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y age rclone 7zip
-          if ! command -v 7zz >/dev/null 2>&1; then sudo ln -s "$(command -v 7z)" /usr/local/bin/7zz; fi
+          sudo apt-get install -y age rclone
+          sudo python3 -c 'from vaultwarden_oci.setup import _install_sevenzip; _install_sevenzip("amd64")'
           curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 -o /tmp/sops
           echo "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b  /tmp/sops" | sha256sum --check --status
           sudo install -m 755 /tmp/sops /usr/local/bin/sops
@@ -469,6 +469,19 @@ jobs:
         run: python3 tests/acceptance_age_recipient_crypto.py
       - name: Real Age SOPS rclone recovery path
         run: python3 tests/acceptance_recovery_crypto.py
+      - name: Real AES-256 recovery-kit ZIP path
+        run: python3 tests/acceptance_recovery_kit.py
+
+  recovery-kit-arm64-integration:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install native parser and verified upstream recovery-kit tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml curl
+          sudo python3 -c 'from vaultwarden_oci.setup import _install_sevenzip; _install_sevenzip("arm64")'
       - name: Real AES-256 recovery-kit ZIP path
         run: python3 tests/acceptance_recovery_kit.py
 
