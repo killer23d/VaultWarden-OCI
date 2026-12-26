@@ -423,3 +423,84 @@ Current disposition after DX-04:
 - `DX_BUDGET_STATUS=UNVERIFIABLE; DX-04 PLANNING CUMULATIVE TARGET $8`
 - `DX_PR_NUMBER=458`
 - `DX_FINAL_HEAD=a8bbc2c7e61de2eebe6feee1f347819220c31656`
+
+## DX-05 — Independent review and development acceptance
+
+- Status: **PASS**
+- Reviewed implementation head: `1f2dc5d18065f3e8054e3a0965e617da351448a6`
+- Independent reviewer: Claude Sonnet 5.6
+- Draft pull request: #458, remains unmerged and targets `v3`
+- Protected references remained unchanged: `v3`
+  `330553e52b81d3895ad87e0397902750f80a345f`, `v2`
+  `03c3437b2191b052534718d94e2ce96f129c62aa`, `main`
+  `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`, and
+  `release/0.1.0-preparation`
+  `ea342cdef0cbf035c7c798c9069049fa52fe96d9`.
+
+Independent review sequence:
+
+- Initial review of `09afbb5e05c2b0578e09261f35554190d307c505` found seven
+  actionable issues.
+- Corrective commit `0c87e307487599e680ee4eb1762d6deb9c3a0e4f` resolved the
+  original findings; re-review found one remaining unknown-guard overstatement.
+- Corrective commit `1f2dc5d18065f3e8054e3a0965e617da351448a6` fixed that
+  remaining defect.
+- Final independent verification of `1f2dc5d18065f3e8054e3a0965e617da351448a6`
+  reported no remaining high-confidence findings.
+
+Final tests executed on the reviewed implementation head:
+
+- `GIT_CONFIG_COUNT=0 GIT_CONFIG_GLOBAL=/dev/null PYTHONPATH=tests:. /tmp/dx-venv/bin/python -m compileall -q vaultwarden_oci tests` — PASS
+- `bash -n setup.sh dashboard.sh diagnostics.sh vaultwarden_oci/dashboard.sh tests/acceptance_edge_packet.sh` — PASS
+- `GIT_CONFIG_COUNT=0 GIT_CONFIG_GLOBAL=/dev/null PYTHONPATH=tests:. /tmp/dx-venv/bin/python -m unittest discover -s tests -p 'test_*.py' -q` — PASS, 1,137 tests
+- The temporary venv supplied only PyYAML for the existing repository test
+  environment. The git configuration override disabled this session's
+  forced commit-signing wrapper for synthetic test repositories; it did not
+  change repository code or disable commit signing for branch commits.
+- Focused final review command `python3 -m unittest -q tests.test_diagnostics`
+  — PASS, 30 tests
+
+Independent review confirmed:
+
+- one canonical diagnostic engine and three consistent entrypoints;
+- authoritative installed release metadata and existing policy consumption;
+- no independent hardcoded container/component version requirements;
+- unknown or incompatible evidence remains UNKNOWN rather than successful;
+- Quick is local-only and Complete uses bounded read-only observations;
+- storage/update/ordinary-restore guards inhibit corrective navigation;
+- reports and bundles reuse existing sanitization and secure output behavior;
+- no separate updater, service, timer, database or operational policy model;
+- immutable-release packaging includes the thin `diagnostics.sh` launcher;
+- documentation and permanent AGENTS maintenance policy are present.
+
+Known limitations and pending next-release work:
+
+- Simulated future-version regression establishes architectural resilience,
+  not qualification of actual untested upstream software or operating systems.
+- No production deployment, native ARM64 appliance acceptance or live provider
+  qualification occurred in DX.
+- The separately authorized integration must reconcile this frozen-v3 DX work
+  against the completed v0.1.0 baseline and preserve all accepted corrections.
+- Billing/actual credit consumption remains unavailable. DX planning targets
+  are not independently verified spend.
+- No known unresolved DX-introduced defects remain.
+
+Final disposition:
+
+- `DX_DEVELOPMENT=PASS`
+- `DX_BASELINE_SHA=330553e52b81d3895ad87e0397902750f80a345f`
+- `DX_PROTECTED_REF_MUTATION=PASS`
+- `DX_INDEPENDENT_REVIEW=PASS; CLAUDE SONNET 5.6`
+- `DX_REGRESSION_GATE=PASS; 1137 TESTS`
+- `DX_FUTURE_VERSION_REGRESSION=PASS; SIMULATED`
+- `DX_VERSION_COUPLING_AUDIT=PASS`
+- `DX_PINNED_VERSION_INTEGRITY=PASS`
+- `DX_READ_ONLY_GATE=PASS`
+- `DX_SANITIZATION_GATE=PASS`
+- `DX_AGENTS_POLICY=PASS`
+- `DX_NATIVE_ARM64_ACCEPTANCE=NOT_STARTED; PENDING NEXT RELEASE`
+- `DX_RELEASE_INTEGRATION=PENDING; DO NOT REBASE/MERGE DURING DX`
+- `DX_KNOWN_OPEN_DEFECTS=NONE_KNOWN`
+- `DX_BUDGET_STATUS=UNVERIFIABLE; DX-05 PLANNING CUMULATIVE TARGET $12`
+- `DX_PR_NUMBER=458`
+- `DX_FINAL_HEAD=1f2dc5d18065f3e8054e3a0965e617da351448a6`
