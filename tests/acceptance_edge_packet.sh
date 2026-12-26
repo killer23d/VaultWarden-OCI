@@ -16,8 +16,25 @@ if [[ $# -eq 0 ]]; then
   host_mountns="$(readlink /proc/self/ns/mnt)"
   unset DOCKER_CONTEXT DOCKER_HOST
   docker --host unix:///var/run/docker.sock pull "${python_image}"
-  image_id="$(docker --host unix:///var/run/docker.sock image inspect --format '{{.Id}}' "${python_image}")"
-  docker --host unix:///var/run/docker.sock image save --output "$work/image.tar" "$image_id"
+  source_id="$(docker --host unix:///var/run/docker.sock image inspect --format '{{.Id}}' "${python_image}")"
+  docker --host unix:///var/run/docker.sock image save --output "$work/image.tar" "$source_id"
+  # Docker's containerd image store reports a manifest ID; the private
+  # classic vfs store uses the config ID. Derive the latter from the image
+  # archive itself, not a tag or a hard-coded architecture-specific ID.
+  image_id="$(python3 - "$work/image.tar" <<'PYIMAGE'
+import hashlib
+import json
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1], "r:") as archive:
+    manifest = json.load(archive.extractfile("manifest.json"))
+    if len(manifest) != 1:
+        raise SystemExit("expected exactly one saved fixture image")
+    config = archive.extractfile(manifest[0]["Config"]).read()
+    print("sha256:" + hashlib.sha256(config).hexdigest())
+PYIMAGE
+  )"
   unshare --net --mount --propagation private -- \
     bash "$0" --isolated "$work" "$host_netns" "$host_mountns" "$image_id"
   exit
@@ -39,6 +56,11 @@ image_id="$5"
 # libnetwork and ip netns use these conventional paths. Hide the runner's
 # namespace handles in the private mount namespace, not on the actual host.
 mount -t tmpfs -o mode=0755 tmpfs /run/docker
+# A runner may have a system containerd socket. Do not let the private
+# daemon attach to the runner's containerd; allow dockerd to start its own.
+if [[ -d /run/containerd ]]; then
+  mount -t tmpfs -o mode=0755 tmpfs /run/containerd
+fi
 mkdir -p /run/netns
 mount -t tmpfs -o mode=0755 tmpfs /run/netns
 ip link set lo up

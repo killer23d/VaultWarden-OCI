@@ -223,7 +223,7 @@ failed its Noble edge packet job twice (jobs 160780879981 and
 the other ten jobs passed. This exposed a test isolation defect, not
 evidence of a production origin-policy failure. The packet harness now
 uses a private network/mount namespace and independent Docker daemon,
-imports the existing digest-pinned fixture by image ID, retains real
+imports the existing digest-pinned fixture by verified config ID, retains real
 published port 443 and the unmodified production origin rules, and
 verifies pre-policy reachability of all four sources before testing
 allowed and denied IPv4/IPv6 traffic and container-originated egress.
@@ -232,3 +232,12 @@ assertion substitutes for a fresh pass. The same harness serves both
 Noble and Resolute CI. This correction changes no installed product
 source, dependency pin or image digest. Reconcile fresh CI against
 the corrected head before integration. Public release remains HOLD.
+
+First corrective runs 52006946937 and 52006952970 verified all Noble
+packet assertions, but Resolute reported a containerd-store manifest ID
+when the isolated classic store expected the config ID. Preserve that
+failed evidence. The follow-up derives the configuration SHA-256 from
+the single image in the saved digest-pinned archive and verifies the
+loaded image by that identity. It also masks the runner system
+containerd socket inside the private mount namespace so the isolated
+daemon owns its runtime. Both OS gates must pass on the final head.
