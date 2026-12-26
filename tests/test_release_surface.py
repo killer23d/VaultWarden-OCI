@@ -21,6 +21,13 @@ class ReleaseSurfaceTests(unittest.TestCase):
             "docs/SECURITY.md",
             "docs/CLOUDFLARE-TOKENS.md",
             "development/acceptance/HOST-ACCEPTANCE.md",
+            "docs/runbooks/01-OCI-SETUP.md", "docs/runbooks/02-INSTALLATION.md",
+            "docs/runbooks/03-OPERATIONS.md", "docs/runbooks/04-UPDATES.md",
+            "docs/runbooks/05-BACKUP.md", "docs/runbooks/06-DISASTER-RECOVERY.md",
+            "docs/runbooks/07-TROUBLESHOOTING.md",
+            "docs/reference/CONFIGURATION.md", "docs/reference/CLOUDFLARE-TOKENS.md",
+            "docs/reference/SECURITY.md", "docs/reference/COMMANDS.md",
+            "docs/reference/FILE-LOCATIONS.md",
         ):
             self.assertTrue((ROOT / relative).is_file(), relative)
 

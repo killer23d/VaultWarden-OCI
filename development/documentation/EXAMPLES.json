@@ -1,0 +1,2049 @@
+[
+  {
+    "path": "README.md",
+    "line": 35,
+    "language": "bash",
+    "body": "sudo vwctl menu\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/reference/CLOUDFLARE-TOKENS.md",
+    "line": 26,
+    "language": "yaml",
+    "body": "cloudflare_dns_token: \"<token from Cloudflare>\"\n",
+    "classification": [
+      "replace placeholders"
+    ],
+    "validation": "YAML syntax"
+  },
+  {
+    "path": "docs/reference/CLOUDFLARE-TOKENS.md",
+    "line": 58,
+    "language": "yaml",
+    "body": "cloudflare_remediation_token: \"<separate token from Cloudflare>\"\n",
+    "classification": [
+      "replace placeholders"
+    ],
+    "validation": "YAML syntax"
+  },
+  {
+    "path": "docs/reference/CLOUDFLARE-TOKENS.md",
+    "line": 80,
+    "language": "yaml",
+    "body": "cloudflare_dns_token: \"\"\ncloudflare_remediation_token: \"\"\nsmtp_username: \"\"\nsmtp_password: \"\"\nemail_api_token: \"\"\nvaultwarden_admin_token: \"<generated>\"\nadmin_basic_auth_password: \"<generated>\"\n",
+    "classification": [
+      "replace placeholders"
+    ],
+    "validation": "YAML syntax"
+  },
+  {
+    "path": "docs/reference/CLOUDFLARE-TOKENS.md",
+    "line": 100,
+    "language": "bash",
+    "body": "sudo vwctl secrets validate\nsudo vwctl doctor --json\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 47,
+    "language": "bash",
+    "body": "sudo vwctl config edit\nsudo vwctl secrets edit\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 59,
+    "language": "yaml",
+    "body": "cloudflare_dns_token: \"YOUR_DNS_TOKEN\"\ncloudflare_remediation_token: \"YOUR_SEPARATE_REMEDIATION_TOKEN\"\nsmtp_username: \"YOUR_SMTP_USERNAME\"\nsmtp_password: \"YOUR_SMTP_PASSWORD\"\nemail_api_token: \"\"\n",
+    "classification": [
+      "replace placeholders"
+    ],
+    "validation": "YAML syntax"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 81,
+    "language": "text",
+    "body": "Restart VaultWarden-OCI now to apply these changes? [y/N]:\n",
+    "classification": [
+      "illustrative"
+    ],
+    "validation": "illustrative"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 95,
+    "language": "bash",
+    "body": "sudo vwctl config locations\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 142,
+    "language": "toml",
+    "body": "[backup]\nremote = \"offsite:Vaultwarden-OCI\"\nlocal_retention_days = 30\nremote_retention_days = 90\n",
+    "classification": [
+      "illustrative"
+    ],
+    "validation": "TOML syntax"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 218,
+    "language": "bash",
+    "body": "sudo vwctl config edit\nsudo vwctl secrets edit\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 240,
+    "language": "toml",
+    "body": "[smtp]\nhost = \"smtp.invalid\"\nport = 587\nsecurity = \"starttls\"\nfrom_email = \"vaultwarden@vault.example.com\"\nfrom_name = \"Vaultwarden\"\ntimeout_seconds = 15\nembed_images = true\naccept_invalid_certs = false\naccept_invalid_hostnames = false\n",
+    "classification": [
+      "replace placeholders"
+    ],
+    "validation": "TOML syntax"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 257,
+    "language": "bash",
+    "body": "sudo vwctl notification test --smtp\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 269,
+    "language": "toml",
+    "body": "[caddy]\nadmin_rate_limit_events = 60\nadmin_rate_limit_window = \"1m\"\n",
+    "classification": [
+      "illustrative"
+    ],
+    "validation": "TOML syntax"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 285,
+    "language": "bash",
+    "body": "sudo vwctl dns status             # See server IP, record IP, and sync state\nsudo vwctl dns update --dry-run   # Preview; no DNS write\nsudo vwctl dns update             # Apply, after the first healthy start\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "read-only observation",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 305,
+    "language": "toml",
+    "body": "[notifications]\nprovider = \"mailersend\"\nto_email = \"alerts@example.com\"\n",
+    "classification": [
+      "replace placeholders"
+    ],
+    "validation": "TOML syntax"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 315,
+    "language": "toml",
+    "body": "[notifications]\nprovider = \"mailgun\"\nto_email = \"alerts@example.com\"\n\n[notifications.options]\ndomain = \"mg.example.com\"\nregion = \"us\"\n",
+    "classification": [
+      "replace placeholders"
+    ],
+    "validation": "TOML syntax"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 329,
+    "language": "bash",
+    "body": "sudo vwctl config validate --file /etc/vaultwarden-oci/config.toml\nsudo vwctl secrets validate\nsudo vwctl notification test          # Requires [notifications]\nsudo vwctl notification test --smtp   # Direct SMTP; does not require [notifications]\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "read-only observation",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/reference/FILE-LOCATIONS.md",
+    "line": 7,
+    "language": "bash",
+    "body": "sudo vwctl config locations\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/reference/SECURITY.md",
+    "line": 101,
+    "language": "bash",
+    "body": "sudo vwctl doctor --json\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/01-OCI-SETUP.md",
+    "line": 51,
+    "language": "bash",
+    "body": "ssh-keygen -t ed25519 -f \"$HOME/vault-oci-ssh\"\n",
+    "classification": [
+      "external shell command; review impact"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/01-OCI-SETUP.md",
+    "line": 72,
+    "language": "bash",
+    "body": "chmod 600 \"$HOME/vault-oci-ssh\"\nssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i \"$HOME/vault-oci-ssh\" ubuntu@PRIVATE_VM_IPV4\n",
+    "classification": [
+      "external shell command; review impact",
+      "replace placeholders"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/01-OCI-SETUP.md",
+    "line": 79,
+    "language": "bash",
+    "body": "hostname -s\nprintf '%s\\n' \"$SSH_CONNECTION\"\n",
+    "classification": [
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/01-OCI-SETUP.md",
+    "line": 96,
+    "language": "bash",
+    "body": "sudo apt-get update\nsudo apt-get -s --with-new-pkgs --no-remove upgrade\n",
+    "classification": [
+      "external shell command; review impact",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/01-OCI-SETUP.md",
+    "line": 103,
+    "language": "bash",
+    "body": "sudo apt-get --with-new-pkgs --no-remove upgrade\n",
+    "classification": [
+      "external shell command; review impact",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/01-OCI-SETUP.md",
+    "line": 109,
+    "language": "bash",
+    "body": "cat /etc/os-release\nuname -m\nfindmnt -n -o SOURCE,FSTYPE,TARGET --target /\nlsblk -p -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,UUID,MODEL\n",
+    "classification": [
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/01-OCI-SETUP.md",
+    "line": 122,
+    "language": "bash",
+    "body": "scp -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i \"$HOME/vault-oci-ssh\" ./FILE ubuntu@PRIVATE_VM_IPV4:~/\n",
+    "classification": [
+      "external shell command; review impact",
+      "replace placeholders"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/02-INSTALLATION.md",
+    "line": 23,
+    "language": "bash",
+    "body": "sudo apt-get update\nsudo apt-get install -y git ca-certificates\n",
+    "classification": [
+      "external shell command; review impact",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/02-INSTALLATION.md",
+    "line": 30,
+    "language": "bash",
+    "body": "git clone --branch 'APPROVED_RELEASE_TAG' --single-branch https://github.com/killer23d/VaultWarden-OCI.git VaultWarden-OCI\ncd VaultWarden-OCI\ngit rev-parse HEAD\ngit status --porcelain\n",
+    "classification": [
+      "external shell command; review impact",
+      "replace placeholders"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/02-INSTALLATION.md",
+    "line": 43,
+    "language": "bash",
+    "body": "findmnt -n -o SOURCE,FSTYPE,TARGET --target /\nlsblk -p -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,UUID,MODEL\n",
+    "classification": [
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/02-INSTALLATION.md",
+    "line": 50,
+    "language": "bash",
+    "body": "sudo ./setup.sh install\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing; destructive disk consent"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/02-INSTALLATION.md",
+    "line": 66,
+    "language": "bash",
+    "body": "sudo vwctl guide setup\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/02-INSTALLATION.md",
+    "line": 85,
+    "language": "bash",
+    "body": "sudo vwctl guide automation\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/02-INSTALLATION.md",
+    "line": 91,
+    "language": "bash",
+    "body": "sudo vwctl automation enable --yes\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/02-INSTALLATION.md",
+    "line": 99,
+    "language": "bash",
+    "body": "sudo vwctl doctor\nsudo vwctl status\nsudo vwctl timers\nsudo vwctl handover\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/02-INSTALLATION.md",
+    "line": 110,
+    "language": "bash",
+    "body": "sudo vwctl guide notifications\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/03-OPERATIONS.md",
+    "line": 9,
+    "language": "bash",
+    "body": "sudo vwctl menu\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/03-OPERATIONS.md",
+    "line": 17,
+    "language": "bash",
+    "body": "sudo vwctl status\nsudo vwctl doctor\nsudo vwctl timers\nsudo vwctl handover\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/03-OPERATIONS.md",
+    "line": 49,
+    "language": "bash",
+    "body": "sudo vwctl start\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/03-OPERATIONS.md",
+    "line": 53,
+    "language": "bash",
+    "body": "sudo vwctl stop\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/03-OPERATIONS.md",
+    "line": 57,
+    "language": "bash",
+    "body": "sudo vwctl restart\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/04-UPDATES.md",
+    "line": 11,
+    "language": "bash",
+    "body": "sudo vwctl guide host-maintenance\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/04-UPDATES.md",
+    "line": 26,
+    "language": "bash",
+    "body": "sudo vwctl guide reboot\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/04-UPDATES.md",
+    "line": 32,
+    "language": "bash",
+    "body": "sudo reboot\n",
+    "classification": [
+      "external shell command; review impact",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/04-UPDATES.md",
+    "line": 42,
+    "language": "bash",
+    "body": "sudo vwctl guide update\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/04-UPDATES.md",
+    "line": 50,
+    "language": "bash",
+    "body": "sudo vwctl guide update-recovery\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/05-BACKUP.md",
+    "line": 23,
+    "language": "bash",
+    "body": "sudo vwctl recovery protection\nsudo vwctl guide backup\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged",
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/05-BACKUP.md",
+    "line": 36,
+    "language": "bash",
+    "body": "sudo rclone config\n",
+    "classification": [
+      "external shell command; review impact",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/05-BACKUP.md",
+    "line": 44,
+    "language": "bash",
+    "body": "sudo vwctl recovery offsite configure\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/05-BACKUP.md",
+    "line": 50,
+    "language": "bash",
+    "body": "sudo vwctl recovery offsite status\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/05-BACKUP.md",
+    "line": 58,
+    "language": "bash",
+    "body": "sudo vwctl recovery backup\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/05-BACKUP.md",
+    "line": 64,
+    "language": "bash",
+    "body": "sudo vwctl recovery list\nsudo vwctl guide verify\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged",
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/05-BACKUP.md",
+    "line": 71,
+    "language": "bash",
+    "body": "sudo vwctl recovery verify --file /secure/recovery.vwrec\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "replace placeholders",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/05-BACKUP.md",
+    "line": 79,
+    "language": "bash",
+    "body": "sudo vwctl guide retention\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/05-BACKUP.md",
+    "line": 89,
+    "language": "bash",
+    "body": "sudo vwctl recovery-kit export\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 20,
+    "language": "bash",
+    "body": "sudo vwctl guide automation\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 26,
+    "language": "bash",
+    "body": "sudo vwctl guide restore\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 37,
+    "language": "bash",
+    "body": "sudo vwctl restore --file /secure/recovery.vwrec\n",
+    "classification": [
+      "destructive or recovery transaction",
+      "parser-checked",
+      "privileged",
+      "replace placeholders"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 48,
+    "language": "bash",
+    "body": "age-keygen -y /secure/offline-age-key.txt\n",
+    "classification": [
+      "external shell command; review impact",
+      "replace placeholders"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 56,
+    "language": "bash",
+    "body": "sudo ./setup.sh install --domain YOUR_DOMAIN --url YOUR_HTTPS_URL --email YOUR_EMAIL --offline-recipient YOUR_EXISTING_PUBLIC_AGE_RECIPIENT\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "replace placeholders",
+      "state-changing; destructive disk consent"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 62,
+    "language": "bash",
+    "body": "sudo stat -c '%u:%a' /var/lib/vaultwarden-oci/backups\n",
+    "classification": [
+      "privileged",
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 70,
+    "language": "bash",
+    "body": "sudo vwctl recovery verify --file /secure/recovery.vwrec\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "replace placeholders",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 80,
+    "language": "bash",
+    "body": "sudo vwctl config validate --file /etc/vaultwarden-oci/config.toml\nsudo vwctl secrets validate\nsudo vwctl dns update --dry-run\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "read-only observation",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 90,
+    "language": "bash",
+    "body": "sudo vwctl guide security\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 96,
+    "language": "bash",
+    "body": "sudo vwctl edge refresh\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 102,
+    "language": "bash",
+    "body": "sudo vwctl start\nsudo vwctl doctor\nsudo vwctl status\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "read-only observation",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 110,
+    "language": "bash",
+    "body": "python3 -B tests/host-acceptance/https_readiness.py --hostname YOUR_VAULT_HOSTNAME --timeout-seconds 180\n",
+    "classification": [
+      "external shell command; review impact",
+      "replace placeholders"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 116,
+    "language": "bash",
+    "body": "sudo vwctl dns status\nsudo vwctl dns update --dry-run\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "read-only observation",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 127,
+    "language": "bash",
+    "body": "sudo vwctl recovery reconcile --confirm RECONCILE\n",
+    "classification": [
+      "destructive or recovery transaction",
+      "parser-checked",
+      "privileged"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/07-TROUBLESHOOTING.md",
+    "line": 9,
+    "language": "bash",
+    "body": "sudo vwctl guide troubleshoot\nsudo vwctl doctor\nsudo vwctl status\nsudo vwctl handover\n",
+    "classification": [
+      "interactive; may mutate",
+      "parser-checked",
+      "privileged",
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/07-TROUBLESHOOTING.md",
+    "line": 33,
+    "language": "bash",
+    "body": "sudo vwctl logs --tail 100\nsudo vwctl dns status\nsudo vwctl timers\nsudo vwctl recovery protection\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "read-only observation"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "docs/runbooks/07-TROUBLESHOOTING.md",
+    "line": 50,
+    "language": "bash",
+    "body": "sudo vwctl support-bundle\n",
+    "classification": [
+      "parser-checked",
+      "privileged",
+      "state-changing or provider contact possible"
+    ],
+    "validation": "shell syntax + applicable appliance grammar"
+  },
+  {
+    "path": "README.md",
+    "line": 19,
+    "language": "inline",
+    "body": "sudo vwctl guide setup",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "README.md",
+    "line": 19,
+    "language": "inline",
+    "body": "sudo vwctl handover",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/TROUBLESHOOTING.md",
+    "line": 39,
+    "language": "inline",
+    "body": "vwctl doctor",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CLOUDFLARE-TOKENS.md",
+    "line": 5,
+    "language": "inline",
+    "body": "sudo vwctl secrets edit",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CLOUDFLARE-TOKENS.md",
+    "line": 30,
+    "language": "inline",
+    "body": "sudo vwctl dns update --dry-run",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CLOUDFLARE-TOKENS.md",
+    "line": 30,
+    "language": "inline",
+    "body": "sudo vwctl dns update",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CLOUDFLARE-TOKENS.md",
+    "line": 92,
+    "language": "inline",
+    "body": "sudo vwctl secrets edit",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CLOUDFLARE-TOKENS.md",
+    "line": 92,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec setup",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 3,
+    "language": "inline",
+    "body": "vwctl --help",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 9,
+    "language": "inline",
+    "body": "sudo vwctl menu",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 10,
+    "language": "inline",
+    "body": "sudo vwctl guide",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 11,
+    "language": "inline",
+    "body": "sudo vwctl status",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 12,
+    "language": "inline",
+    "body": "sudo vwctl doctor",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 13,
+    "language": "inline",
+    "body": "sudo vwctl readiness",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 14,
+    "language": "inline",
+    "body": "sudo vwctl handover",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 15,
+    "language": "inline",
+    "body": "sudo vwctl timers",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 16,
+    "language": "inline",
+    "body": "sudo vwctl versions",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 17,
+    "language": "inline",
+    "body": "sudo vwctl config locations",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 18,
+    "language": "inline",
+    "body": "sudo vwctl logs --tail 100",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 19,
+    "language": "inline",
+    "body": "sudo vwctl support-bundle",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 20,
+    "language": "inline",
+    "body": "sudo vwctl dns status",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 21,
+    "language": "inline",
+    "body": "sudo vwctl dns update --dry-run",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 22,
+    "language": "inline",
+    "body": "sudo vwctl recovery protection",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 23,
+    "language": "inline",
+    "body": "sudo vwctl recovery list",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 24,
+    "language": "inline",
+    "body": "sudo vwctl recovery offsite status",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 25,
+    "language": "inline",
+    "body": "sudo vwctl automation status",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 26,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec status",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 27,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec decisions",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 28,
+    "language": "inline",
+    "body": "sudo vwctl update check",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 34,
+    "language": "inline",
+    "body": "sudo vwctl guide setup",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 35,
+    "language": "inline",
+    "body": "sudo vwctl guide security",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 36,
+    "language": "inline",
+    "body": "sudo vwctl guide automation",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 37,
+    "language": "inline",
+    "body": "sudo vwctl guide notifications",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 38,
+    "language": "inline",
+    "body": "sudo vwctl guide backup",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 39,
+    "language": "inline",
+    "body": "sudo vwctl guide verify",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 40,
+    "language": "inline",
+    "body": "sudo vwctl guide offsite",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 41,
+    "language": "inline",
+    "body": "sudo vwctl guide retention",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 42,
+    "language": "inline",
+    "body": "sudo vwctl guide recovery-kit",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 43,
+    "language": "inline",
+    "body": "sudo vwctl guide restore",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 44,
+    "language": "inline",
+    "body": "sudo vwctl guide host-maintenance",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 45,
+    "language": "inline",
+    "body": "sudo vwctl guide reboot",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 46,
+    "language": "inline",
+    "body": "sudo vwctl guide update",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 47,
+    "language": "inline",
+    "body": "sudo vwctl guide update-recovery",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 48,
+    "language": "inline",
+    "body": "sudo vwctl guide troubleshoot",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 52,
+    "language": "inline",
+    "body": "sudo vwctl config edit",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 52,
+    "language": "inline",
+    "body": "sudo vwctl secrets edit",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 52,
+    "language": "inline",
+    "body": "sudo vwctl config validate --file /etc/vaultwarden-oci/config.toml",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 52,
+    "language": "inline",
+    "body": "sudo vwctl secrets validate",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 53,
+    "language": "inline",
+    "body": "sudo vwctl start",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 53,
+    "language": "inline",
+    "body": "sudo vwctl stop",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 53,
+    "language": "inline",
+    "body": "sudo vwctl restart",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 54,
+    "language": "inline",
+    "body": "sudo vwctl notification test --smtp",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 55,
+    "language": "inline",
+    "body": "sudo vwctl backup",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 55,
+    "language": "inline",
+    "body": "sudo vwctl recovery backup",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 56,
+    "language": "inline",
+    "body": "sudo vwctl recovery offsite configure",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 56,
+    "language": "inline",
+    "body": "sudo vwctl recovery offsite disable",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 57,
+    "language": "inline",
+    "body": "sudo vwctl recovery verify",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 57,
+    "language": "inline",
+    "body": "sudo vwctl recovery-kit export",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 58,
+    "language": "inline",
+    "body": "sudo vwctl restore",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 59,
+    "language": "inline",
+    "body": "sudo vwctl recovery reconcile --confirm RECONCILE",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 60,
+    "language": "inline",
+    "body": "sudo vwctl automation enable --yes",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 60,
+    "language": "inline",
+    "body": "sudo vwctl automation suspend --yes",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 61,
+    "language": "inline",
+    "body": "sudo vwctl edge refresh",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 61,
+    "language": "inline",
+    "body": "sudo vwctl dns update",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 61,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec setup",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 61,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec remediation-start",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 61,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec confirm-fail-open",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 61,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec remediation-stop",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 61,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec ensure-fail-open",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 62,
+    "language": "inline",
+    "body": "sudo vwctl host-upgrade check",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 62,
+    "language": "inline",
+    "body": "sudo vwctl host-upgrade apply",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 63,
+    "language": "inline",
+    "body": "sudo vwctl update apply",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 63,
+    "language": "inline",
+    "body": "sudo vwctl update recover",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 64,
+    "language": "inline",
+    "body": "sudo vwctl recovery prune",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 68,
+    "language": "inline",
+    "body": "sudo ./setup.sh install",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 78,
+    "language": "inline",
+    "body": "sudo vwctl recovery configure",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 79,
+    "language": "inline",
+    "body": "sudo vwctl recovery retention",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 80,
+    "language": "inline",
+    "body": "sudo vwctl support-bundle",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 81,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec unban",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 82,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec boot-enable",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 83,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec boot-disable",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 84,
+    "language": "inline",
+    "body": "sudo vwctl crowdsec remediation-start",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 85,
+    "language": "inline",
+    "body": "sudo vwctl update guide",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 86,
+    "language": "inline",
+    "body": "sudo vwctl update rollback",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 87,
+    "language": "inline",
+    "body": "sudo vwctl update apply",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 88,
+    "language": "inline",
+    "body": "sudo vwctl host-upgrade check",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 89,
+    "language": "inline",
+    "body": "sudo vwctl host-upgrade apply",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/COMMANDS.md",
+    "line": 90,
+    "language": "inline",
+    "body": "sudo vwctl --version",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 7,
+    "language": "inline",
+    "body": "sudo vwctl menu",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 7,
+    "language": "inline",
+    "body": "sudo vwctl guide",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 7,
+    "language": "inline",
+    "body": "sudo vwctl handover",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 79,
+    "language": "inline",
+    "body": "vwctl",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 85,
+    "language": "inline",
+    "body": "vwctl restart",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 85,
+    "language": "inline",
+    "body": "vwctl start",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 123,
+    "language": "inline",
+    "body": "sudo vwctl secrets edit",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 138,
+    "language": "inline",
+    "body": "vwctl backup --remote",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 138,
+    "language": "inline",
+    "body": "sudo vwctl recovery offsite configure",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 138,
+    "language": "inline",
+    "body": "sudo vwctl recovery offsite status",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 138,
+    "language": "inline",
+    "body": "sudo vwctl recovery offsite disable",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 151,
+    "language": "inline",
+    "body": "vwctl backup",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 151,
+    "language": "inline",
+    "body": "vwctl recovery offsite configure",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 153,
+    "language": "inline",
+    "body": "vwctl recovery list --remote REMOTE:folder",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 216,
+    "language": "inline",
+    "body": "vwctl",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 236,
+    "language": "inline",
+    "body": "vwctl notification test --smtp",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 295,
+    "language": "inline",
+    "body": "sudo vwctl guide notifications",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 303,
+    "language": "inline",
+    "body": "sudo vwctl config edit",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 311,
+    "language": "inline",
+    "body": "sudo vwctl secrets edit",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/CONFIGURATION.md",
+    "line": 336,
+    "language": "inline",
+    "body": "sudo vwctl doctor --json",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/SECURITY.md",
+    "line": 7,
+    "language": "inline",
+    "body": "sudo vwctl handover",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/SECURITY.md",
+    "line": 11,
+    "language": "inline",
+    "body": "sudo vwctl secrets edit",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/SECURITY.md",
+    "line": 48,
+    "language": "inline",
+    "body": "sudo vwctl guide security",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/reference/SECURITY.md",
+    "line": 57,
+    "language": "inline",
+    "body": "vwctl crowdsec boot-enable --yes",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/runbooks/01-OCI-SETUP.md",
+    "line": 107,
+    "language": "inline",
+    "body": "sudo reboot",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/runbooks/02-INSTALLATION.md",
+    "line": 37,
+    "language": "inline",
+    "body": "git checkout --detach APPROVED_COMMIT_SHA",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/runbooks/04-UPDATES.md",
+    "line": 20,
+    "language": "inline",
+    "body": "apt-get --with-new-pkgs --no-remove upgrade",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 121,
+    "language": "inline",
+    "body": "sudo vwctl dns update",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 121,
+    "language": "inline",
+    "body": "sudo vwctl guide automation",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/runbooks/06-DISASTER-RECOVERY.md",
+    "line": 125,
+    "language": "inline",
+    "body": "sudo vwctl handover",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/runbooks/07-TROUBLESHOOTING.md",
+    "line": 40,
+    "language": "inline",
+    "body": "sudo vwctl guide security",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/runbooks/07-TROUBLESHOOTING.md",
+    "line": 40,
+    "language": "inline",
+    "body": "sudo vwctl guide notifications",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  },
+  {
+    "path": "docs/runbooks/07-TROUBLESHOOTING.md",
+    "line": 40,
+    "language": "inline",
+    "body": "sudo vwctl guide reboot",
+    "classification": [
+      "inline reference; see runbook for prerequisites/arguments"
+    ],
+    "validation": "route review; full execution not attempted"
+  }
+]
