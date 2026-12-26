@@ -64,7 +64,12 @@ sudo vwctl diagnose --mode quick --subsystem backup
 ```
 
 Subsystems are `website`, `application`, `storage`, `backup`, `email`,
-`automation` and `update`. For automation, JSON and explicit exit behavior:
+`automation` and `update`. Selection prevents unrelated additional local
+collectors and external probes. The authoritative shared local status snapshot
+is still collected because storage, release, recovery and update-guard evidence
+is required to keep the selected observation safe and truthful.
+
+For automation, JSON and explicit exit behavior:
 
 ```bash
 sudo vwctl diagnose --mode complete --json
@@ -94,8 +99,9 @@ sudo vwctl diagnose --mode quick --output /root/vw-diagnostics.txt
 ```
 
 The path must not already exist and the parent must already be a real directory.
-Review the report before sharing. For the existing broader evidence archive,
-use:
+Terminal, JSON and exported text reports use the same timezone-aware collection
+timestamp. Review the report before sharing. For the existing broader evidence
+archive, use:
 
 ```bash
 sudo vwctl diagnose --support-bundle

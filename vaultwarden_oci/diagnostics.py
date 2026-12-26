@@ -584,16 +584,25 @@ def _image_identity_results() -> list[DiagnosticResult]:
     return results
 
 
-def _quick_results(payload: dict[str, object]) -> list[DiagnosticResult]:
+def _quick_results(
+    payload: dict[str, object],
+    subsystem: str | None,
+) -> list[DiagnosticResult]:
+    collectors = {
+        "website": (lambda: _website_results(payload),),
+        "application": (lambda: _runtime_results(payload), _image_identity_results),
+        "storage": (lambda: _platform_and_storage_results(payload),),
+        "backup": (lambda: _backup_results(payload),),
+        "email": (lambda: _email_results(payload),),
+        "automation": (lambda: _automation_results(payload),),
+        "update": (lambda: _update_results(payload),),
+    }
+    selected = collectors.values() if subsystem is None else (collectors[subsystem],)
     return [
-        *_runtime_results(payload),
-        *_image_identity_results(),
-        *_platform_and_storage_results(payload),
-        *_website_results(payload),
-        *_backup_results(payload),
-        *_email_results(payload),
-        *_automation_results(payload),
-        *_update_results(payload),
+        result
+        for group in selected
+        for collector in group
+        for result in collector()
     ]
 
 
@@ -736,6 +745,7 @@ def collect(
         raise DiagnosticsError("diagnostic mode must be quick or complete")
     if subsystem is not None and subsystem not in SUBSYSTEMS:
         raise DiagnosticsError("unknown diagnostic subsystem")
+    collected_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     try:
         payload = status_observer()
         if not isinstance(payload, dict):
@@ -749,13 +759,12 @@ def collect(
     else:
         evidence_error = None
 
-    results = [
-        *_quick_results(payload),
-        *(
-            _issue_result(issue, payload)
-            for issue in troubleshooting.classify(payload)
-        ),
-    ]
+    results = list(_quick_results(payload, subsystem))
+    results.extend(
+        _issue_result(issue, payload)
+        for issue in troubleshooting.classify(payload)
+        if subsystem is None or _issue_subsystem(issue.id) == subsystem
+    )
     if evidence_error:
         results.append(_simple(
             "diagnostics.local_evidence",
@@ -824,13 +833,14 @@ def collect(
         "schema_version": 1,
         "mode": mode,
         "subsystem": subsystem or "all",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": collected_at,
         "installed_release": release,
         "overall": overall,
         "counts": counts,
         "limitations": [
             "Read-only operator diagnostics; no corrective workflow or appliance state change was performed.",
             "Quick diagnostics uses local evidence only.",
+            "Subsystem selection limits additional collectors and external probes; the authoritative shared local status snapshot remains necessary for storage, release, recovery, update-guard and policy safety.",
             "External observations describe this appliance's perspective and are not independent public-ingress or off-host-custody proof.",
             "Simulated future-version compatibility is not real-world qualification of untested upstream software.",
         ],
@@ -838,11 +848,25 @@ def collect(
     }
 
 
+def _report_timestamp(payload: dict[str, object]) -> str:
+    value = payload.get("timestamp")
+    if not isinstance(value, str) or not value:
+        return "unavailable"
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return "unavailable"
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return "unavailable"
+    return value
+
+
 def print_report(payload: dict[str, object]) -> None:
     print("VaultWarden-OCI Diagnostics")
     print("Observe · Understand · Resolve")
     print()
     print(f"Mode: {payload.get('mode')}  Scope: {payload.get('subsystem')}")
+    print(f"Collected at: {_report_timestamp(payload)}")
     print(f"Installed release: {payload.get('installed_release', 'unknown')}")
     print(f"Overall: {payload.get('overall', 'UNKNOWN')}")
     counts = _object(payload.get("counts"))

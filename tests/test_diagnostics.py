@@ -9,6 +9,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Sequence
 from unittest import mock
 
 from vaultwarden_oci import cli, dashboard, diagnostics, install, update_versions
@@ -262,6 +263,138 @@ class DiagnosticCollectionTests(unittest.TestCase):
         )
         self.assertTrue(report["results"])
         self.assertTrue(all(row["subsystem"] == "backup" for row in report["results"]))
+
+    def test_subsystem_selection_runs_only_matching_additional_collectors(self) -> None:
+        with (
+            mock.patch.object(diagnostics, "_image_identity_results") as images,
+            mock.patch.object(diagnostics, "_website_results") as website,
+            mock.patch.object(diagnostics, "_runtime_results") as runtime,
+        ):
+            report = diagnostics.collect(
+                "quick", "backup", status_observer=status_fixture
+            )
+        images.assert_not_called()
+        website.assert_not_called()
+        runtime.assert_not_called()
+        self.assertTrue(all(row["subsystem"] == "backup" for row in report["results"]))
+
+    def test_complete_external_probes_are_limited_to_selected_subsystem(self) -> None:
+        cases = (
+            ("storage", False, False, False),
+            ("website", True, True, False),
+            ("backup", False, False, True),
+        )
+        for subsystem, expect_dns, expect_https, expect_offsite in cases:
+            with self.subTest(subsystem=subsystem):
+                with (
+                    mock.patch.object(diagnostics, "_image_identity_results", return_value=[]),
+                    mock.patch.object(diagnostics, "_dns_probe", return_value=diagnostics.DiagnosticResult(
+                        "website.dns", "website", "PASS", "DNS", "safe", "safe", "safe",
+                    )) as dns,
+                    mock.patch.object(diagnostics, "_https_probe", return_value=diagnostics.DiagnosticResult(
+                        "website.https", "website", "PASS", "HTTPS", "safe", "safe", "safe",
+                    )) as https,
+                    mock.patch.object(diagnostics, "_offsite_probe", return_value=diagnostics.DiagnosticResult(
+                        "backup.offsite_connectivity", "backup", "PASS", "Offsite", "safe", "safe", "safe",
+                    )) as offsite,
+                ):
+                    diagnostics.collect("complete", subsystem, status_observer=status_fixture)
+            self.assertEqual(dns.called, expect_dns)
+            self.assertEqual(https.called, expect_https)
+            self.assertEqual(offsite.called, expect_offsite)
+
+    def test_all_subsystem_quick_retains_image_identity_coverage(self) -> None:
+        image = diagnostics.DiagnosticResult(
+            "application.image.vaultwarden", "application", "PASS",
+            "Image identity", "safe", "safe", "safe",
+        )
+        with mock.patch.object(
+            diagnostics, "_image_identity_results", return_value=[image]
+        ) as images:
+            report = diagnostics.collect("quick", status_observer=status_fixture)
+        images.assert_called_once_with()
+        self.assertIn("application.image.vaultwarden", {
+            row["result_id"] for row in report["results"]
+        })
+
+    def test_selected_backup_preserves_shared_recovery_guard_safety(self) -> None:
+        payload = status_fixture()
+        payload["operational"]["update_guard"] = {  # type: ignore[index]
+            "state": "active", "detail": "recovery transaction active",
+        }
+        with mock.patch.object(diagnostics, "_image_identity_results", return_value=[]):
+            report = diagnostics.collect(
+                "quick", "backup", status_observer=lambda: payload
+            )
+        rows = {row["result_id"]: row for row in report["results"]}
+        self.assertEqual(rows["backup.recovery_guard"]["status"], "FAIL")
+        self.assertIsNone(rows["backup.local"]["guide"])
+
+    def test_quick_real_status_orchestration_has_no_external_network_observation(self) -> None:
+        def local_only_subprocess_run(
+            argv: Sequence[str], *args: object, **kwargs: object
+        ) -> subprocess.CompletedProcess[str]:
+            command = tuple(str(item) for item in argv)
+            program = Path(command[0]).name
+            local_programs = {
+                "age",
+                "crowdsec-cloudflare-worker-bouncer",
+                "crowdsec-firewall-bouncer",
+                "cscli",
+                "docker",
+                "findmnt",
+                "ip6tables",
+                "iptables",
+                "journalctl",
+                "lsblk",
+                "mountpoint",
+                "nft",
+                "rclone",
+                "sops",
+                "stat",
+                "systemctl",
+                "systemd-escape",
+            }
+            if program not in local_programs:
+                self.fail(f"Quick diagnostics attempted unapproved subprocess: {command}")
+            if program == "rclone" and tuple(command[1:2]) not in {
+                ("version",), ("config",), ("listremotes",)
+            }:
+                self.fail(f"Quick diagnostics attempted remote rclone access: {command}")
+            if program == "docker" and not any(
+                prefix == tuple(command[1:1 + len(prefix)])
+                for prefix in (
+                    ("version",),
+                    ("compose", "version"),
+                    ("compose", "up", "--help"),
+                    ("container", "inspect"),
+                    ("exec", "caddy", "curl"),
+                )
+            ):
+                self.fail(f"Quick diagnostics attempted an unapproved Docker operation: {command}")
+            external = [
+                item for item in command
+                if item.startswith(("http://", "https://"))
+                and not item.startswith((
+                    "http://127.0.0.1",
+                    "https://127.0.0.1",
+                    "http://localhost",
+                    "https://localhost",
+                ))
+            ]
+            if external:
+                self.fail(f"Quick diagnostics attempted external HTTP: {external}")
+            return subprocess.CompletedProcess(list(command), 1, "", "")
+
+        with (
+            mock.patch("subprocess.run", side_effect=local_only_subprocess_run),
+            mock.patch("urllib.request.urlopen", side_effect=AssertionError("external URL opened")),
+            mock.patch("socket.create_connection", side_effect=AssertionError("external socket opened")),
+            mock.patch("socket.getaddrinfo", side_effect=AssertionError("external DNS requested")),
+        ):
+            report = diagnostics.collect("quick")
+        self.assertIn(report["overall"], {"WARN", "FAIL", "UNKNOWN"})
+        self.assertIn("shared local status snapshot", " ".join(report["limitations"]))
 
     def test_optional_notification_and_local_only_backup_are_not_failures(self) -> None:
         report = self.collect_quick()
@@ -537,6 +670,36 @@ class DiagnosticCommandTests(unittest.TestCase):
         self.assertIn("Impact:", rendered)
         self.assertIn("Next step:", rendered)
         self.assertNotIn("secret", rendered.lower())
+
+    def test_human_and_exported_reports_preserve_authoritative_timestamp(self) -> None:
+        timestamp = "2026-12-26T22:07:23Z"
+        payload = {
+            "timestamp": timestamp,
+            "mode": "quick",
+            "subsystem": "all",
+            "installed_release": "test",
+            "overall": "PASS",
+            "counts": {"PASS": 0},
+            "limitations": [],
+            "results": [],
+        }
+        rendered = io.StringIO()
+        with redirect_stdout(rendered):
+            diagnostics.print_report(payload)
+        self.assertIn(f"Collected at: {timestamp}", rendered.getvalue())
+        with tempfile.TemporaryDirectory() as directory:
+            output = diagnostics.export_report(payload, Path(directory) / "report.txt")
+            self.assertIn(f"Collected at: {timestamp}", output.read_text(encoding="utf-8"))
+        self.assertEqual(payload["timestamp"], timestamp)
+
+    def test_missing_and_malformed_report_timestamp_is_safe(self) -> None:
+        for value in (None, "", "not-a-timestamp", "2026-12-26T22:07:23"):
+            with self.subTest(value=value):
+                payload = {"timestamp": value, "limitations": [], "results": []}
+                rendered = io.StringIO()
+                with redirect_stdout(rendered):
+                    diagnostics.print_report(payload)
+                self.assertIn("Collected at: unavailable", rendered.getvalue())
 
     def test_exit_codes_distinguish_failure_from_unavailable_evidence(self) -> None:
         self.assertEqual(diagnostics.exit_code({"overall": "PASS"}), 0)
