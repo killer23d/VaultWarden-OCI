@@ -23,6 +23,12 @@ REVIEWED = {
     "go.opentelemetry.io/otel/sdk/metric": "v1.47.0",
     "go.opentelemetry.io/otel/trace": "v1.47.0",
 }
+LATEST_REVIEWED = {
+    **REVIEWED,
+    "golang.org/x/net": "v0.65.0",
+    "github.com/klauspost/compress": "v1.21.0",
+    **{name: "v1.48.0" for name in REVIEWED if name.startswith("go.opentelemetry.io/otel")},
+}
 LINKED = {
     **REVIEWED,
     "github.com/go-jose/go-jose/v4": "v4.1.9",
@@ -58,21 +64,21 @@ class CaddyBuildSecurityTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         for arch in ("amd64", "arm64"):
             frozen = update_versions.resolve_pinned(root, machine=arch)
-            self.assertEqual(dict(frozen.caddy_module_replacements), REVIEWED)
+            self.assertEqual(dict(frozen.caddy_module_replacements), LATEST_REVIEWED)
             self.assertNotEqual(frozen.caddy_image, replace(frozen, caddy_module_replacements=()).caddy_image)
-            self.assertEqual(frozen.as_dict()["caddy_module_replacements"], dict(frozen.caddy_module_replacements))
+            self.assertEqual(frozen.as_dict()["caddy_module_replacements"], LATEST_REVIEWED)
             with tempfile.TemporaryDirectory() as d:
                 path = Path(d) / "versions.toml"
                 path.write_text(update_versions.frozen_versions_toml(frozen))
                 self.assertEqual(update_versions.resolve_pinned_file(path, machine=arch), frozen)
                 good = update_versions.frozen_versions_toml(frozen)
-                entry = '"golang.org/x/net" = "v0.64.0"'
+                entry = '"golang.org/x/net" = "v0.65.0"'
                 for invalid in (
                     good.replace(entry, '"unexpected/module" = "v0.64.0"'),
                     good.replace(entry, '"golang.org/x/net" = "main"'),
                     good.replace(entry, '"golang.org/x/net" = "v0.64.0;echo"'),
                     good.replace(entry, ""),
-                    good.replace('"go.opentelemetry.io/otel/sdk/log" = "v1.47.0"', ""),
+                    good.replace('"go.opentelemetry.io/otel/sdk/log" = "v1.48.0"', ""),
                     good.replace('"github.com/smallstep/certificates" = "v0.31.0"', ""),
                 ):
                     path.write_text(invalid)
@@ -96,6 +102,18 @@ class CaddyBuildSecurityTests(unittest.TestCase):
         ):
             with redirect_stdout(io.StringIO()), self.assertRaisesRegex(SystemExit, "HOLD"):
                 check_build_security(data)
+
+    def test_exact_reviewed_replacement_versions_must_be_linked(self):
+        current = build_info({**LINKED, **LATEST_REVIEWED})
+        with redirect_stdout(io.StringIO()):
+            check_build_security(current, expected_replacements=LATEST_REVIEWED)
+        for data in (
+            current.replace("v0.65.0", "v0.64.0"),
+            current.replace("v1.21.0", "v1.21.1"),
+            current.replace("dep\tgo.opentelemetry.io/otel/log\tv1.48.0\n", ""),
+        ):
+            with redirect_stdout(io.StringIO()), self.assertRaisesRegex(SystemExit, "HOLD"):
+                check_build_security(data, expected_replacements=LATEST_REVIEWED)
 
     def test_fixed_jose_v4_cannot_mask_linked_v3(self):
         for module in ("github.com/go-jose/go-jose", "github.com/go-jose/go-jose/v3"):
