@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from vaultwarden_oci import edge, runtime, update_candidate
+from vaultwarden_oci import edge, runtime, update_candidate, update_versions
 
 OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
 
@@ -55,7 +55,7 @@ def wait_for_port(host: str, port: int) -> None:
 
 # Release-specific security floors, not alternate production version pins.
 # Verify the ACTUAL custom binary rather than inferring from base-image tags.
-def check_build_security(info: str) -> None:
+def check_build_security(info: str, *, expected_replacements: dict[str, str] | None = None) -> None:
     versions: dict[str, str] = {}
     current = None
     for line in info.splitlines():
@@ -101,8 +101,11 @@ def check_build_security(info: str) -> None:
         if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value)
                 or tuple(map(int, value.split("."))) < minimum):
             unresolved.append(name)
+    for name, expected in (expected_replacements or {}).items():
+        if versions.get(name) != expected.removeprefix("v"):
+            unresolved.append(f"{name} (expected exact pin {expected})")
     if unresolved:
-        raise SystemExit("HOLD: custom Caddy build security floors not verified: " + ", ".join(unresolved))
+        raise SystemExit("HOLD: custom Caddy build security floors or exact pins not verified: " + ", ".join(unresolved))
     print("PASS: custom Caddy build meets the reviewed Go and dependency security floors")
 
 
@@ -284,7 +287,7 @@ def main() -> None:
         print("PASS: exact custom Caddy build, full adapted routes and real HTTP behaviour")
         check_build_security(output(
             ["docker", "run", "--rm", "--entrypoint", "caddy", image, "build-info"]
-        ))
+        ), expected_replacements=dict(update_versions.resolve_pinned(ROOT).caddy_module_replacements))
 
 
 if __name__ == "__main__":

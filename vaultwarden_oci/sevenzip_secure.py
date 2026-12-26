@@ -8,10 +8,12 @@ encrypted content then causes 7-Zip to consume one password line from stdin.
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Sequence
+
+
+BINARY = Path("/usr/local/bin/7zz")
 
 
 class SevenZipError(RuntimeError):
@@ -30,10 +32,9 @@ def run(
     command = list(argv)
     if len(command) < 2:
         raise SevenZipError("7-Zip command name is missing")
-    if command[0] == "7zz" and shutil.which("7zz") is None:
-        fallback = shutil.which("7z")
-        if fallback is not None:
-            command[0] = fallback
+    if command[0] != "7zz":
+        raise SevenZipError("unexpected archive executable")
+    command[0] = str(BINARY)
     action = command[1]
     safe: list[str] = []
     prompt_switch = False

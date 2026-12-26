@@ -10,13 +10,14 @@ import secrets as pysecrets
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import tomllib
 import urllib.parse
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from . import cli, host_packages, install, operator_settings, secrets as secret_owner, storage
+from . import cli, host_packages, install, operator_settings, secrets as secret_owner, sevenzip_secure, storage
 from .update_versions import RESOLVED_STATE, UpdateError, frozen_versions_toml, record_frozen, resolve_latest, resolve_pinned
 
 SOPS_VERSION = "3.13.3"
@@ -24,6 +25,12 @@ SOPS_URL = "https://github.com/getsops/sops/releases/download/v{version}/sops-v{
 SOPS_SHA256 = {
     "amd64": "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b",
     "arm64": "53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77",
+}
+SEVENZIP_VERSION = "26.06"
+# Official ip7z release asset SHA-256 and the exact 7zz member SHA-256.
+SEVENZIP_ASSETS = {
+    "amd64": ("7z2606-linux-x64.tar.xz", "2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e", "f94066e93f9a807547a3bff1021b3ec79d5ea4f57dfead018e9698182ad283b5"),
+    "arm64": ("7z2606-linux-arm64.tar.xz", "edcc408aacce77da5223728f2eceb5e9f6dc713b8a9df934ad21e2a7f7560627", "798bf71d3e2c33ae098c32965b9868e1b4ae8bfaeeba9bed06d9eabceffcd1a4"),
 }
 AGE_APT_PACKAGE = "age"
 DOCKER_KEY = "https://download.docker.com/linux/ubuntu/gpg"
@@ -305,26 +312,58 @@ def _publish_verified_sops(
     destination, verify it again, then use the same-filesystem atomic rename.
     Any download/copy/checksum failure leaves an existing installed binary alone.
     """
+    _publish_verified_binary(candidate, expected_sha256, destination, f"SOPS {SOPS_VERSION}")
+
+
+def _publish_verified_binary(candidate: Path, expected_sha256: str, destination: Path, label: str) -> None:
     if _sha256(candidate) != expected_sha256:
-        raise SetupError(f"SOPS {SOPS_VERSION} SHA-256 verification failed")
+        raise SetupError(f"{label} SHA-256 verification failed")
     with tempfile.TemporaryDirectory(
-        prefix=".vwoci-sops-", dir=str(destination.parent)
+        prefix=".vwoci-binary-", dir=str(destination.parent)
     ) as directory:
-        staged = Path(directory) / "sops"
+        staged = Path(directory) / destination.name
         with candidate.open("rb") as source, staged.open("wb") as target:
             shutil.copyfileobj(source, target, length=1024 * 1024)
             target.flush()
             os.fsync(target.fileno())
         if _sha256(staged) != expected_sha256:
-            raise SetupError(f"SOPS {SOPS_VERSION} SHA-256 verification failed after staging")
+            raise SetupError(f"{label} SHA-256 verification failed after staging")
         os.chmod(staged, 0o755)
         os.replace(staged, destination)
+
+
+def _install_sevenzip(architecture: str, *, destination: Path | None = None) -> None:
+    """Install only the verified upstream 7zz member, never extract archive paths."""
+    if architecture not in SEVENZIP_ASSETS:
+        raise SetupError("unsupported 7-Zip architecture")
+    asset, archive_sha, binary_sha = SEVENZIP_ASSETS[architecture]
+    if destination is None:
+        destination = sevenzip_secure.BINARY
+    url = f"https://github.com/ip7z/7zip/releases/download/{SEVENZIP_VERSION}/{asset}"
+    with tempfile.TemporaryDirectory(prefix="vwoci-7zip-") as directory:
+        archive, candidate = Path(directory) / asset, Path(directory) / "7zz"
+        _must(["curl", "-fL", url, "-o", str(archive)], f"7-Zip {SEVENZIP_VERSION} download")
+        if _sha256(archive) != archive_sha:
+            raise SetupError(f"7-Zip {SEVENZIP_VERSION} archive SHA-256 verification failed")
+        try:
+            with tarfile.open(archive, "r:xz") as package:
+                members = [member for member in package if member.name == "7zz"]
+                if len(members) != 1 or not members[0].isfile() or members[0].size > 16 * 1024 * 1024:
+                    raise SetupError("7-Zip archive lacks exactly one bounded regular 7zz member")
+                source = package.extractfile(members[0])
+                if source is None:
+                    raise SetupError("7-Zip archive member cannot be read")
+                with source, candidate.open("xb") as target:
+                    shutil.copyfileobj(source, target)
+        except (tarfile.TarError, OSError, EOFError) as exc:
+            raise SetupError("verified 7-Zip archive extraction failed") from exc
+        _publish_verified_binary(candidate, binary_sha, destination, f"7-Zip {SEVENZIP_VERSION}")
 
 
 def _install_dependencies(host: install.HostInfo, ui: UI) -> None:
     ui.header("Dependencies")
     _must(["apt-get", "update"], "apt package index refresh")
-    _must(["apt-get", "install", "-y", "ca-certificates", "curl", "gnupg", AGE_APT_PACKAGE, "nano", "rclone", "7zip", "util-linux", "python3-yaml"], "Ubuntu dependency installation")
+    _must(["apt-get", "install", "-y", "ca-certificates", "curl", "gnupg", AGE_APT_PACKAGE, "nano", "rclone", "util-linux", "python3-yaml"], "Ubuntu dependency installation")
     DOCKER_KEYRING.parent.mkdir(parents=True, exist_ok=True)
     _must(["curl", "-fsSL", DOCKER_KEY, "-o", str(DOCKER_KEYRING)], "Docker repository key download")
     os.chmod(DOCKER_KEYRING, 0o644)
@@ -337,12 +376,13 @@ def _install_dependencies(host: install.HostInfo, ui: UI) -> None:
         candidate = Path(directory) / "sops"
         _must(["curl", "-fL", url, "-o", str(candidate)], f"SOPS {SOPS_VERSION} download")
         _publish_verified_sops(candidate, SOPS_SHA256[sops_arch])
+    _install_sevenzip(host.architecture)
     checks = (
         (["docker", "version", "--format", "{{.Server.Version}}"], "Docker Engine"),
         (["docker", "compose", "version", "--short"], "Docker Compose"),
         (["sops", "--version"], "SOPS"), (["age", "--version"], "Age"),
         (["age-keygen", "--version"], "Age keygen"), (["nano", "--version"], "nano editor"),
-        (["rclone", "version"], "rclone"), (["7zz", "--help"], "7-Zip"),
+        (["rclone", "version"], "rclone"), ([str(sevenzip_secure.BINARY), "--help"], "7-Zip"),
         (["/usr/bin/python3", "-I", "-c", "import yaml"], "native YAML parser"),
     )
     for command, label in checks:

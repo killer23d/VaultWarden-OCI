@@ -84,7 +84,7 @@ Both local and remote retention default to 0 (no automatic age deletion). A posi
 
 ## 5. Maintain credential recovery custody
 
-The initial setup kit contains README.txt, config.toml, credentials.txt, operational-age-identity.txt and offline-recovery-identity.txt, not application data. To retrieve contents, use a trusted workstation and an AES-capable ZIP tool such as 7-Zip, entering the passphrase interactively. Avoid cloud extraction or writing decrypted material to unprotected storage. To export a new kit:
+The initial setup kit contains README.txt, config.toml, credentials.txt, operational-age-identity.txt and offline-recovery-identity.txt, not application data. To retrieve contents, use a trusted workstation and an up-to-date AES-capable ZIP tool such as 7-Zip, entering the passphrase interactively. Avoid cloud extraction or writing decrypted material to unprotected storage. To export a new kit:
 
 ```bash
 sudo vwctl recovery-kit export

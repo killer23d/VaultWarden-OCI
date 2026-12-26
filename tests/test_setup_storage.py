@@ -137,6 +137,7 @@ class SetupContractTests(unittest.TestCase):
                 mock.patch.object(setup, "_sha256", return_value=setup.SOPS_SHA256["amd64"]),
                 mock.patch.object(setup.os, "chmod"),
                 mock.patch.object(setup, "_publish_verified_sops"),
+                mock.patch.object(setup, "_install_sevenzip"),
             ):
                 setup._install_dependencies(setup.install.HostInfo("ubuntu", "24.04", "noble", "amd64"), setup.UI(color=False))
 
@@ -185,6 +186,7 @@ class SetupContractTests(unittest.TestCase):
                 mock.patch.object(setup, "_sha256", return_value=setup.SOPS_SHA256["amd64"]),
                 mock.patch.object(setup.os, "chmod"),
                 mock.patch.object(setup, "_publish_verified_sops"),
+                mock.patch.object(setup, "_install_sevenzip"),
             ):
                 with self.assertRaisesRegex(
                     setup.SetupError,

@@ -9,6 +9,7 @@ For installation and operation, start with the [user guides](../README.md#get-st
 - [UX development history](UX-DEVELOPMENT.md).
 - [Validation strategy](reports/TEST-STRATEGY.md).
 - [Current refinement and dependency review](reports/RELEASE-REFINEMENT.md).
+- [Dependency refresh candidate](reports/DEPENDENCY-REFRESH.md): current upstream inventory and pending validation.
 - [Focused publication-risk review](reports/PUBLICATION-RISK-REVIEW.md): exact advisory evidence and release decision.
 - [RS-03 release qualification](acceptance/RS03-RELEASE-QUALIFICATION.md).
 

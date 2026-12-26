@@ -93,6 +93,8 @@ change SOPS recipient metadata. The canonical DNS credential is
 validated editor preserves values and recipient custody, with mixed key
 definitions rejected. There is no public old-schema reader.
 
+Setup installs the official checksum-pinned 7-Zip 26.06 recovery-kit parser for both supported architectures as a narrow exception to signed APT host dependency management (Ubuntu USN-9534-1 fixes were ESM-only on both supported LTS releases at review). Recovery-kit operations use the managed absolute path without falling back to a distro parser. The project maintainer owns pin refresh and real ZIP compatibility checks; any future supported application predecessor transition must qualify dependency updates before activation. Ubuntu Pro remains optional.
+
 SOPS/Age provide cryptography. Do not add project cryptography, a KMS abstraction, a secrets-provider framework, or a second secrets authority.
 
 ## 8. Recovery kit versus application recovery

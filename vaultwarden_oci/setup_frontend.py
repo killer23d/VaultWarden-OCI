@@ -8,7 +8,6 @@ from __future__ import annotations
 import contextlib
 import io
 import os
-import shutil
 import stat
 import sys
 import tempfile
@@ -18,24 +17,10 @@ from typing import Mapping, Sequence
 from . import notification, recovery_ux, runtime, secrets, setup, sevenzip_secure
 
 SENSITIVE_RUN = recovery_ux.SENSITIVE_RUN
-_ORIGINAL_SETUP_RUN = setup._run
 
 
 class SetupFrontendError(RuntimeError):
     pass
-
-
-def _setup_run_7zip_compat(argv: Sequence[str], *, input_text=None, env=None):
-    """Preserve setup._run's full call contract while accepting Ubuntu's 7z name."""
-    command = list(argv)
-    if command and command[0] == "7zz" and shutil.which("7zz") is None:
-        seven = shutil.which("7z")
-        if seven is not None:
-            command[0] = seven
-    return _ORIGINAL_SETUP_RUN(command, input_text=input_text, env=env)
-
-
-setup._run = _setup_run_7zip_compat
 
 
 def _ui() -> setup.UI:
