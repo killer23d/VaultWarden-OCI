@@ -95,19 +95,27 @@ def _issue_result(
     payload: dict[str, object],
 ) -> DiagnosticResult:
     status = "FAIL" if issue.severity == "CRITICAL" else "WARN"
+    observed = issue.evidence[0]
+    impact = issue.impact
     if issue.id in {"backup.policy", "evidence.unavailable"}:
         status = "UNKNOWN"
     if issue.id == "update.review":
         update = _object(payload.get("update"))
         if update.get("check_state") not in {"current", "stale", "failed"}:
             status = "UNKNOWN"
+    if issue.id == "update.guard":
+        guard = _object(_object(payload.get("operational")).get("update_guard"))
+        if guard.get("state") == "unknown":
+            status = "UNKNOWN"
+            observed = "The presence or absence of an update recovery guard could not be established."
+            impact = "Ordinary operation must remain unverified until the guard state can be read safely."
     return DiagnosticResult(
         result_id=issue.id,
         subsystem=_issue_subsystem(issue.id),
         status=status,
         title=issue.title,
-        observed=issue.evidence[0],
-        impact=issue.impact,
+        observed=observed,
+        impact=impact,
         next_step=issue.next_action,
         guide=troubleshooting.allowed_guide(issue, payload),
     )
@@ -119,6 +127,19 @@ def _guard_result_guide(
 ) -> DiagnosticResult:
     if result.guide is None:
         return result
+    operational = _object(payload.get("operational"))
+    guard = _object(operational.get("update_guard"))
+    if result.result_id == "update.guard" and guard.get("state") == "unknown":
+        return DiagnosticResult(
+            result.result_id,
+            result.subsystem,
+            result.status,
+            result.title,
+            result.observed,
+            result.impact,
+            result.next_step,
+            None,
+        )
     issue = troubleshooting.Issue(
         result.result_id,
         "WARNING" if result.status != "FAIL" else "CRITICAL",
@@ -349,13 +370,22 @@ def _backup_results(payload: dict[str, object]) -> list[DiagnosticResult]:
             "offsite",
         ))
     guard = _object(operational.get("update_guard"))
+    guard_state = guard.get("state")
+    guard_status = (
+        "PASS" if guard_state == "absent"
+        else "UNKNOWN" if guard_state in {None, "", "unknown"}
+        else "FAIL"
+    )
     results.append(_simple(
         "backup.recovery_guard",
         "backup",
-        "PASS" if guard.get("state") == "absent" else "FAIL" if guard.get("state") else "UNKNOWN",
+        guard_status,
         "Recovery transaction guard",
         "No interrupted ordinary restore or update-recovery guard is recorded."
-        if guard.get("state") == "absent" else "An interrupted recovery state or guard is active.",
+        if guard_status == "PASS"
+        else "The presence or absence of a recovery guard could not be established."
+        if guard_status == "UNKNOWN"
+        else "An interrupted recovery state or guard is active.",
         "Recovery guards inhibit unsafe ordinary operation.",
         "Follow the exact existing recovery or update-recovery workflow; never delete a guard manually.",
         "update-recovery",
@@ -438,6 +468,12 @@ def _automation_results(payload: dict[str, object]) -> list[DiagnosticResult]:
 def _update_results(payload: dict[str, object]) -> list[DiagnosticResult]:
     update = _object(payload.get("update"))
     guard = _object(_object(payload.get("operational")).get("update_guard"))
+    guard_state = guard.get("state")
+    guard_status = (
+        "PASS" if guard_state == "absent"
+        else "UNKNOWN" if guard_state in {None, "", "unknown"}
+        else "FAIL"
+    )
     installed = update.get("installed")
     identity_status = "PASS" if isinstance(installed, str) and installed not in {"", "unknown"} else "UNKNOWN"
     if update.get("check_state") == "current" and update.get("available") is False:
@@ -479,10 +515,13 @@ def _update_results(payload: dict[str, object]) -> list[DiagnosticResult]:
         _simple(
             "update.guard",
             "update",
-            "PASS" if guard.get("state") == "absent" else "FAIL" if guard.get("state") else "UNKNOWN",
+            guard_status,
             "Update and recovery guard",
             "No active update recovery guard is recorded."
-            if guard.get("state") == "absent" else "Update or restore recovery remains inhibited or unverified.",
+            if guard_status == "PASS"
+            else "The presence or absence of an update recovery guard could not be established."
+            if guard_status == "UNKNOWN"
+            else "Update or restore recovery remains inhibited.",
             "Ordinary start, apply and retention may be unsafe while a guard is active.",
             "Use the exact update-recovery workflow; do not remove the guard to bypass recovery.",
             "update-recovery",

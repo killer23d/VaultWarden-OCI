@@ -225,6 +225,20 @@ class DiagnosticCollectionTests(unittest.TestCase):
             report = diagnostics.collect("quick", status_observer=lambda: payload)
         self.assertTrue(all(row["guide"] is None for row in report["results"]))
 
+    def test_unknown_recovery_guard_does_not_claim_an_active_recovery(self) -> None:
+        payload = status_fixture()
+        payload["operational"]["update_guard"] = {  # type: ignore[index]
+            "state": "unknown",
+            "detail": "dedicated storage is not verified",
+        }
+        with mock.patch.object(diagnostics, "_image_identity_results", return_value=[]):
+            report = diagnostics.collect("quick", status_observer=lambda: payload)
+        rows = {row["result_id"]: row for row in report["results"]}
+        for result_id in ("backup.recovery_guard", "update.guard"):
+            self.assertEqual(rows[result_id]["status"], "UNKNOWN")
+            self.assertNotIn("active", rows[result_id]["observed"].lower())
+            self.assertIsNone(rows[result_id]["guide"])
+
     def test_email_success_from_another_provider_is_not_a_pass(self) -> None:
         payload = status_fixture()
         payload["operational"]["notification"].update(  # type: ignore[index]
