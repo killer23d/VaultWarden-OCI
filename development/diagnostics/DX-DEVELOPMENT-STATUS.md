@@ -1,0 +1,203 @@
+# DX — Operator Diagnostics Development Status
+
+## DX-01 — Frozen baseline, inventory and version-coupling audit
+
+- Status: **PASS**
+- Immutable development baseline: `330553e52b81d3895ad87e0397902750f80a345f`
+- Baseline subject: `v0.1.0: full-stack dependency refresh and resilient security CI (#457)`
+- Branch: `feature/operator-diagnostics`
+- Pull request: pending draft PR creation
+- Release target: release after v0.1.0
+- Current implementation head: `330553e52b81d3895ad87e0397902750f80a345f`
+
+### Protected reference inventory
+
+References were read before DX development. GitHub reported none of the
+selected references as protected through the available branch API.
+
+| Reference | Observed remote SHA |
+| --- | --- |
+| `v3` | `330553e52b81d3895ad87e0397902750f80a345f` |
+| `v2` | `03c3437b2191b052534718d94e2ce96f129c62aa` |
+| `main` | `16dc4c82a57234f8de8b54aa709a8ef32831f4e6` |
+| `release/0.1.0-preparation` | `ea342cdef0cbf035c7c798c9069049fa52fe96d9` |
+
+DX did not modify any of these references. The feature branch was created
+directly from the remote `v3` commit. It was not based on, rebased onto,
+cherry-picked from, or merged into an active release branch.
+
+### Existing diagnostic capability inventory
+
+The frozen baseline already owns the following reusable read models:
+
+| Existing owner | Diagnostic evidence to reuse |
+| --- | --- |
+| `vaultwarden_oci.cli.doctor_checks` / `doctor_payload` | Supported host policy, architecture, config, release manifest, runtime, secrets, edge, CrowdSec, recovery and notification checks |
+| `vaultwarden_oci.operations.status_payload` | Runtime, Doctor, storage, recovery, timer, automation, notification, update, reboot and operational aggregation |
+| `vaultwarden_oci.operations.readiness_payload` | Required local foundations and explicit external-evidence limits |
+| `vaultwarden_oci.troubleshooting` | Safe issue classification, impact, prerequisites and links to existing guides without exposing raw diagnostic messages |
+| `vaultwarden_oci.runtime` | Docker/Compose capability checks, container state/health and runtime path ownership |
+| `vaultwarden_oci.storage` | Dedicated-volume identity, mount, filesystem and mutation guard verification |
+| `vaultwarden_oci.operations` timer/job evidence | Authoritative systemd timer inventory, execution result, freshness and release relevance |
+| `vaultwarden_oci.recovery` | Local receipt, restore transaction, rclone local configuration and bounded rclone destination observations |
+| `vaultwarden_oci.dns_publication` | Bounded, read-only Cloudflare DNS state observation |
+| `vaultwarden_oci.notification` | Provider catalog, configuration, secret presence and historical delivery evidence |
+| `vaultwarden_oci.update_status` / `update_guard` | Installed release, update evidence, interrupted update state and guards |
+| `vaultwarden_oci.operations.support_bundle` | Existing secure, bounded, sanitized support archive |
+| `vaultwarden_oci.dashboard` | Existing diagnostics menu, terminal styling, selected-release guard and guided workflow navigation |
+
+### Authoritative requirement sources
+
+DX must consume these existing sources rather than copy their requirements:
+
+- `docs/PROJECT-BOUNDARY.md` for the supported production contract;
+- `vaultwarden_oci.cli.SUPPORTED_UBUNTU_RELEASES` and
+  `normalize_architecture` for platform qualification;
+- the immutable installed release's `versions.toml`, loaded through
+  `cli.load_versions`, for release identity and component pins;
+- runtime `config.toml`, validated through the runtime/configuration owners;
+- `runtime`, `edge`, `notification`, `recovery` and `storage` check functions;
+- `operations.TIMER_UNITS` and existing systemd observations;
+- operational recovery freshness and policy evidence from `operations`;
+- installed release selection and immutable inventory through `install`;
+- existing troubleshooting classifications and guided workflows.
+
+### Version-coupling and brittle-interface audit
+
+No independent diagnostics engine exists on the frozen baseline. Existing
+couplings are already centralized enough to support a small DX orchestrator:
+
+- Version expectations come from `versions.toml`, not hardcoded diagnostic
+  component versions.
+- Supported OS versions are centralized in `SUPPORTED_UBUNTU_RELEASES`.
+- Architecture normalization is centralized in `normalize_architecture`.
+- Container names and status contracts remain owned by `runtime`.
+- Timer names, freshness policy and operational classifications remain owned
+  by `operations`.
+- rclone and provider behavior remain owned by their production modules.
+
+Potentially brittle interface boundaries identified for later DX implementation:
+
+- Structured status is useful but consumers must validate required fields,
+  tolerate additional fields, and treat missing or unknown values as
+  `UNKNOWN` rather than inference.
+- Doctor's `SKIP` classification is valid evidence; diagnostic presentation
+  must not collapse it into PASS.
+- `status_payload()` is the proposed Quick evidence owner, but its transitive
+  behavior must remain local-only and receive a regression test that forbids
+  external probes.
+- DNS, public HTTPS and remote-rclone availability are separate Complete-mode
+  capabilities. They must have bounded timeouts and exception isolation.
+- Raw Doctor messages can contain operational detail. Reports must reuse the
+  existing sanitization boundary and the safe troubleshooting explanations.
+- Unknown Doctor check identifiers must retain the existing unclassified
+  warning/failure fallback rather than gaining route inference from prefixes.
+- Existing status output may use `WARN`, while the diagnostic UX requirement
+  recognizes a five-state model including `UNKNOWN`. The canonical
+  diagnostic model must translate unavailable or malformed aggregate evidence
+  without changing status/Doctor contracts.
+
+### Proposed minimal implementation architecture
+
+1. Add one canonical `vaultwarden_oci.diagnostics` module.
+2. Represent each observable as a small structured result:
+   `PASS`, `WARN`, `FAIL`, `SKIP` or `UNKNOWN`, with subsystem, safe
+   observation, impact, next step and optional existing guide.
+3. Build Quick results from existing local structured `status`/Doctor evidence
+   and existing troubleshooting classifications. Quick must never call
+   `dns_publication.status`, public-host HTTPS, or remote rclone functions.
+4. Build Complete results from Quick plus explicit bounded, read-only
+   appliance-origin probes through supported production interfaces.
+5. Filter one authoritative result set for Website, Application, Storage,
+   Backup, Email, Schedule and Update subsystem views without duplicate
+   observation engines.
+6. Expose interactive menu and deterministic noninteractive behavior from the
+   same module. `vwctl diagnose` and the dashboard delegate to it.
+7. Export a plain-text report through the same secure output-file checks and
+   redaction mechanism used by the existing support-bundle implementation.
+8. Keep `diagnostics.sh` as a thin launcher for the installed `vwctl diagnose`
+   command and include it in the immutable release inventory only.
+9. Reuse support-bundle creation rather than collecting a second evidence
+   payload.
+
+No plugin system, compatibility database, independent updater, new service,
+new timer, persistent diagnostic state, third-party dependency, or corrective
+workflow is proposed.
+
+### Expected change inventory
+
+- `vaultwarden_oci/diagnostics.py` — canonical diagnostics and reporting.
+- `vaultwarden_oci/cli.py` and the authoritative entrypoint — CLI grammar and
+  dispatch.
+- `vaultwarden_oci/dashboard.py` — dashboard delegation and menu.
+- `diagnostics.sh` — thin shell launcher.
+- `vaultwarden_oci/install.py` — immutable release packaging.
+- `tests/test_diagnostics.py` and narrow existing test updates — policy,
+  malformed-evidence, read-only, entrypoint and compatibility regressions.
+- `docs/` and generated command-reference sources — operator usage and
+  maintenance guidance.
+- `AGENTS.md` — permanent capability-driven maintenance policy.
+- This status document — checkpoint evidence and next-release handover.
+
+### Regression strategy
+
+Targeted development coverage will include healthy, incomplete, stopped,
+unhealthy, missing-storage, interrupted transaction, stale backup,
+local-only, optional notification, DNS/HTTPS failure, timeout, malformed
+evidence, disabled automation, guide inhibition, redaction, report-write
+failure, all entrypoints, no Quick external probes, and no unauthorized
+mutation.
+
+Future-version coverage will simulate changed `versions.toml` expectations,
+supported and unqualified OS metadata, added/removal of optional policy
+fields, additional structured fields, missing required fields, unknown
+enumerations and observation exceptions. These tests verify architectural
+resilience and do not qualify untested upstream versions.
+
+The v3 checkout has Python `unittest` suites but no
+`tests/run-tests.sh` inventory referenced by the current repository
+instructions. DX-05 must use the strongest available frozen-baseline test
+entrypoint and report the exact command actually executed.
+
+### Known gaps and limitations
+
+- Billing/credit usage is unavailable from the current session. Recorded
+  allocations are planning targets only, not verified consumption.
+- Native ARM64 appliance acceptance is not part of this development.
+- Integration reconciliation against the completed v0.1.0 baseline is
+  deliberately pending for a later authorized activity.
+- External provider connectivity establishes appliance-origin observations
+  only; it does not prove independent public ingress or off-host custody.
+- Existing tests and production owners must be rechecked as implementation
+  begins because this checkpoint records inventory, not acceptance.
+
+### Remaining work
+
+- DX-02: implement the canonical diagnostic model and Quick/Complete checks.
+- DX-03: wire all entrypoints, report export, support bundle and packaging.
+- DX-04: update operator/maintainer docs and permanent AGENTS policy.
+- DX-05: obtain independent review, run the authoritative regression gate,
+  record exact evidence and leave the PR unmerged.
+
+Recommended next action: implement DX-02 after creating and verifying the
+draft PR. Recommended next model: current primary MAI Code 2.
+
+### DX disposition at DX-01
+
+- `DX_DEVELOPMENT=PARTIAL`
+- `DX_BASELINE_SHA=330553e52b81d3895ad87e0397902750f80a345f`
+- `DX_PROTECTED_REF_MUTATION=PASS`
+- `DX_INDEPENDENT_REVIEW=NOT_STARTED`
+- `DX_REGRESSION_GATE=NOT_RUN`
+- `DX_FUTURE_VERSION_REGRESSION=NOT_IMPLEMENTED`
+- `DX_VERSION_COUPLING_AUDIT=PASS`
+- `DX_PINNED_VERSION_INTEGRITY=PASS`
+- `DX_READ_ONLY_GATE=DESIGN_ONLY`
+- `DX_SANITIZATION_GATE=DESIGN_ONLY`
+- `DX_AGENTS_POLICY=NOT_IMPLEMENTED`
+- `DX_NATIVE_ARM64_ACCEPTANCE=NOT_STARTED`
+- `DX_RELEASE_INTEGRATION=PENDING`
+- `DX_KNOWN_OPEN_DEFECTS=NONE_KNOWN`
+- `DX_BUDGET_STATUS=UNVERIFIABLE; DX-01 PLANNING ALLOCATION $1`
+- `DX_PR_NUMBER=PENDING`
+- `DX_FINAL_HEAD=330553e52b81d3895ad87e0397902750f80a345f`
