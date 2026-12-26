@@ -282,3 +282,75 @@ Current disposition after DX-02:
 - `DX_BUDGET_STATUS=UNVERIFIABLE; DX-02 PLANNING CUMULATIVE TARGET $5`
 - `DX_PR_NUMBER=458`
 - `DX_FINAL_HEAD=4a08923546b890aff0821b3743070fdaf1885981`
+
+## DX-03 — Entry points, reports and compatibility regression
+
+- Status: **PASS**
+- Implementation checkpoint: `82142db8bd72b5d87858b5871b8b2b1ea7492c70`
+- Protected references remained unchanged from the DX-01 inventory.
+
+Completed:
+
+- Replaced the dashboard's independent diagnostic choices with delegation to
+  the canonical `vwctl diagnose` implementation.
+- Added the thin `diagnostics.sh` launcher, included in immutable releases.
+- Added an optional protected plain-text `--output` report with no overwrite,
+  restrictive mode and the existing diagnostic redaction mechanism.
+- Reused `operations.support_bundle` for `vwctl diagnose --support-bundle`.
+- Added explicit entrypoint, packaging, report failure, redaction, support
+  bundle reuse, malformed result, local-only and future-version tests.
+- Preserved noninteractive behavior: interactive menu only when no explicit
+  scope or output was supplied; exit 0 is PASS/WARN, 1 is FAIL and 2 is
+  UNKNOWN/invalid request.
+
+Files changed:
+
+- `diagnostics.sh`
+- `vaultwarden_oci/cli.py`
+- `vaultwarden_oci/dashboard.py`
+- `vaultwarden_oci/diagnostics.py`
+- `vaultwarden_oci/install.py`
+- `tests/test_diagnostics.py`
+- `tests/test_install.py`
+
+Tests executed:
+
+- `bash -n diagnostics.sh` — PASS
+- `python3 -m py_compile vaultwarden_oci/diagnostics.py vaultwarden_oci/cli.py vaultwarden_oci/dashboard.py tests/test_diagnostics.py` — PASS
+- `python3 -m unittest -v tests.test_diagnostics` — PASS, 23 tests
+- `PYTHONPATH=tests:. python3 -m unittest -q tests.test_dashboard_console tests.test_install tests.test_immutable_vwctl_bytecode tests.test_update_interrupt_safety` — PASS, 52 tests
+- `shellcheck -S warning diagnostics.sh` — not run because ShellCheck is
+  unavailable in the development environment
+
+Known limitations:
+
+- Documentation and permanent AGENTS maintenance policy remain DX-04.
+- No native ARM64 or production appliance validation has occurred.
+- Future-version tests establish simulated architectural resilience, not
+  qualification of actual untested releases.
+
+Remaining work: add operator/maintainer documentation, packaging guidance and
+permanent diagnostic maintenance instructions.
+
+Recommended next action: complete DX-04. Recommended next model: current
+primary MAI Code 2.
+
+Current disposition after DX-03:
+
+- `DX_DEVELOPMENT=PARTIAL`
+- `DX_BASELINE_SHA=330553e52b81d3895ad87e0397902750f80a345f`
+- `DX_PROTECTED_REF_MUTATION=PASS`
+- `DX_INDEPENDENT_REVIEW=NOT_STARTED`
+- `DX_REGRESSION_GATE=PARTIAL; 75 FOCUSED TESTS PASS`
+- `DX_FUTURE_VERSION_REGRESSION=PASS; SIMULATED`
+- `DX_VERSION_COUPLING_AUDIT=PASS`
+- `DX_PINNED_VERSION_INTEGRITY=PASS`
+- `DX_READ_ONLY_GATE=PASS`
+- `DX_SANITIZATION_GATE=PASS; FOCUSED TESTS`
+- `DX_AGENTS_POLICY=NOT_IMPLEMENTED`
+- `DX_NATIVE_ARM64_ACCEPTANCE=NOT_STARTED`
+- `DX_RELEASE_INTEGRATION=PENDING`
+- `DX_KNOWN_OPEN_DEFECTS=NONE_KNOWN`
+- `DX_BUDGET_STATUS=UNVERIFIABLE; DX-03 PLANNING CUMULATIVE TARGET $7`
+- `DX_PR_NUMBER=458`
+- `DX_FINAL_HEAD=82142db8bd72b5d87858b5871b8b2b1ea7492c70`
