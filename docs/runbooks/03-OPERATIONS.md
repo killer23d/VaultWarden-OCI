@@ -10,7 +10,11 @@ Connect to the Ubuntu server using your approved SSH path (on OCI use [private C
 sudo vwctl menu
 ```
 
-Review exceptions first, then choose the task you need. The dashboard offers Setup and readiness, Backup and disaster recovery, Security and connectivity, Automation and alerts, Updates and maintenance, Configuration, Diagnose a problem and Advanced operations. It uses the same underlying commands as the terminal. Exit with q; Ctrl-C closes the console.
+Review exceptions first, then choose the task you need. The dashboard offers
+Setup and readiness, Backup and disaster recovery, Security and connectivity,
+Automation and alerts, Updates and maintenance, Configuration, Diagnostics and
+Advanced operations. It uses the same underlying commands as the terminal. Exit
+with q; Ctrl-C closes the console.
 
 For a quick read-only review:
 
@@ -22,6 +26,84 @@ sudo vwctl handover
 ```
 
 Check running/healthy application services, Doctor FAIL or WARN, backup freshness, notification status, and scheduled work. A WARN can be an intentionally disabled optional feature; investigate unexpected warnings. A PASS is local evidence, not proof of offsite access, key custody or security from outside the host.
+
+## Operator diagnostics
+
+For the junior-administrator workflow, start here:
+
+```bash
+sudo vwctl diagnose
+```
+
+On a terminal this opens an interactive menu. On scripts, automation or a
+noninteractive terminal it performs Quick diagnostics without waiting for
+input. You can choose the mode explicitly:
+
+```bash
+sudo vwctl diagnose --mode quick
+sudo vwctl diagnose --mode complete
+```
+
+Quick diagnostics is fast and local-only. It reuses installed release, Doctor,
+container, storage, backup receipt, notification, timer, recovery-guard and
+update evidence. It does not contact DNS, the website, provider APIs or an
+offsite backend.
+
+Complete diagnostics performs the Quick checks first, then bounded supported
+observations of the configured Cloudflare DNS state, HTTPS from this appliance,
+and a configured offsite destination. Provider timeouts do not stop independent
+local checks. These observations describe the appliance's view; they do not
+independently prove public ingress, mailbox receipt, off-host custody or
+offline decryption.
+
+To inspect one subsystem without running unrelated external observations:
+
+```bash
+sudo vwctl diagnose --mode quick --subsystem website
+sudo vwctl diagnose --mode quick --subsystem backup
+```
+
+Subsystems are `website`, `application`, `storage`, `backup`, `email`,
+`automation` and `update`. For automation, JSON and explicit exit behavior:
+
+```bash
+sudo vwctl diagnose --mode complete --json
+```
+
+Exit 0 means no FAIL was established (PASS or WARN). Exit 1 means at least one
+FAIL. Exit 2 means unavailable or invalid evidence needs review. UNKNOWN is
+never converted to PASS.
+
+| Result | Meaning |
+| --- | --- |
+| `PASS` | The applicable observation succeeded. |
+| `WARN` | Attention is recommended; no mandatory failure was established. |
+| `FAIL` | An applicable operational requirement failed. |
+| `SKIP` | The observation is not applicable, such as intentionally local-only offsite policy. |
+| `UNKNOWN` | Evidence was missing, unavailable, malformed or timed out. |
+
+The result explains what was observed, why it matters and a next step. Follow a
+named existing guide separately; entering a guide does not authorize its
+mutating operation. Diagnostics never starts, stops, restores, updates, sends
+email, changes DNS or changes timers.
+
+To create one protected sanitized text report:
+
+```bash
+sudo vwctl diagnose --mode quick --output /root/vw-diagnostics.txt
+```
+
+The path must not already exist and the parent must already be a real directory.
+Review the report before sharing. For the existing broader evidence archive,
+use:
+
+```bash
+sudo vwctl diagnose --support-bundle
+```
+
+Never attach decrypted secrets, private identities, recovery credentials or
+unsanitized provider configuration. The installed
+`/opt/vaultwarden-oci/current/diagnostics.sh` launcher accepts the same options.
 
 ## Weekly checklist
 

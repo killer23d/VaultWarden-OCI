@@ -38,6 +38,11 @@ sudo vwctl menu
 
 Review health and protection weekly, perform guided Ubuntu maintenance, reboot deliberately when required, and apply supported project releases. Daily local encrypted backups and optional configured offsite copies run after automation is enabled. Application updates are checked but not automatically applied. Maintain separate key/kit and provider custody, and periodically verify recovery material and practice restoring to a disposable host.
 
+For one read-only operator assessment, use `sudo vwctl diagnose`; Quick mode
+is local-only and Complete mode adds bounded appliance-origin observations.
+See [operations](docs/runbooks/03-OPERATIONS.md#operator-diagnostics) before
+interpreting or exporting results.
+
 The project maintainer owns container pins, dependencies, builds, security assessment and release qualification. Administrators should not manually patch individual container libraries or bypass protected controls.
 
 ## Reference

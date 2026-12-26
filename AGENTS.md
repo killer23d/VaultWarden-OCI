@@ -115,6 +115,22 @@ Prefer the smallest coherent owner and fewest clear files. Do not add speculativ
 
 Do not recreate earlier Make orchestration, Postfix/local MTA, backup tiers, broad repair commands, generic Docker cleanup, or migration compatibility. A useful earlier UI/security behavior may be copied conceptually; its implementation shape is not required.
 
+## Operator diagnostics
+
+Operator diagnostics are a permanent component of VaultWarden-OCI. Diagnostics
+must derive applicable requirements from authoritative project policies,
+installed release metadata and supported production interfaces rather than
+maintaining independent version-specific requirements.
+
+Routine operating system qualification, dependency updates and container version
+updates must preserve diagnostic compatibility and exercise the interfaces
+diagnostics consumes. Unknown or incompatible evidence must not silently become
+PASS. Diagnostics remain capability-driven and operationally read-only; they
+must not acquire a separate updater, provider registry, policy model, service or
+database. Diagnostic functionality ships with the immutable VaultWarden-OCI
+release, and normal future release qualification includes applicable diagnostic
+regression and native acceptance coverage.
+
 ## Testing and working rules
 
 Use three permanent validation layers: focused unit tests, small integration tests, and disposable real-host release acceptance. Continue native-Python/OS-sensitive CI for both supported Ubuntu LTS targets. Historical rc.11/rc.12 and later host evidence is limited to the scope in

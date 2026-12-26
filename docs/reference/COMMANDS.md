@@ -10,6 +10,12 @@ Use these on the installed Ubuntu server with sudo. The installed `vwctl --help`
 | `sudo vwctl guide` | Select guided workflow |
 | `sudo vwctl status` | Runtime and locally recorded status; optional --json |
 | `sudo vwctl doctor` | Checks with PASS/WARN/FAIL/SKIP; optional --json |
+| `sudo vwctl diagnose` | Interactive Quick/Complete/subsystem diagnostics; local-only Quick mode |
+| `sudo vwctl diagnose --mode quick` | Fast, read-only local diagnostics; no external probes |
+| `sudo vwctl diagnose --mode complete` | Quick checks plus bounded appliance-origin DNS, HTTPS and supported offsite observations |
+| `sudo vwctl diagnose --subsystem backup` | One subsystem; choices are website, application, storage, backup, email, automation and update |
+| `sudo vwctl diagnose --mode quick --output ./diagnostic-report.txt` | Protected, sanitized plain-text export without overwriting a file |
+| `sudo vwctl diagnose --support-bundle` | Existing bounded sanitized support archive |
 | `sudo vwctl readiness` | Local foundation and evidence limits; optional --json |
 | `sudo vwctl handover` | Sanitized local handover |
 | `sudo vwctl timers` | Actual schedule/triggered-service state; optional --json |
@@ -88,6 +94,13 @@ call or guess its operands.
 | `sudo vwctl host-upgrade check` | Optional --json |
 | `sudo vwctl host-upgrade apply` | Optional --yes, --json; actual package change |
 | `sudo vwctl --version` | Selected project version |
+
+`sudo /opt/vaultwarden-oci/current/diagnostics.sh` is the installed convenience
+launcher for the same supported command. It accepts the same diagnostic options.
+Machine-readable diagnostics use `--json`; JSON output is not a human report.
+Exit 0 means PASS or WARN, exit 1 means FAIL, and exit 2 means unavailable or
+invalid evidence/input. A report with UNKNOWN results does not establish
+readiness.
 
 The installer accepts --data-mount only for the canonical production mount
 `/var/lib/vaultwarden-oci`; this is not an alternate storage path.

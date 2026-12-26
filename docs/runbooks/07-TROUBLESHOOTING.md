@@ -7,13 +7,19 @@ Use this when the dashboard, a user or a scheduled job reports trouble. Start wi
 On the Ubuntu server, open:
 
 ```bash
+sudo vwctl diagnose --mode quick
 sudo vwctl guide troubleshoot
 sudo vwctl doctor
 sudo vwctl status
 sudo vwctl handover
 ```
 
-Review the exact failed check and suggested next action. Local evidence may be incomplete; avoid destructive actions and do not expose credentials, real addresses, log contents or private keys.
+Review the exact failed check and suggested next action. Start with Quick for a
+local-only assessment. Choose Complete only when bounded DNS, appliance-origin
+HTTPS or configured offsite-provider observations are useful. A timeout or
+malformed provider response remains UNKNOWN and does not change unrelated local
+results. Avoid destructive actions and do not expose credentials, real
+addresses, log contents or private keys.
 
 | Symptom | First action | Next step and stop point |
 | --- | --- | --- |
@@ -48,9 +54,15 @@ If another mutation owns the lock, wait for it to finish, review state and retry
 ## Ask for help
 
 ```bash
+sudo vwctl diagnose --mode complete --output /root/vw-diagnostics.txt
 sudo vwctl support-bundle
 ```
 
-The support bundle and handover are bounded sanitized diagnostics, not complete recovery or provider proof. Review them before sharing; do not attach secrets, private identities, passphrases, provider credentials or sensitive logs. Record the symptom, exact observed result, whether any operation was interrupted, and the selected version.
+The text report, support bundle and handover are bounded sanitized diagnostics,
+not complete recovery or provider proof. Review them before sharing; do not
+attach secrets, private identities, passphrases, provider credentials or
+sensitive logs. Record the symptom, exact observed result, whether any operation
+was interrupted, and the selected version. A report can contain an evidence
+limitation: it cannot turn an UNKNOWN into confirmed health.
 
 **Completion:** recheck the original symptom and actual status after supported correction; if the cause remains unknown or involves a guard, minimize further changes and escalate. Return to [operations](03-OPERATIONS.md).

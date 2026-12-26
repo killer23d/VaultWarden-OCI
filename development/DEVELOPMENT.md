@@ -20,6 +20,10 @@ VaultWarden-OCI favors explicit ownership over frameworks. The native Python 3 o
 - `vaultwarden_oci/update_cli.py` — guided update planning/consent and guard-bound human recovery, reusing the exact prepared update, secure identity chooser and coherent rollback owner.
 - `vaultwarden_oci/host_maintenance_guide.py` — explicit host-package consent and read-only pre/post reboot review; package changes remain with `update_appliance`, and reboot remains an administrator action.
 - `vaultwarden_oci/operations.py` / `dashboard.py` — read-only aggregation and supported presentation; no mutation ownership.
+- `vaultwarden_oci/diagnostics.py` — one read-only operator diagnostic adapter
+  over existing status, Doctor, troubleshooting, release, recovery and
+  supported bounded provider observations; it owns presentation, not a second
+  operational policy.
 - `vaultwarden_oci/troubleshooting.py` — bounded, structured exception descriptions shared by the dashboard, troubleshooting guide and backup alerts; existing operation owners retain all mutations.
 - `vaultwarden_oci/alerts.py` — current automatic-alert observation and narrowly scoped duplicate/reminder state over the existing notification transports. No queue, scheduler or repair authority.
 - `vaultwarden_oci/automation.py` — explicit target/timer activation and safe suspension over existing systemd units; first-run setup delegates here too. A volatile control lock serializes enable/suspend, while the global mutation lock is released before waiting for lifecycle/jobs.
@@ -31,9 +35,23 @@ VaultWarden-OCI favors explicit ownership over frameworks. The native Python 3 o
 
 `setup.sh` and `dashboard.sh` are supported human interfaces but not alternate state owners. Mutations converge on the same Python/`vwctl` owners. The setup frontend may decide whether the supported transient custody handoff is needed, but it does not own storage, installation, package selection, SOPS, recovery-kit cryptography, or notification transport. If terminal-generated custody requires `age-keygen` on a blank host, the frontend delegates that prerequisite to the setup-owned dependency helper before generating any private identity.
 
+`diagnostics.sh` is the same kind of thin installed launcher for
+`vwctl diagnose`; it must not acquire another diagnostic engine or update path.
+
 ## Design invariants
 
 Production state requires dedicated storage. `--use-latest` resolves once to exact immutable values. SOPS/Age operational/offline identities stay separate. `.vwrec` and recovery-kit ZIP stay separate. Caddy trusted-proxy trust and host origin filtering stay separate. CrowdSec remediates through Cloudflare. `/admin` keeps only the small token + rate limit + outer gate stack. Application updates remain recovery-gated/operator-driven; Ubuntu package updates are separate and never auto-reboot.
+
+When supported OS, dependency, container or operational-interface metadata
+changes, update its authoritative owner first. Diagnostics must consume the
+new value or interface through that owner, not copy the new version into
+`diagnostics.py`. Add a focused compatibility regression for changed
+expectations, additional or missing structured fields, unknown values and
+observation failures. Preserve required exact-pin and platform qualification
+failure; "newer and operational" is not automatically project-supported.
+Complete-mode provider checks remain bounded, read-only and appliance-origin
+observations. Simulated future-version tests do not qualify an untested
+upstream release or native architecture.
 
 For first-run custody, `--auto` means automatic installation steps, not permission to invent unsafe headless key custody. With a TTY and no `--offline-recipient`, the frontend may generate the offline identity only in protected volatile storage and hand it off through the existing verified recovery-kit owner. With no TTY, a public recipient is required before installation mutation. Any explicitly supplied recipient is authoritative and must pass unchanged to `setup.main()`. Do not test value-option presence with exact raw-token membership: split (`--offline-recipient value`), equals (`--offline-recipient=value`), and any parser-supported long-option form must have the same meaning in frontend and installer.
 
