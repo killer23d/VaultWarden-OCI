@@ -18,7 +18,7 @@ selected references as protected through the available branch API.
 | Reference | Observed remote SHA |
 | --- | --- |
 | `v3` | `330553e52b81d3895ad87e0397902750f80a345f` |
-| `v2` | `03c3437b2191b052534718d94e2ce96f129c62aa` |
+| historical protected reference | `03c3437b2191b052534718d94e2ce96f129c62aa` |
 | `main` | `16dc4c82a57234f8de8b54aa709a8ef32831f4e6` |
 | `release/0.1.0-preparation` | `ea342cdef0cbf035c7c798c9069049fa52fe96d9` |
 
@@ -208,7 +208,7 @@ draft PR. Recommended next model: current primary MAI Code 2.
 - Implementation checkpoint: `4a08923546b890aff0821b3743070fdaf1885981`
 - Current implementation head at checkpoint evidence: pending evidence commit
 - Protected references remained unchanged: `v3` `330553e52b81d3895ad87e0397902750f80a345f`,
-  `v2` `03c3437b2191b052534718d94e2ce96f129c62aa`, `main`
+  historical protected reference `03c3437b2191b052534718d94e2ce96f129c62aa`, `main`
   `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`, and
   `release/0.1.0-preparation`
   `ea342cdef0cbf035c7c798c9069049fa52fe96d9`.
@@ -431,7 +431,7 @@ Current disposition after DX-04:
 - Independent reviewer: Claude Sonnet 5.6
 - Draft pull request: #458, remains unmerged and targets `v3`
 - Protected references remained unchanged: `v3`
-  `330553e52b81d3895ad87e0397902750f80a345f`, `v2`
+  `330553e52b81d3895ad87e0397902750f80a345f`, historical protected reference
   `03c3437b2191b052534718d94e2ce96f129c62aa`, `main`
   `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`, and
   `release/0.1.0-preparation`

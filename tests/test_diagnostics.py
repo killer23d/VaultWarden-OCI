@@ -433,11 +433,11 @@ class DiagnosticCollectionTests(unittest.TestCase):
 
     def test_image_identity_mismatch_is_fail_and_missing_evidence_unknown(self) -> None:
         frozen = SimpleNamespace(
-            vaultwarden_image=SimpleNamespace(reference="expected:v1"),
-            caddy_image="expected-caddy:v1",
+            vaultwarden_image=SimpleNamespace(reference="expected:tag-one"),
+            caddy_image="expected-caddy:tag-one",
         )
         for response, expected in (
-            (subprocess.CompletedProcess([], 0, "unexpected:v1\n", ""), "FAIL"),
+            (subprocess.CompletedProcess([], 0, "unexpected:tag-two\n", ""), "FAIL"),
             (subprocess.CompletedProcess([], 1, "", "absent"), "UNKNOWN"),
             (subprocess.TimeoutExpired(["docker"], 10), "UNKNOWN"),
         ):
