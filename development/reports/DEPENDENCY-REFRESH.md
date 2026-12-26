@@ -87,7 +87,8 @@ package inventory are gates in the image build.
 ## Host-managed dependencies
 
 The project installs latest eligible signed APT packages, not fixed
-upstream tarballs, for host components. The following observed versions
+upstream tarballs, for host components except the verified recovery-kit
+parser described below. The following observed versions
 are repository/release metadata, not installed-host inventory; APT must
 verify signed metadata/packages on the actual host. Never downgrade or
 switch distribution channels simply to match an upstream version string.
@@ -103,7 +104,7 @@ switch distribution channels simply to match an upstream version string.
 | CrowdSec firewall bouncer | 0.0.38 | 0.0.38, vendor any/main both architectures |
 | Age | 1.4.0 | Noble 1.1.1-1ubuntu0.24.04.3, Resolute 1.2.1-1build1 |
 | rclone | 1.76.1 | Noble 1.60.1+dfsg-3ubuntu0.24.04.6, Resolute 1.60.1+dfsg-4ubuntu3.2 |
-| 7-Zip | 26.06 | Noble 23.01+dfsg-11, Resolute 26.00+dfsg-1 ordinary Ubuntu package |
+| 7-Zip | 26.06 | Project-pinned verified upstream 26.06; ordinary Noble 23.01+dfsg-11 and Resolute 26.00+dfsg-1 lack the reviewed fixes |
 
 Sources: [Docker stable repository](https://download.docker.com/linux/ubuntu/dists/),
 [CrowdSec repository](https://packagecloud.io/crowdsec/crowdsec),
@@ -145,23 +146,43 @@ Record actual versions in native qualification.
 - [USN-9534-1](https://ubuntu.com/security/notices/USN-9534-1) lists
   7-Zip fixes for Noble **and** Resolute in Ubuntu Pro ESM Apps only
   at review time. Crafted archive parsing is relevant to recovery-kit
-  inspection. The standard archive ownership/mode/size checks do not
-  establish parser immunity. This is an additional publication risk:
-  establish a supported patched parser path or explicitly resolve its
-  applicability before publication. Ubuntu Pro remains optional as a
-  product policy; do not silently require it or assert ordinary APT
-  updates correct this issue.
+  inspection. [CVE-2026-125742](https://nvd.nist.gov/vuln/detail/cve-2026-125742)
+  is fixed in 26.06; [CVE-2026-14266](https://bugs.debian.org/1142293)
+  was fixed in 26.02. The operator approved retaining signed APT
+  management except for the narrow patched parser path. The installer
+  now uses [official 7-Zip 26.06](https://github.com/ip7z/7zip/releases/tag/26.06)
+  assets, verifies release API SHA-256 and exact executable SHA-256,
+  extracts only the regular 7zz member without traversing archive paths,
+  and atomically publishes it at /usr/local/bin/7zz. Recovery operations
+  use that absolute path without a distro fallback. Both downloaded
+  assets matched the published digests. No Ubuntu Pro enrollment is
+  needed. Project maintainers own this security pin; do not use a
+  floating download or ask junior administrators to replace it manually.
 
-A change from distro packages to independently verified upstream binaries
-for recovery tools would modify the installer and maintenance contract.
-That decision and real recovery/secret/ZIP/Box interoperability validation
-are separate from the current Go-only changes. No such switch or
-installation on a host has been made by this checkpoint.
+  | Architecture | Archive SHA-256 | Executable SHA-256 |
+  | --- | --- | --- |
+  | amd64 | `2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e` | `f94066e93f9a807547a3bff1021b3ec79d5ea4f57dfead018e9698182ad283b5` |
+  | arm64 | `edcc408aacce77da5223728f2eceb5e9f6dc713b8a9df934ad21e2a7f7560627` | `798bf71d3e2c33ae098c32965b9868e1b4ae8bfaeeba9bed06d9eabceffcd1a4` |
+
+The new installer is fresh-install only under the existing empty
+predecessor catalog. Any future supported update must qualify the
+maintenance route for the managed binary; APT will not update it.
+Hosted recovery integration exercises the production installation owner
+on amd64 and ARM64. Preserve the existing password transport and archive
+format; native recovery/custody interoperability remains a gate.
 
 ## Candidate gates
 
-Local Python discovery: 1,101 tests passed (including the new exact
-replacement gate). This is not native runtime qualification. No Docker
+The Go-only checkpoint passed local Python discovery (1,101 tests) and
+both exact-head CI runs (10/10 jobs each: 52000353592, 52000369123).
+Those results predate the 7-Zip correction and are not final candidate
+or native runtime qualification. With the 7-Zip correction, local full
+Python discovery passed 1,107 tests, including six new installer guards,
+and the release-neutral static/documentation audit passed. The real
+AMD64 26.06 binary installed to a disposable temporary path passed AES-256
+ZIP creation, member verification, correct/wrong/empty/no-password
+checks and bounded mode-0600 offline identity extraction. ARM64 asset
+and extracted executable SHA-256 matched; ARM64 execution is pending. No Docker
 daemon is present in the development workspace. Exact-head hosted CI,
 both real custom Caddy builds and binary/OS scans, fresh scoped native
 ARM64 runtime compatibility and any required recovery-tool validation
