@@ -201,3 +201,84 @@ draft PR. Recommended next model: current primary MAI Code 2.
 - `DX_BUDGET_STATUS=UNVERIFIABLE; DX-01 PLANNING ALLOCATION $1`
 - `DX_PR_NUMBER=458`
 - `DX_FINAL_HEAD=ebe4ac5`
+
+## DX-02 — Capability-driven diagnostic implementation
+
+- Status: **PASS**
+- Implementation checkpoint: `4a08923546b890aff0821b3743070fdaf1885981`
+- Current implementation head at checkpoint evidence: pending evidence commit
+- Protected references remained unchanged: `v3` `330553e52b81d3895ad87e0397902750f80a345f`,
+  `v2` `03c3437b2191b052534718d94e2ce96f129c62aa`, `main`
+  `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`, and
+  `release/0.1.0-preparation`
+  `ea342cdef0cbf035c7c798c9069049fa52fe96d9`.
+
+Completed:
+
+- Added `vaultwarden_oci/diagnostics.py` as the canonical read-only
+  diagnostic implementation.
+- Added Quick, Complete and individual subsystem collection.
+- Added `PASS`, `WARN`, `FAIL`, `SKIP` and `UNKNOWN` result semantics.
+- Reused `operations.status_payload`, existing Doctor evidence,
+  `troubleshooting`, runtime, release, recovery, DNS and rclone owners.
+- Kept Quick local-only; Complete separately adds bounded DNS, configured
+  HTTPS and offsite destination observations.
+- Added installed release image-identity comparison derived from the installed
+  immutable `versions.toml` rather than copied component versions.
+- Added safe per-observation failure isolation, malformed-evidence handling,
+  deterministic noninteractive behavior and plain-language actions.
+- Added `vwctl diagnose --mode {quick,complete}`, `--subsystem`, and `--json`.
+- Preserved existing guide references and correction boundaries.
+
+Files changed:
+
+- `vaultwarden_oci/diagnostics.py`
+- `vaultwarden_oci/cli.py`
+- `tests/test_diagnostics.py`
+
+Tests executed:
+
+- `python3 -m py_compile vaultwarden_oci/diagnostics.py vaultwarden_oci/cli.py tests/test_diagnostics.py` — PASS
+- `python3 -m unittest -v tests.test_diagnostics` — PASS, 16 tests
+- `./vwctl diagnose --mode quick --json` — executed locally as a smoke test;
+  returned a valid JSON report and exit 1 for the expected incomplete
+  development host (38 results, 18 FAIL, 7 WARN, 6 UNKNOWN, 5 PASS, 2 SKIP)
+- Related baseline command
+  `python3 -m unittest -q tests.test_vwctl tests.test_operations tests.test_troubleshooting tests.test_dashboard_console`
+  — DX tests in those modules did not expose a new regression, but the command
+  was not fully green because the environment lacks `yaml` and
+  `test_troubleshooting` requires the tests directory on `PYTHONPATH`.
+
+Known limitations:
+
+- Entry-point parity, dashboard integration, shell launcher, packaging,
+  report export and support-bundle integration remain DX-03.
+- The implemented external observations prove only appliance-origin
+  reachability.
+- The development environment is not a qualified native appliance.
+- Billing usage is unavailable; no verified DX credit claim is made.
+
+Remaining work: proceed to DX-03 after checkpoint evidence is pushed.
+
+Recommended next action: integrate dashboard, report export, `diagnostics.sh`
+and packaging. Recommended next model: current primary MAI Code 2.
+
+Current disposition after DX-02:
+
+- `DX_DEVELOPMENT=PARTIAL`
+- `DX_BASELINE_SHA=330553e52b81d3895ad87e0397902750f80a345f`
+- `DX_PROTECTED_REF_MUTATION=PASS`
+- `DX_INDEPENDENT_REVIEW=NOT_STARTED`
+- `DX_REGRESSION_GATE=PARTIAL; DX-FOCUSED TESTS PASS`
+- `DX_FUTURE_VERSION_REGRESSION=PARTIAL; IMPLEMENTED IN FOCUSED TESTS`
+- `DX_VERSION_COUPLING_AUDIT=PASS`
+- `DX_PINNED_VERSION_INTEGRITY=PASS`
+- `DX_READ_ONLY_GATE=PASS; IMPLEMENTATION AND TESTS`
+- `DX_SANITIZATION_GATE=PARTIAL; REPORT EXPORT PENDING DX-03`
+- `DX_AGENTS_POLICY=NOT_IMPLEMENTED`
+- `DX_NATIVE_ARM64_ACCEPTANCE=NOT_STARTED`
+- `DX_RELEASE_INTEGRATION=PENDING`
+- `DX_KNOWN_OPEN_DEFECTS=NONE_KNOWN`
+- `DX_BUDGET_STATUS=UNVERIFIABLE; DX-02 PLANNING CUMULATIVE TARGET $5`
+- `DX_PR_NUMBER=458`
+- `DX_FINAL_HEAD=4a08923546b890aff0821b3743070fdaf1885981`
