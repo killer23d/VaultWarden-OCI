@@ -6,9 +6,9 @@
 - Immutable development baseline: `330553e52b81d3895ad87e0397902750f80a345f`
 - Baseline subject: `v0.1.0: full-stack dependency refresh and resilient security CI (#457)`
 - Branch: `feature/operator-diagnostics`
-- Pull request: pending draft PR creation
+- Pull request: draft #458
 - Release target: release after v0.1.0
-- Current implementation head: `330553e52b81d3895ad87e0397902750f80a345f`
+- Current implementation head: `ebe4ac5`
 
 ### Protected reference inventory
 
@@ -199,5 +199,5 @@ draft PR. Recommended next model: current primary MAI Code 2.
 - `DX_RELEASE_INTEGRATION=PENDING`
 - `DX_KNOWN_OPEN_DEFECTS=NONE_KNOWN`
 - `DX_BUDGET_STATUS=UNVERIFIABLE; DX-01 PLANNING ALLOCATION $1`
-- `DX_PR_NUMBER=PENDING`
-- `DX_FINAL_HEAD=330553e52b81d3895ad87e0397902750f80a345f`
+- `DX_PR_NUMBER=458`
+- `DX_FINAL_HEAD=ebe4ac5`
