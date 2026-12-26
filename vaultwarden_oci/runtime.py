@@ -20,7 +20,7 @@ from typing import Callable, Mapping, Sequence
 
 from . import durability, edge, operator_settings, restore_transaction, secrets, update_guard
 from .cli import CommandResult, DoctorCheck, mutation_lock, run_command
-from .update_versions import FrozenVersions, UpdateError, resolve_pinned_file
+from .update_versions import CADDY_ALPINE_REPOSITORY, FrozenVersions, UpdateError, resolve_pinned_file
 
 ETC = Path("/etc/vaultwarden-oci")
 STATE = Path("/var/lib/vaultwarden-oci")
@@ -879,6 +879,35 @@ RUN GOTOOLCHAIN=local xcaddy build v{frozen.caddy} \\
 FROM {frozen.caddy_runtime_image.reference}
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 '''
+    if frozen.caddy_alpine_packages:
+        # Only the six already-installed packages from the reviewed origins.
+        # An explicit repository file prevents alternate repo selection; apk's
+        # ordinary signature verification remains mandatory. Exact constraints
+        # fail closed if the reviewed version is no longer published.
+        pins = " ".join(f"{name}={version}" for name, version in frozen.caddy_alpine_packages)
+        commands = [
+            "set -euo pipefail",
+            "grep -Eq '^3[.]24[.][0-9]+$' /etc/alpine-release",
+            # Require the immutable base's ordinary supported repository list.
+            # Reject edge, other branches, custom repositories and repo tags.
+            "awk 'NF && $1 !~ /^#/ { if ($0 != \"" + CADDY_ALPINE_REPOSITORY
+                + "\" && $0 != \"" + CADDY_ALPINE_REPOSITORY.removesuffix("main")
+                + "community\") exit 1; if ($0 == \"" + CADDY_ALPINE_REPOSITORY
+                + "\") main=1 } END { if (!main) exit 1 }' /etc/apk/repositories",
+            "for file in /etc/apk/repositories.d/*; do [ ! -f \"$file\" ] || exit 1; done",
+            "for pin in " + pins + "; do "
+                "pkg=${pin%%=*}; want=${pin#*=}; "
+                "current=$(apk info -v | sed -n \"s/^$pkg-\\([0-9].*\\)$/\\1/p\") || exit 1; "
+                "test -n \"$current\" || exit 1; "
+                "relation=$(apk version -t \"$current\" \"$want\") || exit 1; "
+                "case \"$relation\" in '<'|'=') ;; *) exit 1;; esac; done",
+            "printf '%s\\n' '" + CADDY_ALPINE_REPOSITORY + "' > /tmp/vwoci-apk-repositories",
+            "apk --repositories-file /tmp/vwoci-apk-repositories add --no-cache " + pins,
+            "rm /tmp/vwoci-apk-repositories",
+            "for pin in " + pins + "; do "
+                "apk info -v | grep -Fx \"${pin%%=*}-${pin#*=}\" || exit 1; done",
+        ]
+        dockerfile += "RUN " + " && ".join(commands) + "\n"
     _write(paths.compose, compose, 0o600)
     _write(paths.caddyfile, caddyfile, 0o444)
     _write(paths.dockerfile, dockerfile, 0o600)

@@ -374,7 +374,7 @@ class TimerAndHostSerializationTests(unittest.TestCase):
             def runner(argv, **_kwargs):
                 if argv[0] == "apt-get":
                     self.assertTrue(lock_held); events.append(" ".join(argv))
-                return command(argv)
+                return command(argv, stdout="0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n" if "-s" in argv else "")
 
             with (
                 mock.patch.object(update_appliance.os, "geteuid", return_value=0),
@@ -389,7 +389,7 @@ class TimerAndHostSerializationTests(unittest.TestCase):
                 result, reboot = update_appliance.host_upgrade_apply(runner=runner)
             self.assertEqual(result, verified); self.assertFalse(reboot)
             self.assertLess(events.index("recovery"), events.index("lock-enter"))
-            self.assertLess(events.index("apt-get -y upgrade"), events.index("lock-exit"))
+            self.assertLess(events.index("apt-get -y --with-new-pkgs --no-remove upgrade"), events.index("lock-exit"))
 
     def test_host_upgrade_check_refreshes_indexes_under_lock(self) -> None:
         lock_held = False
@@ -406,7 +406,7 @@ class TimerAndHostSerializationTests(unittest.TestCase):
 
         def runner(argv, **_kwargs):
             self.assertTrue(lock_held); calls.append(tuple(argv))
-            return command(argv, stdout="Inst package [1] (2 Ubuntu)\n" if argv[1:3] == ["-s", "upgrade"] else "")
+            return command(argv, stdout="1 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\nInst package [1] (2 Ubuntu)\n" if "-s" in argv else "")
 
         with (
             mock.patch.object(update_appliance.os, "geteuid", return_value=0),
@@ -417,7 +417,7 @@ class TimerAndHostSerializationTests(unittest.TestCase):
         ):
             count, reboot, _ = update_appliance.host_upgrade_check(runner=runner)
         self.assertEqual(count, 1); self.assertFalse(reboot)
-        self.assertEqual(calls[:2], [("apt-get", "update"), ("apt-get", "-s", "upgrade")])
+        self.assertEqual(calls[:2], [("apt-get", "update"), ("apt-get", "-s", "--with-new-pkgs", "--no-remove", "upgrade")])
 
     def test_json_host_apply_without_yes_is_json_only(self) -> None:
         stderr = mock.MagicMock()

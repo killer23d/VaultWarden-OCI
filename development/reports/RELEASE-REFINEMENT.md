@@ -351,3 +351,107 @@ Synthetic tests cover legacy configuration IDs, single OCI manifest and
 nested index targets, invalid descriptor bytes, wrong layer content,
 wrong platform, scanner ID mismatch and changed archive bytes. Actual
 ARM64 hosted follow-up is still required.
+
+## J2B3B — bounded corrective development (2026-12-25)
+
+Recommendation remains **HOLD — do not merge or publish**. Development
+starts from `afa79cd3cf599b554d5f925ffbfdb9abaae513cd`, tree
+`f42d7a4e00987f24d04c777484cb1c3b70e95019`. VM8 and VM9 are not
+development targets. The historical J2B3A operator receipt
+(`d14bff65576795e70fd6faf3f7c9cdb1d106c334cd371e3e446f3d778f6b1af1`
+manifest SHA-256) established 157 native comparisons, 19 distinct below-fix
+Alpine origin/advisory records (43 scanner rows) and 421 Debian rows with
+open tracker records without fixed versions, not reachability or risk
+acceptance. Preserve current VM8 stopped and VM9 recovery evidence.
+
+### Maintainer container correction
+
+The current upstream release lookups returned Caddy 2.11.9 and Vaultwarden
+1.38.0. Direct registry platform-manifest lookups returned the same
+architecture digests as the immutable runtime and Vaultwarden pins. Thus
+no refreshed runtime base or supported Vaultwarden image revision was
+identified. Keep the official Vaultwarden image and Caddy builder/runtime
+digests unchanged; keep all reviewed Go module replacements and the
+forbidden Go JOSE v3 gate.
+
+The official [Alpine supported-branch security database](https://secdb.alpinelinux.org/v3.24/main.json)
+was independently read (SHA-256
+`fa231074227c7381a8ae35a32d741065fe696db858a4f6f01c77f6039f4fc943`).
+Its exact branch fixes agree with the 19 previously below-fix origin/advisory
+records. Official repository indexes independently confirmed these exact
+versions on both architectures:
+
+| Origin | Installed subpackages | Historical | Reviewed target | Advisory identities |
+| --- | --- | --- | --- | ---: |
+| busybox | busybox, busybox-binsh, ssl_client | 1.37.0-r31 | 1.37.0-r35 | 6 |
+| openssl | libcrypto3, libssl3 | 3.5.9-r0 | 3.5.10-r0 | 12 |
+| zlib | zlib | 1.3.2-r1 | 1.4-r0 | 1 |
+
+Signed-index archives retrieved over HTTPS from official v3.24 main
+([aarch64](https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/APKINDEX.tar.gz),
+[x86_64](https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/APKINDEX.tar.gz)):
+SHA-256 `c226923abb481db74ac81cf8be3da96d9cc5b9031604c8ec60e221fd1cfef905`
+and `287932a1b59711e0686b4c92a44c5b30cf61ede19749798032ef7e10281e4758`
+respectively. Both advertised all six subpackages at the reviewed versions.
+This proves index availability, not a successful signed package installation;
+the actual builds must prove APK's normal signature enforcement and effective
+package versions. The historical CI artifact ZIP hashes from 51742219312
+were independently matched before extracting the baseline package inventory
+(32 packages on each architecture).
+
+The custom image build now applies only the six exact package versions from
+the supported Alpine 3.24 main repository. The version manifest freezes the
+package profile into the custom-image identity, frozen snapshots and receipts.
+The runtime Dockerfile rejects unexpected branches/repositories and downgrades;
+no package removal, edge repositories, unsigned packages, or running-container
+changes are part of this correction. Package availability changes require
+maintainer review and a newly qualified manifest rather than floating upgrades.
+CI compares complete before/after package inventories and verifies each of the
+19 reviewed official advisories with Alpine's native comparator; it scans exact
+custom Caddy and official Vaultwarden images on each architecture. Do not
+claim correction or clearance solely from the manifest or published indexes.
+
+### Ubuntu host maintenance
+
+J2B3A's native cached preview showed four held-back upgrades under ordinary
+APT upgrade (Oracle kernel meta-packages and ubuntu-drivers-common). Allowing
+new dependencies proposed four upgrades, 20 installations, zero removals,
+zero remaining held packages and a kernel transition from 7.0.0-1015-oracle
+to 7.0.0-1021-oracle. This is historical planning evidence only.
+
+Setup remains advisory-only. Host package review and apply now share
+`apt-get --with-new-pkgs --no-remove upgrade` semantics. Apply creates and
+verifies application recovery, revalidates source/config/secrets and locks,
+refreshes indexes, repeats the guarded C-locale preview, rejects malformed,
+contradictory or removal-containing transactions, and rechecks identity before
+execution. The explicit approval, package manager failure reporting, reboot
+flag and separate reboot workflow remain. Held and phased updates remain
+visible; do not force them or automatically reboot, autoremove, full-upgrade,
+or dist-upgrade. Ubuntu Pro is optional. The routine administrator does not
+maintain container internals.
+
+### Security disposition and remaining gates
+
+- Historical Go metadata and binary scans were favorable, but this corrected
+  candidate needs exact-head builds, routing checks, real binary and OS scans.
+- Historical Debian findings remain unresolved unless authoritative current
+  upstream evidence demonstrates a supported correction. Vaultwarden is
+  proxied through Caddy; retain Cloudflare-only origin, configured authentication,
+  rate limits and CrowdSec, but these do not prove library unreachability or
+  neutralize every application-layer advisory. Assess current findings by
+  source/advisory identity, explicitly retain open HIGH findings for operator
+  risk review, and monitor upstream releases/security tracker. The maintainer
+  owns remediation and qualification. No blanket acceptance of upstream CVEs.
+- Historical evidence is scoped. VM9 full-image identity vs CI, populated
+  restore, controlled reboot provenance, prior-boot full hashes and natural
+  backup/maintenance/update-check are not established. Remote archive history
+  was metadata-only; Box retrieval host-mediated, old Box credential revocation
+  and independent offline custody copy require reconciliation. External
+  origin denial/public SSH absence and independent SMTP mailbox receipt were
+  not established by current evidence. Preserve all previous limitations.
+- CI and native exact-image qualification, independently verified pre-mutation
+  recovery, safe same-version development staging, approved host maintenance,
+  controlled reboot and automatic Worker/health/DNS reconvergence remain
+  required. Do not use the public updater to replace a same-version
+  development installation. See [J2B3C plan](../acceptance/J2B3C-NATIVE-QUALIFICATION.md).
+  RELEASE_CLEARANCE=PENDING.

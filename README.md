@@ -67,7 +67,7 @@ cancellation, and recovery-required states.
 
 ### Routine maintenance
 
-Once a week, run `sudo vwctl guide host-maintenance` and review the dashboard. Reboot when required using the reboot guide. When an application update is available, run `sudo vwctl guide update` to review and apply the supported project release, including its container images. Upgrade Ubuntu LTS only through a supported, documented transition. You do not need to maintain individual container packages, Go libraries or vulnerability databases. The project maintains component pins; upstream projects maintain their software.
+Once a week, run `sudo vwctl guide host-maintenance` and review the dashboard. The package preview and approved upgrade allow new dependencies but never removals; review held or phased updates separately. Reboot when required using the reboot guide. When an application update is available, run `sudo vwctl guide update` to review and apply the supported project release, including its container images. Upgrade Ubuntu LTS only through a supported, documented transition. You do not need to maintain individual container packages, Go libraries or vulnerability databases. The project maintains component pins; upstream projects maintain their software.
 
 ## Backup and disaster-recovery essentials
 

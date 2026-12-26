@@ -39,6 +39,7 @@ _MANIFEST_ACCEPT = ", ".join(
     )
 )
 _LATEST_MARKER = ".latest."
+CADDY_ALPINE_REPOSITORY = "https://dl-cdn.alpinelinux.org/alpine/v3.24/main"
 
 
 class UpdateError(RuntimeError):
@@ -76,6 +77,7 @@ class FrozenVersions:
     caddy_combine_ip_ranges: str = ""
     caddy_ratelimit: str = ""
     caddy_module_replacements: tuple[tuple[str, str], ...] = ()
+    caddy_alpine_packages: tuple[tuple[str, str], ...] = ()
 
     @property
     def caddy_image(self) -> str:
@@ -99,6 +101,8 @@ class FrozenVersions:
         }
         if self.caddy_module_replacements:
             exact["caddy_module_replacements"] = dict(self.caddy_module_replacements)
+        if self.caddy_alpine_packages:
+            exact["caddy_alpine_security"] = {"repository": CADDY_ALPINE_REPOSITORY, "packages": dict(self.caddy_alpine_packages)}
         suffix = hashlib.sha256(
             json.dumps(exact, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()[:12]
@@ -129,6 +133,8 @@ class FrozenVersions:
             "images": images,
             **({"caddy_module_replacements": dict(self.caddy_module_replacements)}
                if self.caddy_module_replacements else {}),
+            **({"caddy_alpine_security": {"repository": CADDY_ALPINE_REPOSITORY, "packages": dict(self.caddy_alpine_packages)}}
+               if self.caddy_alpine_packages else {}),
         }
 
 
@@ -293,6 +299,7 @@ def _freeze(
     rate_limit: str,
     digests: Mapping[str, str],
     module_replacements: tuple[tuple[str, str], ...] = (),
+    alpine_packages: tuple[tuple[str, str], ...] = (),
 ) -> FrozenVersions:
     return FrozenVersions(
         source,
@@ -308,6 +315,7 @@ def _freeze(
         caddy_combine_ip_ranges=combine_ranges,
         caddy_ratelimit=rate_limit,
         caddy_module_replacements=module_replacements,
+        caddy_alpine_packages=alpine_packages,
     )
 
 
@@ -336,6 +344,7 @@ def resolve_pinned_file(
         manifest.caddy_ratelimit,
         _image_digests(path, arch, require_all_architectures=require_all_architectures),
         manifest.caddy_module_replacements,
+        manifest.caddy_alpine_packages,
     )
 
 
@@ -440,6 +449,8 @@ def _latest_project_version(
     }
     if frozen.caddy_module_replacements:
         exact["caddy_module_replacements"] = dict(frozen.caddy_module_replacements)
+    if frozen.caddy_alpine_packages:
+        exact["caddy_alpine_security"] = {"repository": CADDY_ALPINE_REPOSITORY, "packages": dict(frozen.caddy_alpine_packages)}
     suffix = hashlib.sha256(
         json.dumps(exact, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()[:12]
@@ -518,6 +529,7 @@ def _latest_snapshot(
         "latest", arch, base.version, vaultwarden, caddy, plugin,
         trusted_proxy, combine_ranges, rate_limit, digests,
         base.caddy_module_replacements if caddy == base.caddy else (),
+        base.caddy_alpine_packages if caddy == base.caddy else (),
     )
     project = _latest_project_version(base.version, provisional, source_root)
     return replace(provisional, project_version=project)
@@ -553,6 +565,9 @@ def frozen_versions_toml(frozen: FrozenVersions) -> str:
     if frozen.caddy_module_replacements:
         lines.extend(("", "[caddy_module_replacements]"))
         lines.extend(f'"{module}" = "{version}"' for module, version in frozen.caddy_module_replacements)
+    if frozen.caddy_alpine_packages:
+        lines.extend(("", "[caddy_alpine_packages]"))
+        lines.extend(f'{name} = "{version}"' for name, version in frozen.caddy_alpine_packages)
     for pin in (frozen.vaultwarden_image, frozen.caddy_builder_image, frozen.caddy_runtime_image):
         lines.extend(("", f"[image_digests.{pin.name}]", f'{frozen.architecture} = "{pin.digest}"'))
     return "\n".join(lines) + "\n"

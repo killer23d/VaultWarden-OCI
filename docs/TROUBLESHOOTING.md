@@ -683,7 +683,10 @@ vwctl update rollback --help
 Open `sudo vwctl guide host-maintenance` for separate apt-index refresh and
 package-install decisions. Opening a menu does not authorize either action.
 A recovery guard, wrong storage or changed selected source blocks maintenance;
-resolve the named prerequisite and review again. If apt fails or the command is
+resolve the named prerequisite and review again. The dependency-allowing
+preview and execution forbid removals. Review held/phased packages separately;
+a malformed, failed or removal-containing simulation blocks package changes.
+Do not use full-upgrade, dist-upgrade or autoremove to bypass this guard. If apt fails or the command is
 interrupted after package work starts, inspect the Ubuntu package diagnostics
 and current appliance health. The pre-maintenance `.vwrec` protects application
 state; it does not undo package or kernel changes.

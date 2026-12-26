@@ -92,9 +92,9 @@ def main(*, run: Callable, ensure_selected: Callable) -> int:
         ensure_selected()
         count, reboot, simulation = update_appliance.host_upgrade_check(expected_identity=binding)
         ensure_selected()
-        print(f"Ubuntu package simulation: {count} package(s) available; reboot required now: {'yes' if reboot else 'no'}")
+        print(f"Ubuntu package simulation: {count} package change(s) available (upgrades plus new dependencies; no removals); reboot required now: {'yes' if reboot else 'no'}")
         print(simulation.rstrip())
-        print("This is a current simulation, not a frozen package transaction. Apply refreshes Ubuntu indexes again; available package versions can change.")
+        print("This is a current simulation, not a frozen package transaction. Apply refreshes Ubuntu indexes and repeats the same no-removal simulation; versions can change. Review any held or phased packages in the preview.")
         print("Application recovery covers application data and configuration only. Keep independent host recovery and offline identity custody available.")
         if input("Type HOST-UPGRADE to create a verified application snapshot and apply Ubuntu upgrades now (anything else finishes review): ").strip() != "HOST-UPGRADE":
             print("INFO: index refresh and package review completed; no package upgrade requested.")
@@ -105,6 +105,7 @@ def main(*, run: Callable, ensure_selected: Callable) -> int:
         ensure_selected()
         print(f"PASS: Ubuntu package upgrade owner completed; application recovery artifact: {verified.artifact}; sha256={verified.sha256}")
         print(f"Reboot required: {'yes' if reboot else 'no'}; no automatic reboot performed.")
+        print("Review remaining held or phased packages with the same package review workflow.")
         ready = _readiness(ensure_selected)
         print("Next action: use 'sudo vwctl guide reboot' to review a separate operator-controlled reboot, or resolve the displayed diagnostics first.")
         return 0 if ready["overall"] == "PASS" else 1 if ready["overall"] == "FAIL" else 2

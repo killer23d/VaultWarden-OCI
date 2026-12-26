@@ -406,7 +406,7 @@ remote_retention_days = 90
 
 ## Update recovery boundary
 
-Application update verifies a pre-update `.vwrec`. A candidate that fails before possible persistent-state mutation may permit coherent binary rollback. Once candidate runtime may have changed persistent data, the verified pre-update recovery point—not an old binary symlink—is the downgrade boundary. Ubuntu apt/kernel state is outside `.vwrec` recovery.
+Application update verifies a pre-update `.vwrec`. A candidate that fails before possible persistent-state mutation may permit coherent binary rollback. Once candidate runtime may have changed persistent data, the verified pre-update recovery point—not an old binary symlink—is the downgrade boundary. Ubuntu apt/kernel state is outside `.vwrec` recovery. The separate host-maintenance guide first verifies application recovery, then permits reviewed new dependencies without package removals. It never reboots automatically.
 
 When an update has left a valid recovery-required guard, start the guided path:
 

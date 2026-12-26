@@ -197,7 +197,7 @@ class HostMutationBindingTests(unittest.TestCase):
 
     def runner(self, argv, **kwargs):
         self.commands.append(tuple(argv))
-        return cli.CommandResult(tuple(argv), "success", 0, "", "")
+        return cli.CommandResult(tuple(argv), "success", 0, "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n" if "-s" in argv else "", "")
 
     def test_changed_configuration_after_consent_refuses_before_snapshot(self):
         identity = owner.host_upgrade_identity()
@@ -257,16 +257,41 @@ class HostMutationBindingTests(unittest.TestCase):
         result, _ = owner.host_upgrade_apply(runner=self.runner, expected_identity=owner.host_upgrade_identity())
         self.assertEqual(result, self.verified)
         self.create.assert_called_once()
-        self.assertEqual(self.commands, [("apt-get", "update"), ("apt-get", "-y", "upgrade")])
+        self.assertEqual(self.commands, [("apt-get", "update"), ("apt-get", "-s", "--with-new-pkgs", "--no-remove", "upgrade"), ("apt-get", "-y", "--with-new-pkgs", "--no-remove", "upgrade")])
+
+    def test_apply_rejects_failed_malformed_or_removal_preview_before_packages(self):
+        for kind, raw in (
+            ("nonzero", ""),
+            ("success", "unrecognized"),
+            ("success", "0 upgraded, 0 newly installed, 1 to remove and 0 not upgraded.\nRemv docker-ce\n"),
+        ):
+            self.commands.clear()
+            def invalid(argv, **kwargs):
+                result = self.runner(argv, **kwargs)
+                return cli.CommandResult(tuple(argv), kind, 0 if kind == "success" else 1, raw, "") if "-s" in argv else result
+            with self.subTest(kind=kind, raw=raw), self.assertRaises(UpdateError):
+                owner.host_upgrade_apply(runner=invalid)
+            self.assertEqual([cmd[1] for cmd in self.commands], ["update", "-s"])
+            self.assertTrue(self.artifact.is_file())
+
+    def test_config_drift_during_fresh_simulation_blocks_apply(self):
+        def drift(argv, **kwargs):
+            result = self.runner(argv, **kwargs)
+            if "-s" in argv:
+                self.config.write_bytes(b"changed after simulation")
+            return result
+        with self.assertRaisesRegex(UpdateError, "changed since review"):
+            owner.host_upgrade_apply(runner=drift)
+        self.assertEqual([cmd[1] for cmd in self.commands], ["update", "-s"])
 
     def test_partial_package_failure_preserves_artifact_and_does_not_claim_rollback(self):
         def failed(argv, **kwargs):
             result = self.runner(argv, **kwargs)
-            return cli.CommandResult(tuple(argv), "nonzero", 1, "", "dpkg failed") if "upgrade" in argv else result
+            return cli.CommandResult(tuple(argv), "nonzero", 1, "", "dpkg failed") if "-y" in argv else result
         with self.assertRaisesRegex(UpdateError, "package changes may be partial"):
             owner.host_upgrade_apply(runner=failed)
         self.assertTrue(self.artifact.is_file())
-        self.assertEqual(self.commands, [("apt-get", "update"), ("apt-get", "-y", "upgrade")])
+        self.assertEqual(self.commands, [("apt-get", "update"), ("apt-get", "-s", "--with-new-pkgs", "--no-remove", "upgrade"), ("apt-get", "-y", "--with-new-pkgs", "--no-remove", "upgrade")])
 
 
 if __name__ == "__main__":

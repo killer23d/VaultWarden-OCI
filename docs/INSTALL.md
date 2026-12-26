@@ -63,11 +63,11 @@ review the simulated transaction:
 
 ```bash
 sudo apt-get update
-sudo apt-get -s upgrade
+sudo apt-get -s --with-new-pkgs --no-remove upgrade
 ```
 
 If the preview is appropriate for this server, apply the reviewed Ubuntu
-updates separately with `sudo apt-get upgrade`. Do not continue after a
+updates (including new dependencies, such as kernel packages, without package removal) separately with `sudo apt-get --with-new-pkgs --no-remove upgrade`. Do not continue after a
 failed or interrupted package operation. Review security updates, held-back
 packages and any reboot-required notice. On Ubuntu Pro-capable hosts,
 `sudo pro security-status` can help identify remaining security updates,

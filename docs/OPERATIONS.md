@@ -766,11 +766,16 @@ Storage, selected release and recovery protection are checked again at the
 mutation boundary; a changed prerequisite requires a fresh review.
 The displayed apt simulation is a preview, not a frozen operating-system package
 transaction; repository indexes can change before the separately approved apply.
+Both preview and execution use `apt-get --with-new-pkgs --no-remove upgrade`,
+which permits new dependencies (including versioned kernel packages) but
+forbids removals. Apply refreshes and repeats the no-removal simulation under
+the mutation lock before installing packages. An unavailable, contradictory
+or removal-containing preview blocks package installation.
 Review host security status as part of regular maintenance. On an
 Ubuntu Pro-capable host, `sudo pro security-status` can distinguish standard
-security updates from ESM updates. A normal apt upgrade may leave held-back
+security updates from ESM updates. Even this dependency-allowing upgrade may leave held or phased
 packages or security updates requiring additional coverage. Identify and
-review those separately; neither an empty ordinary upgrade preview nor a
+review those separately; neither an empty dependency-allowing upgrade preview nor a
 passing application Doctor establishes complete host security clearance.
 Do not enable Ubuntu Pro or remove required appliance packages automatically.
 A kernel upgrade or required reboot remains a separate administrator decision.

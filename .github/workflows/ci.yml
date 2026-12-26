@@ -404,7 +404,7 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-26.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Prefetch exact pinned Caddy base images
@@ -428,7 +428,7 @@ jobs:
       - name: Exact custom Caddy build and config validation
         run: .github/scripts/retry-command.sh 2 5 python3 tests/acceptance_caddy_config.py
 
-      - name: Scan exact validated custom Caddy binary and image
+      - name: Scan exact custom Caddy and official Vaultwarden images
         run: .github/scripts/scan-custom-caddy.sh "$RUNNER_TEMP/vwoci-caddy-security"
       - name: Preserve security assessment receipts (not a release artifact)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

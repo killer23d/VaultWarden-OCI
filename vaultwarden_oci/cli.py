@@ -112,6 +112,7 @@ class VersionsManifest:
     caddy_combine_ip_ranges: str = ""
     caddy_ratelimit: str = ""
     caddy_module_replacements: tuple[tuple[str, str], ...] = ()
+    caddy_alpine_packages: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -234,6 +235,14 @@ def load_versions(path: Path = DEFAULT_VERSIONS_PATH, *, require_components: boo
             or any(not isinstance(value, str) or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", value)
                    for value in patches.values())):
         raise VersionsError("caddy_module_replacements requires a complete reviewed exact-version profile")
+    alpine = data.get("caddy_alpine_packages", {})
+    origins = ({"busybox", "busybox-binsh", "ssl_client"}, {"libcrypto3", "libssl3"}, {"zlib"})
+    if ("caddy_alpine_packages" in data and (
+            not isinstance(alpine, dict) or set(alpine) != set.union(*origins)
+            or any(not isinstance(value, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+-r[0-9]+", value)
+                   for value in alpine.values())
+            or any(len({alpine[name] for name in names}) != 1 for names in origins))):
+        raise VersionsError("caddy_alpine_packages requires the complete reviewed Alpine runtime package profile")
     return VersionsManifest(
         1,
         _pin(project.get("version"), "vaultwarden_oci.version"),
@@ -244,6 +253,7 @@ def load_versions(path: Path = DEFAULT_VERSIONS_PATH, *, require_components: boo
         component("caddy_combine_ip_ranges"),
         component("caddy_ratelimit"),
         tuple(sorted(patches.items())),
+        tuple(sorted(alpine.items())),
     )
 
 
@@ -687,6 +697,8 @@ def _versions() -> int:
     )
     for module, version in v.caddy_module_replacements:
         print(f"Caddy build security pin: {module} {version}")
+    for name, version in v.caddy_alpine_packages:
+        print(f"Caddy Alpine runtime security pin: {name} {version}")
     return 0
 
 

@@ -92,3 +92,27 @@ printf '%s\n' "$asset $sum" >"$out/trivy-asset.txt"
     --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --no-progress --timeout 10m \
     --output "$out/trivy.json" --input "$work/image.tar"
 python3 tests/acceptance_image_identity.py "$work/image.tar" "$id" "$layers" "$arch" "$out/archive-identity.json" --scan "$out/trivy.json"
+
+# Verify installed package corrections against the immutable base and the
+# official supported-branch security database. Scanner row counts alone do
+# not establish remediation.
+curl --fail --silent --show-error --location --retry 2 --max-time 60 \
+    https://secdb.alpinelinux.org/v3.24/main.json -o "$out/alpine-secdb-main.json"
+python3 tests/acceptance_caddy_packages.py "$id" "$arch" "$out"
+
+# Assess the actual official pinned Vaultwarden image separately. Never build
+# a fork solely for unfixed Debian advisories.
+vw=$(python3 -c 'from pathlib import Path; from vaultwarden_oci.update_versions import resolve_pinned_file; print(resolve_pinned_file(Path("versions.toml")).vaultwarden_image.reference)')
+docker pull "$vw"
+vw_id=$(docker image inspect --format '{{.Id}}' "$vw")
+vw_layers=$(docker image inspect --format '{{json .RootFS.Layers}}' "$vw")
+test "$(docker image inspect --format '{{.Architecture}}' "$vw")" = "$arch"
+printf '%s\n' "$vw" >"$out/vaultwarden-pin.txt"
+printf '%s\n' "$vw_id" >"$out/vaultwarden-image-id.txt"
+docker image save --output "$work/vaultwarden.tar" "$vw"
+python3 tests/acceptance_image_identity.py "$work/vaultwarden.tar" "$vw_id" "$vw_layers" "$arch" "$out/vaultwarden-archive-identity.json"
+"$trivy" image --cache-dir "$cache" --skip-db-update --scanners vuln \
+    --format json --list-all-pkgs --ignore-unfixed=false --ignorefile /dev/null \
+    --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --no-progress --timeout 10m \
+    --output "$out/vaultwarden-trivy.json" --input "$work/vaultwarden.tar"
+python3 tests/acceptance_image_identity.py "$work/vaultwarden.tar" "$vw_id" "$vw_layers" "$arch" "$out/vaultwarden-archive-identity.json" --scan "$out/vaultwarden-trivy.json"

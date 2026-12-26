@@ -16,7 +16,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from . import cli, install, operator_settings, secrets as secret_owner, storage
+from . import cli, host_packages, install, operator_settings, secrets as secret_owner, storage
 from .update_versions import RESOLVED_STATE, UpdateError, frozen_versions_toml, record_frozen, resolve_latest, resolve_pinned
 
 SOPS_VERSION = "3.13.3"
@@ -74,30 +74,29 @@ def _must(
 def _warn_host_maintenance(ui: UI) -> None:
     """Advisory only: inspect cached apt state without refreshing or upgrading."""
     ui.header("Ubuntu package maintenance")
-    ui.action("Before installing, run sudo apt-get update and sudo apt-get upgrade; resolve failures first.")
+    ui.action("Before installing, run sudo apt-get update and sudo apt-get --with-new-pkgs --no-remove upgrade; resolve failures first.")
     if Path("/var/run/reboot-required").exists():
         ui.warn("Ubuntu reports a reboot is required. Complete the planned reboot before first start.")
     try:
         result = subprocess.run(
-            ["apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade"],
+            host_packages.upgrade_command(simulate=True, cached=True),
             check=False, capture_output=True, text=True,
             env={**os.environ, "LC_ALL": "C"}, timeout=15,
         )
     except (OSError, subprocess.TimeoutExpired):
         ui.warn("Cached Ubuntu package preview unavailable; verify package updates manually.")
         return
-    summary = re.search(
-        r"^(\d+) upgraded, (\d+) newly installed, (\d+) to remove and (\d+) not upgraded\.$",
-        result.stdout, re.MULTILINE,
-    )
-    if result.returncode != 0 or summary is None:
-        ui.warn("Cached Ubuntu package preview unavailable; verify package updates manually.")
+    try:
+        if result.returncode != 0:
+            raise ValueError("APT simulation failed")
+        preview = host_packages.parse_preview(result.stdout)
+    except ValueError:
+        ui.warn("Cached Ubuntu package preview unavailable or unsafe; verify package updates manually.")
         return
-    upgraded, added, removed, held = map(int, summary.groups())
-    if upgraded or added or removed or held:
-        ui.warn(f"Cached package preview: {upgraded} upgrades, {added} new, {removed} removals, {held} not upgraded; review before installation.")
+    if preview.available or preview.held:
+        ui.warn(f"Cached package preview: {preview.upgraded} upgrades, {preview.added} new, {preview.held} not upgraded; review before installation.")
     else:
-        ui.info("Cached package preview shows no ordinary upgrades; this is not proof that Ubuntu is fully patched.")
+        ui.info("Cached package preview shows no dependency-allowing upgrades; this is not proof that Ubuntu is fully patched.")
     ui.info("Preview uses existing apt indexes only; security coverage and held updates require review. Setup does not upgrade or reboot Ubuntu.")
 
 

@@ -26,6 +26,16 @@ caddy_ratelimit = "v0.1.0"
 "go.opentelemetry.io/otel/sdk/metric" = "v1.47.0"
 "go.opentelemetry.io/otel/trace" = "v1.47.0"
 
+# Reviewed exact package corrections for the existing immutable Alpine 3.24
+# runtime. Every installed subpackage of each affected origin is included.
+[caddy_alpine_packages]
+busybox = "1.37.0-r35"
+busybox-binsh = "1.37.0-r35"
+ssl_client = "1.37.0-r35"
+libcrypto3 = "3.5.10-r0"
+libssl3 = "3.5.10-r0"
+zlib = "1.4-r0"
+
 [image_digests.vaultwarden]
 amd64 = "sha256:95bb647cb333f6f7dfa6732532368f837fd857eb64410c63308dc5364dbf82ab"
 arm64 = "sha256:7ec6641bf4360542ea5fced9b8bab8a2a1eedd8911682609f047dde979271129"
