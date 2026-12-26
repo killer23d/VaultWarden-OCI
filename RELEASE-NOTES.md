@@ -36,8 +36,10 @@ zero findings at the time of scanning. This does not imply that Vaultwarden
 or the host is vulnerability-free.
 
 See the [final readiness disposition](development/reports/RELEASE-REFINEMENT.md#j2c--j2d-final-readiness-disposition-2026-12-26)
-for scope and outstanding publication gates. Integration is not publication
-or permission to deploy.
+for historical scope and the [focused publication-risk review](development/reports/PUBLICATION-RISK-REVIEW.md)
+for the current decision and exact advisory evidence. Integration is not
+publication or permission to deploy. Public release remains on HOLD pending
+explicit acceptance of the documented residual risks.
 
 ## Known limitations
 
@@ -52,9 +54,11 @@ or permission to deploy.
 - Vaultwarden 1.38.0 requires updated clients for account encryption version 2.
   Corrected Caddy builds and native ARM64 checks passed within scope; full
   native/CI image byte equality was not established. Official Vaultwarden
-  image scans recorded 24 distinct open HIGH source/advisory identities
-  with no published Debian fix at review time. Maintainers monitor upstream
-  fixes; release risk acceptance remains separate.
+  image scans recorded the same 24 distinct HIGH CVE IDs on both architectures
+  (11 Debian source families), with no fixed Debian Trixie package identified
+  at review time. Some fixes exist in newer Debian branches; this is not a
+  claim of remote exploitability or absence of upstream fixes. Maintainers
+  monitor supported image fixes; release risk acceptance remains separate.
 - Ubuntu 26.04 ARM64 has scoped native qualification; Ubuntu 26.04 AMD64
   real-host acceptance was not performed.
 - Cloudflare account resource coexistence is not established. Verify the

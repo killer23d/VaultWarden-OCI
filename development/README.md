@@ -9,6 +9,7 @@ For installation and operation, start with the [user guides](../README.md#get-st
 - [UX development history](UX-DEVELOPMENT.md).
 - [Validation strategy](reports/TEST-STRATEGY.md).
 - [Current refinement and dependency review](reports/RELEASE-REFINEMENT.md).
+- [Focused publication-risk review](reports/PUBLICATION-RISK-REVIEW.md): exact advisory evidence and release decision.
 - [RS-03 release qualification](acceptance/RS03-RELEASE-QUALIFICATION.md).
 
 Automated tests remain in [tests](../tests). Historical records are evidence, not current instructions. Never commit raw private provider logs or recovery identities.
