@@ -193,3 +193,42 @@ Keep v3 unchanged until the draft candidate passes applicable checks,
 the host package exceptions are resolved, and the operator authorizes
 integration. Public release and production deployment remain separate
 decisions.
+
+## Focused native ARM64 qualification and final CI correction
+
+The operator's checksum-verified VM9 receipt covers exact candidate
+`e8e033094e7012531efb34a17d237776762ad8bb` (tree
+`2a8ce3c0daa4e9c8a002f5c278af0a6a793e343a`). Native qualification is
+PASS_SCOPED: 1,107 regression tests, official 7-Zip 26.06 ARM64 binary
+integrity and synthetic AES-256 recovery roundtrip (including rejection
+of wrong and inline passwords), native Caddy HTTP/admin/rate-limit
+acceptance, all eleven exact linked module pins, required Caddy modules
+and Alpine package pins. The Caddy fixture required test-only isolation
+adaptation; production source was not edited. Existing containers,
+their start times and the installed appliance remained unchanged;
+Doctor reported 23 PASS, 4 SKIP, 0 WARN and 0 FAIL.
+
+The native scan reported zero Caddy vulnerability rows. The immutable
+Vaultwarden image had 437 rows including 74 HIGH rows representing
+24 distinct HIGH advisory identities, unchanged from the prior baseline,
+and no CRITICAL rows. This is scoped scanner evidence, not a declaration
+that Vaultwarden is secure. No candidate fresh appliance installation
+or populated restore was repeated. Provider/deployment limitations and
+unaccepted publication risks remain. The final native evidence package
+is in private operator custody; do not publish its contents indiscriminately.
+
+Exact candidate push CI 52000966898 passed 11/11 jobs. PR CI 52000971847
+failed its Noble edge packet job twice (jobs 160780879981 and
+160797819539) at Docker's host-port 443 bind, before packet assertions;
+the other ten jobs passed. This exposed a test isolation defect, not
+evidence of a production origin-policy failure. The packet harness now
+uses a private network/mount namespace and independent Docker daemon,
+imports the existing digest-pinned fixture by image ID, retains real
+published port 443 and the unmodified production origin rules, and
+verifies pre-policy reachability of all four sources before testing
+allowed and denied IPv4/IPv6 traffic and container-originated egress.
+Setup failures remain fail-fast; no whole-test retry or skipped
+assertion substitutes for a fresh pass. The same harness serves both
+Noble and Resolute CI. This correction changes no installed product
+source, dependency pin or image digest. Reconcile fresh CI against
+the corrected head before integration. Public release remains HOLD.
