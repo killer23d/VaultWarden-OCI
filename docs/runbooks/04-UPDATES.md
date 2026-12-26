@@ -27,13 +27,13 @@ If only lock contention is reported and no package installation began, wait for 
 sudo vwctl guide reboot
 ```
 
-Review the pre-reboot information, including boot identity, active schedule and protection, and optional Worker boot reconciliation. The guide does not reboot the system for you. When authorized and ready:
+Choose **1) Before reboot**. Review the pre-reboot information, including boot identity, active schedule and protection, and optional Worker boot reconciliation. Record the displayed current boot identity in a private note; the after-reboot check needs it. The guide does not reboot the system for you. If it reports HOLD, resolve the stated reason first; if automatic Worker boot reconciliation is disabled, arrange supported manual re-arm and verification or deliberately enable that optional feature through the security guide. When authorized and ready:
 
 ```bash
 sudo reboot
 ```
 
-Reconnect through private SSH and rerun the reboot guide. Verify changed boot identity, current runtime and Worker/Fail Open evidence, timers and actual completed jobs from this boot. Missing current-boot evidence is HOLD; let normal schedules run rather than manufacturing receipts. If the optional Worker boot feature was disabled, review the [security guide](../reference/SECURITY.md) and re-arm manually when appropriate. Do not bypass safeguards.
+Reconnect through private SSH and rerun the reboot guide. Choose **2) After reboot**, then enter the previously recorded boot identity. Verify changed boot identity, current runtime and Worker/Fail Open evidence, timers and actual completed jobs from this boot. Missing current-boot evidence is HOLD; let normal schedules run rather than manufacturing receipts. If the optional Worker boot feature was disabled, review the [security guide](../reference/SECURITY.md) and re-arm manually when appropriate. Do not bypass safeguards.
 
 ## 3. Apply a supported VaultWarden-OCI release
 

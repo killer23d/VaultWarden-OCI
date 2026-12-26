@@ -25,7 +25,7 @@ sudo apt-get update
 sudo apt-get install -y git ca-certificates
 ```
 
-The published release mechanism uses an immutable release tag and the exact uploaded `vaultwarden-oci-source.tar.gz` source asset. At this documentation baseline there is no published release. When publication is separately authorized, use the release record to verify the source commit/tree and artifact digest. For the recommended Git checkout, replace APPROVED_RELEASE_TAG below with the actual reviewed, published tag; this is a template, not a claim that the release exists.
+Check the project’s [GitHub Releases](https://github.com/killer23d/VaultWarden-OCI/releases) page. Use only a published, immutable stable release with a `vaultwarden-oci-source.tar.gz` asset and recorded source commit/tree and SHA-256. If no such release is available, stop unless you are performing separately authorized validation of an exact reviewed commit. For the Git checkout below, replace APPROVED_RELEASE_TAG with that published tag.
 
 ```bash
 git clone --branch 'APPROVED_RELEASE_TAG' --single-branch https://github.com/killer23d/VaultWarden-OCI.git VaultWarden-OCI
@@ -71,14 +71,14 @@ The guide observes existing state and skips already-completed steps. Read each p
 
 | Stage | What you review |
 | --- | --- |
-| Credentials and custody | Valid config/secrets, matching offline key and kit custody; receive the real SMTP test in the mailbox |
-| Security | CrowdSec engine/firewall and one Worker invocation; [manually verify its Route is Fail Open](../reference/SECURITY.md#manual-worker-fail-open-confirmation) (experimental API assistance is opt-in) |
-| Start | Verified dedicated storage and Cloudflare origin filter; start the app and wait for trusted local HTTPS |
+| Credentials and custody | Use EDIT if prompted. If a transient identity remains, use EXPORT to create a kit from that same key, then SAVED after securing it off-host; otherwise confirm CUSTODY only after securing the matching identity and kit off-host. VALIDATE checks DNS and sends a real SMTP test; type RECEIVED only after seeing it in the intended mailbox. |
+| Security | When requested, SECURITY configures CrowdSec and START-WORKER starts one invocation. Choose MANUAL, [verify the Route is Fail Open](../reference/SECURITY.md#manual-worker-fail-open-confirmation), then type FAIL-OPEN. Experimental API assistance is opt-in. |
+| Start | ORIGIN refreshes and verifies the Cloudflare-only host filter if needed; START starts the app after storage and other safeguards pass. Wait for trusted local HTTPS. |
 | DNS publication | Approve the exact proxied A-record plan with PUBLISH if it changes public traffic |
-| Backup | First verified local encrypted .vwrec; first-run guide refuses remote publication or pruning |
+| Backup | BACKUP creates the first verified local encrypted .vwrec if needed; first-run guide refuses remote publication or pruning. |
 | Automation | ENABLE only after the local prerequisites and backup succeed; recurring DNS can move public traffic |
 
-If the guide reports HOLD or FAIL, resolve the identified condition and resume. If certificate issuance is pending, wait for TLS instead of restarting a healthy app. The activation check can remain incomplete until scheduled jobs have actually run.
+For OCI, before approving PUBLISH, ensure the reviewed HTTPS transport rule is in place after the host origin filter has been verified. Do not move a live hostname to a host that cannot receive protected HTTPS. If the guide reports HOLD or FAIL, resolve the identified condition and resume. If certificate issuance is pending, wait for TLS instead of restarting a healthy app. The activation check can remain incomplete until scheduled jobs have actually run.
 
 For an administrator resuming a separately reviewed manual activation with the same storage, security, HTTPS, backup and DNS prerequisites, use the automation guide (skip if the first-start guide already enabled schedules):
 
@@ -103,7 +103,7 @@ sudo vwctl timers
 sudo vwctl handover
 ```
 
-Confirm no Doctor FAIL, healthy running services, fresh local recovery evidence and persistent scheduling. For OCI, only after the host origin filter is established, have the authorized administrator enable the reviewed TCP 443 transport rule in the dedicated network policy, if not already authorized. Verify public HTTPS from an independent connection, sign in with a supported client, check the admin gate, and independently establish direct-origin denial and private-only SSH. Local PASS is not proof of these outcomes.
+Confirm no Doctor FAIL, healthy running services, fresh local recovery evidence and persistent activation of the scheduling target (calendar and monotonic timers behave differently). For OCI, only after the host origin filter is established, have the authorized administrator enable the reviewed TCP 443 transport rule in the dedicated network policy, if not already authorized. Verify public HTTPS from an independent connection, sign in with a supported client, check the admin gate, and independently establish direct-origin denial and private-only SSH. Local PASS is not proof of these outcomes.
 
 Follow [backup](05-BACKUP.md) to set up offsite protection and verify an archive using the independent key. Optional operational alerts need a separate supported HTTPS provider and email API token, not SMTP alone:
 

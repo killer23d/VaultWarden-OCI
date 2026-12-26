@@ -34,6 +34,14 @@ Do not add public SSH, public HTTP or an unrestricted inbound rule. Use the actu
 
 ## 2. Create the server and storage
 
+If you need a new SSH key, run this in **OCI Cloud Shell** (or on your trusted computer), choosing a new filename and protecting the key and passphrase:
+
+```bash
+ssh-keygen -t ed25519 -f "$HOME/vault-oci-ssh"
+```
+
+Display the public key using `cat "$HOME/vault-oci-ssh.pub"` if you used that filename. Provide only the contents of the corresponding `.pub` file to the instance creation workflow. Never upload the private key to a ticket or repository. If you generated the key outside Cloud Shell, use your approved secure method of making it available in Cloud Shell; do not overwrite an existing key.
+
 In **Compute → Instances → Create instance**, use the [instance creation workflow](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/launchinginstance.htm).
 
 | Setting | Recommended |
@@ -45,14 +53,6 @@ In **Compute → Instances → Create instance**, use the [instance creation wor
 | Data storage | A separate block volume, never the boot volume |
 
 OCI shape and size availability depend on your region, tenancy and quota; the installer has no fixed CPU/RAM sizing gate. Allow memory for Ubuntu, Docker, CrowdSec and Caddy builds (the two runtime container memory limits alone total 768 MiB). Size the data volume for vault attachments, retained recovery points and recovery staging; a 50 GiB separate volume has been used in scoped testing, not a guaranteed minimum. Monitor available disk space. Provision a blank block volume. In the instance details, open Storage or Attached Block Volumes, choose Attach block volume, select the separate created volume, then [complete attachment](https://docs.oracle.com/en-us/iaas/Content/Block/Tasks/attach-compute-volume-attachment.htm). Paravirtualized attachment avoids the extra iSCSI connection steps. Do not format the disk in OCI or Ubuntu; let setup confirm the actual device.
-
-If you need a new SSH key, run this in **OCI Cloud Shell** (or on your trusted computer), choosing a new filename and protecting the key and passphrase:
-
-```bash
-ssh-keygen -t ed25519 -f "$HOME/vault-oci-ssh"
-```
-
-Provide only the contents of the corresponding `.pub` file to the instance creation workflow. Never upload the private key to a ticket or repository. If you generated the key outside Cloud Shell, use your approved secure method of making it available in Cloud Shell; do not overwrite an existing key.
 
 ## 3. Establish private SSH
 

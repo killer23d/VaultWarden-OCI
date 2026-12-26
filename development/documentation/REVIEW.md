@@ -96,3 +96,22 @@ performed checks were corrected. No separate runtime defect was demonstrated.
 Final integration remains HOLD until exact-head CI, package inclusion and
 remaining independent technical and junior-administrator review are accepted.
 No residual publication or deployment risk is accepted by this document.
+
+## Focused final integration review — 2026-12-26
+
+The operator authorized the focused documentation review and squash integration
+into v3, and explicitly directed that public release remain on HOLD. The review
+rechecked the setup/frontend and setup guide, host maintenance/reboot guide,
+recovery flows, command and systemd owners, release authentication contract and
+baseline invariants. It corrected three practical gaps: SSH key creation before
+instance provisioning, the exact conditional first-start consent/Fail Open steps
+and OCI HTTPS cutover order, and recording/entering the prior boot identity for
+reboot verification. The README and installation guide now refer to actual
+published immutable releases rather than hard-coding a temporary publication
+state.
+
+No provider or native operation is rerun, no residual risk is waived, and no tag,
+public release or deployment is authorized. The earlier EXAMPLES.json is retained as the original rewrite inventory;
+its source line positions precede this focused correction. The current fenced
+examples are revalidated by the documentation tests. Documentation checks and
+exact-head CI for this final correction are recorded in PR #456.
