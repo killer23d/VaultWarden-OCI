@@ -5,6 +5,7 @@ import http.client
 import http.server
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -52,6 +53,59 @@ def wait_for_port(host: str, port: int) -> None:
     raise SystemExit(f"Caddy rate-limit smoke listener did not become ready on {host}:{port}")
 
 
+# Release-specific security floors, not alternate production version pins.
+# Verify the ACTUAL custom binary rather than inferring from base-image tags.
+def check_build_security(info: str) -> None:
+    versions: dict[str, str] = {}
+    current = None
+    for line in info.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == "go":
+            versions["Go"] = parts[1].removeprefix("go")
+        elif len(parts) >= 3 and parts[0] == "dep":
+            current = parts[1]
+            versions[current] = parts[2].removeprefix("v")
+        elif parts and parts[0] == "=>" and current is not None:
+            # An explicit replacement, not the original dependency, is linked.
+            versions[current] = (
+                parts[2].removeprefix("v")
+                if len(parts) >= 3 and parts[1] == current else "unverified replacement"
+            )
+        else:
+            current = None
+    floors = {
+        "Go": (1, 27, 5), "golang.org/x/net": (0, 64, 0),
+        "github.com/klauspost/compress": (1, 20, 2),
+        "github.com/go-chi/chi/v5": (5, 5, 0),
+        "github.com/smallstep/certificates": (0, 31, 0),
+        "github.com/go-jose/go-jose/v4": (4, 1, 9),
+        "go.step.sm/crypto": (0, 95, 0),
+        "go.opentelemetry.io/otel": (1, 47, 0),
+        "go.opentelemetry.io/otel/log": (1, 47, 0),
+        "go.opentelemetry.io/otel/metric": (1, 47, 0),
+        "go.opentelemetry.io/otel/sdk": (1, 47, 0),
+        "go.opentelemetry.io/otel/sdk/log": (1, 47, 0),
+        "go.opentelemetry.io/otel/sdk/metric": (1, 47, 0),
+        "go.opentelemetry.io/otel/trace": (1, 47, 0),
+    }
+    # Neither affected line has a verified fixed release. A same-module
+    # replacement of Smallstep must eliminate vulnerable imports, not merely
+    # add a fixed v4 beside a still-linked v3.
+    forbidden = ("github.com/go-jose/go-jose", "github.com/go-jose/go-jose/v3")
+    unresolved = [name for name in forbidden if name in versions]
+    for name in forbidden:
+        print(f"BUILD_SECURITY_FORBIDDEN {name}={'PRESENT' if name in versions else 'ABSENT'}")
+    for name, minimum in floors.items():
+        value = versions.get(name, "missing")
+        print(f"BUILD_SECURITY_COMPONENT {name}={value}")
+        if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value)
+                or tuple(map(int, value.split("."))) < minimum):
+            unresolved.append(name)
+    if unresolved:
+        raise SystemExit("HOLD: custom Caddy build security floors not verified: " + ", ".join(unresolved))
+    print("PASS: custom Caddy build meets the reviewed Go and dependency security floors")
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="vwoci-caddy-validate-") as directory:
         root = Path(directory)
@@ -85,7 +139,7 @@ def main() -> None:
         env_args = [
             "-e", "ACME_EMAIL=admin@example.net",
             "-e", "VAULTWARDEN_DOMAIN=vault.example.net",
-            "-e", "CLOUDFLARE_API_TOKEN=" + update_candidate.CADDY_VALIDATION_API_TOKEN,
+            "-e", "CLOUDFLARE_DNS_TOKEN=" + update_candidate.CADDY_VALIDATION_API_TOKEN,
             "-e", "ADMIN_BASIC_AUTH_HASH=" + update_candidate.CADDY_VALIDATION_BASIC_AUTH_HASH,
         ]
         run([
@@ -228,6 +282,9 @@ def main() -> None:
             thread.join(timeout=5)
 
         print("PASS: exact custom Caddy build, full adapted routes and real HTTP behaviour")
+        check_build_security(output(
+            ["docker", "run", "--rm", "--entrypoint", "caddy", image, "build-info"]
+        ))
 
 
 if __name__ == "__main__":

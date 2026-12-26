@@ -1,23 +1,48 @@
 schema_version = 1
 
 [vaultwarden_oci]
-version = "0.1.0-rc.35"
+version = "0.1.0"
 
 [components]
-vaultwarden = "1.37.5"
+vaultwarden = "1.38.0"
 caddy = "2.11.9"
 caddy_dns_cloudflare = "v0.2.4"
 caddy_cloudflare_ip = "f53b62aa13cb7ad79c8b47aacc3f2f03989b67e5"
 caddy_combine_ip_ranges = "v0.0.1"
 caddy_ratelimit = "v0.1.0"
 
+# Same-module security corrections for the pinned Caddy version. These
+# exact upstream releases are included in the immutable build identity.
+[caddy_module_replacements]
+"golang.org/x/net" = "v0.64.0"
+"github.com/klauspost/compress" = "v1.20.2"
+"github.com/go-chi/chi/v5" = "v5.5.0"
+"github.com/smallstep/certificates" = "v0.31.0"
+"go.opentelemetry.io/otel" = "v1.47.0"
+"go.opentelemetry.io/otel/log" = "v1.47.0"
+"go.opentelemetry.io/otel/metric" = "v1.47.0"
+"go.opentelemetry.io/otel/sdk" = "v1.47.0"
+"go.opentelemetry.io/otel/sdk/log" = "v1.47.0"
+"go.opentelemetry.io/otel/sdk/metric" = "v1.47.0"
+"go.opentelemetry.io/otel/trace" = "v1.47.0"
+
+# Reviewed exact package corrections for the existing immutable Alpine 3.24
+# runtime. Every installed subpackage of each affected origin is included.
+[caddy_alpine_packages]
+busybox = "1.37.0-r35"
+busybox-binsh = "1.37.0-r35"
+ssl_client = "1.37.0-r35"
+libcrypto3 = "3.5.10-r0"
+libssl3 = "3.5.10-r0"
+zlib = "1.4-r0"
+
 [image_digests.vaultwarden]
-amd64 = "sha256:f8863ab2519364bfc657144006682a830784e0bb501606d5e34516ee76b60b5c"
-arm64 = "sha256:2c45fafac6673687cfd50408c537e966d89fa6c53f21dc6de6a4ff5c2a175630"
+amd64 = "sha256:95bb647cb333f6f7dfa6732532368f837fd857eb64410c63308dc5364dbf82ab"
+arm64 = "sha256:7ec6641bf4360542ea5fced9b8bab8a2a1eedd8911682609f047dde979271129"
 
 [image_digests.caddy_builder]
-amd64 = "sha256:29f98311e17e583811355fa62cc080f71d6f3aa19cf09a9e1494d30579f8bebf"
-arm64 = "sha256:f68d5c35fe57f624a04143b87dbea141d2a9eae9264c8bbe8f25eb43f8e40735"
+amd64 = "sha256:69a8293c8033dcb916b134efb57d0092ebc9f6aa1535d2dda8bda4e1f3eef003"
+arm64 = "sha256:285540ddabbc86de04b4e4c1b44234df330b46de89b62cc5fe8661957775dfd4"
 
 [image_digests.caddy_runtime]
 amd64 = "sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424"

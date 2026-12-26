@@ -273,6 +273,17 @@ Interactive restore and verification display the configured public offline recov
 
 ## Lost-server disaster recovery
 
+If the server and its data disk are lost, do not start from an empty vault.
+First identify your off-host recovery materials and the matching reviewed
+software release. See [managed locations](OPERATIONS.md#where-things-live)
+for the normal backup path, but remember it may have been lost with the disk.
+
+**Compatibility:** the first stable release has no supported public
+in-place predecessor. A development archive encrypted with the previous
+DNS credential schema must be verified/recovered with its matching reviewed
+implementation in isolation. Do not edit its encrypted payload or use a
+different release simply to get a successful restore.
+
 This is intentionally a different procedure from same-host restore.
 
 **Required off-host material:** a `.vwrec`, the matching offline Age private identity, and preferably the complete recovery-kit ZIP plus its separately stored passphrase. If the only `.vwrec` is on an rclone remote, you also need the credentials/config needed to retrieve it.
@@ -285,7 +296,7 @@ This is intentionally a different procedure from same-host restore.
    age-keygen -y /secure/offline-age-key.txt
    ```
 
-   Copy only the printed `age1...` **public** value to the replacement server. Do not place your offline private identity in persistent server storage. A fresh Ubuntu image may not have `age-keygen` until setup installs its dependencies.
+   Copy only the printed canonical X25519 `age1...` **public** value to the replacement server. The current archive/custody contract does not support the new post-quantum Age identity format (Age 1.4 defaults to that format). Do not replace the existing matching key, even if a newer Age tool offers to generate a different one. Do not place your offline private identity in persistent server storage. A fresh Ubuntu image may not have `age-keygen` until setup installs its dependencies.
 
 4. Run the trusted `setup.sh install` from [Install](INSTALL.md) with your domain/URL/email and **`--offline-recipient` set to that existing public value**. Choose and explicitly confirm the new **dedicated data disk**. Setup must preserve the existing offline identity instead of generating a new one. **Do not move the public Cloudflare A record to this server yet.**
 
@@ -395,7 +406,7 @@ remote_retention_days = 90
 
 ## Update recovery boundary
 
-Application update verifies a pre-update `.vwrec`. A candidate that fails before possible persistent-state mutation may permit coherent binary rollback. Once candidate runtime may have changed persistent data, the verified pre-update recovery point—not an old binary symlink—is the downgrade boundary. Ubuntu apt/kernel state is outside `.vwrec` recovery.
+Application update verifies a pre-update `.vwrec`. A candidate that fails before possible persistent-state mutation may permit coherent binary rollback. Once candidate runtime may have changed persistent data, the verified pre-update recovery point—not an old binary symlink—is the downgrade boundary. Ubuntu apt/kernel state is outside `.vwrec` recovery. The separate host-maintenance guide first verifies application recovery, then permits reviewed new dependencies without package removals. It never reboots automatically.
 
 When an update has left a valid recovery-required guard, start the guided path:
 
@@ -421,7 +432,7 @@ If the ordinary launcher cannot run because `current` is quarantined, invoke
 the exact installed candidate recorded in that command:
 
 ```bash
-sudo /opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl update recover
+sudo '/opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl' update recover
 ```
 
 Use the recorded value in place of the placeholder; do not select another

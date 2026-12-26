@@ -208,6 +208,7 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
                 mock.patch.object(setup.shutil, "which", side_effect=[None, "/usr/bin/age-keygen"]),
                 mock.patch.object(setup, "_must", side_effect=fake_must),
                 mock.patch.object(setup_frontend, "_generate_offline_identity", side_effect=fake_generate),
+                mock.patch.object(setup, "_warn_host_maintenance", side_effect=lambda _ui: events.append("maintenance-advisory")),
                 mock.patch.object(setup.storage, "provision", side_effect=stop_at_provision),
             ):
                 self.assertEqual(setup_frontend.main(install_args()), 1)
@@ -220,6 +221,7 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
                 ("apt-get", "install", "-y", "age"),
                 ("/usr/bin/age-keygen", "--version"),
                 "generate",
+                "maintenance-advisory",
                 "provision",
             ],
         )
@@ -321,7 +323,7 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
     def test_generated_custody_requires_remediation_token_before_handoff(self) -> None:
         ready = mock.Mock(smtp_host="smtp.example.net", offline_recovery_recipient=OFFLINE)
         generic_required_only = {
-            "cloudflare_api_token": "dns-token",
+            "cloudflare_dns_token": "dns-token",
             "smtp_username": "user",
             "smtp_password": "password",
         }

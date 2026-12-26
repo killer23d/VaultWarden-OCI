@@ -5,9 +5,9 @@ Consolidated November 18, 2026 UTC. This is the sole current historical
 record of the retired OCI/Cloudflare provider, restored-host, and rc.11/rc.12
 operator acceptance files. Current software instructions are
 [Host acceptance](HOST-ACCEPTANCE.md),
-[Development / release policy](DEVELOPMENT.md#software-release-readiness-versus-site-deployment),
-[Install](INSTALL.md), [Recovery](RECOVERY.md), and
-[OCI administration](OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md).
+[Development / release policy](../DEVELOPMENT.md#software-release-readiness-versus-site-deployment),
+[Install](../../docs/INSTALL.md), [Recovery](../../docs/RECOVERY.md), and
+[OCI administration](../../docs/OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md).
 
 **Immutable evidence source:** [pre-consolidation commit 1a59e5501c6a28ed990a1fe9745afa23273fcbfc](https://github.com/killer23d/VaultWarden-OCI/tree/1a59e5501c6a28ed990a1fe9745afa23273fcbfc).
 All removed scripts, tests, complete operator transcripts and dated

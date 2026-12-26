@@ -55,7 +55,7 @@ Permanent validation has three layers only:
 
 1. focused unit tests under `tests/`;
 2. small deterministic integrations, including Caddy config, recovery crypto/ZIP, and packet-boundary checks;
-3. disposable Ubuntu real-host release acceptance where environments are available; the Ubuntu 24.04 baseline remains, and explicit Ubuntu 26.04 x64/Arm64 CI uses native Python 3.14 with OS-sensitive checks. Ubuntu 26.04 **ARM64** real OCI acceptance was performed for frozen rc.11 A0–C1/B2 and corrected rc.12 D1R/D2; [the historical acceptance record](HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md) records exact PASS/INTERRUPTED/NOT RUN boundaries. Real-host 26.04 AMD64, full live rc.12 application operations and actual production cutover are NOT RUN.
+3. disposable Ubuntu real-host release acceptance where environments are available; the Ubuntu 24.04 baseline remains, and explicit Ubuntu 26.04 x64/Arm64 CI uses native Python 3.14 with OS-sensitive checks. Ubuntu 26.04 **ARM64** real OCI acceptance was performed for frozen rc.11 A0–C1/B2 and corrected rc.12 D1R/D2; [the historical acceptance record](acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md) records exact PASS/INTERRUPTED/NOT RUN boundaries. Real-host 26.04 AMD64, full live rc.12 application operations and actual production cutover are NOT RUN.
 
 Tests protect security, availability, recoverability, and operator truthfulness rather than private source order/text. Do not create a custom runner, coverage gate, giant matrix, or duplicate test architecture. Retired OCI/Cloudflare provider and disposable-host scripts are available only through the immutable Git snapshot indexed by the historical acceptance record; keep active validation focused on software behavior.
 
@@ -69,15 +69,15 @@ bash -n setup.sh dashboard.sh vaultwarden_oci/dashboard.sh tests/acceptance_edge
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
-Real-host acceptance is described in [HOST-ACCEPTANCE.md](HOST-ACCEPTANCE.md); the accepted Ubuntu 26.04 ARM64 specifics are in [the historical acceptance record](HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md). Each unavailable gate/architecture/provider remains `NOT RUN`, even if a different gate on the same OS passed.
+Real-host acceptance is described in [HOST-ACCEPTANCE.md](acceptance/HOST-ACCEPTANCE.md); the accepted Ubuntu 26.04 ARM64 specifics are in [the historical acceptance record](acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md). Each unavailable gate/architecture/provider remains `NOT RUN`, even if a different gate on the same OS passed.
 
 ## Software release readiness versus site deployment
 
 **Two different approvals:** this project can be reviewed, tested and
 prepared for a software release without converting its current OCI or
 Cloudflare *test laboratory* into production. A future customer/site
-operator uses [Install](INSTALL.md) and, for OCI, the
-[Cloud Shell and private SSH guide](OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md)
+operator uses [Install](../docs/INSTALL.md) and, for OCI, the
+[Cloud Shell and private SSH guide](../docs/OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md)
 to create **their own** site. Those network instructions are not
 instructions to mutate the historical acceptance VCN or recovered VM.
 
@@ -97,7 +97,7 @@ evidence statement, against **the exact proposed release candidate**:
 | Supported upgrade claim | Test the actual supported predecessor transition; if not exercised, document that no such upgrade claim is accepted |
 | Documentation and release | New-site guide complete, limitations and `NOT RUN` coverage explicit, approved release notes/tag and distinct code release decision |
 
-The real-host acceptance checks belong in [Host acceptance](HOST-ACCEPTANCE.md).
+The real-host acceptance checks belong in [Host acceptance](acceptance/HOST-ACCEPTANCE.md).
 For development evidence, a single isolated **disposable blank-data**
 acceptance host suffices for a scoped candidate rehearsal; it is not
 necessary to repeat Cloudflare/OCI provider inventory or rebuild the
@@ -129,7 +129,7 @@ Validate installed help, guide topics, menu dispatch, exact-command examples and
 
 ## Release workflow
 
-1. Start from the current release branch/head and read `AGENTS.md`, `docs/PROJECT-BOUNDARY.md`, and `docs/DECISIONS.md`.
+1. Start from the current release branch/head and read `AGENTS.md`, `development/PROJECT-BOUNDARY.md`, and `development/DECISIONS.md`.
 2. Change the smallest existing owner; do not create a parallel authority.
 3. Run proportional unit/integration validation and inspect secret/security boundaries.
 4. For release candidates, use the [software release readiness](#software-release-readiness-versus-site-deployment) gate: validate the exact code candidate on safely isolated blank test data; record unavailable architecture/provider coverage as `NOT RUN`, not PASS.

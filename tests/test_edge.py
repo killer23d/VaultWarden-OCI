@@ -383,7 +383,7 @@ timeout_seconds = 15
                 secrets,
                 "load",
                 return_value={
-                    "cloudflare_api_token": TOKEN,
+                    "cloudflare_dns_token": TOKEN,
                     "smtp_username": "u",
                     "smtp_password": "p",
                     "cloudflare_remediation_token": TOKEN,

@@ -223,7 +223,7 @@ def _complete_external_credentials_before_handoff() -> None:
 
     if not secrets_ready:
         ui.action(
-            "The validated SOPS editor will open now. Fill required cloudflare_api_token, cloudflare_remediation_token, "
+            "The validated SOPS editor will open now. Fill required cloudflare_dns_token, cloudflare_remediation_token, "
             "smtp_username, and smtp_password. cloudflare_remediation_token is required for the standard CrowdSec Cloudflare remediation baseline; "
             "email_api_token remains optional unless an HTTPS operational notification provider is enabled. "
             "Keep the generated admin credentials unchanged unless intentionally rotating them."

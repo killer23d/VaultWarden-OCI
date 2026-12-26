@@ -74,7 +74,7 @@ class SupportBundleRedactionRegressionTests(unittest.TestCase):
     def test_short_canonical_secret_omits_journal_end_to_end(self) -> None:
         short_secret = "tok"
         loaded = {
-            "cloudflare_api_token": "A" * 35,
+            "cloudflare_dns_token": "A" * 35,
             "smtp_username": "mailer",
             "smtp_password": "long-smtp-password",
             "email_api_token": short_secret,

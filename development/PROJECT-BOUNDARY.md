@@ -5,7 +5,7 @@ VaultWarden-OCI is a fresh-install Vaultwarden appliance for a small team of rou
 ## Supported production path
 
 - Supported hosts are Ubuntu 24.04 LTS Noble and Ubuntu 26.04 LTS Resolute.
-- `amd64` and `arm64` are supported architectures. Ubuntu 24.04 retains its established disposable real-host baseline. **Ubuntu 26.04 ARM64 has recorded real OCI acceptance** for frozen rc.11 recovery/operation and corrected rc.12 installer/ZIP recovery identity gates (see [historical acceptance evidence](HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md)). That evidence does not establish Ubuntu 26.04 AMD64 real-host coverage, an uninterrupted first rc.12 installation, all rc.12 live security/backup operations, or a production cutover.
+- `amd64` and `arm64` are supported architectures. Ubuntu 24.04 retains its established disposable real-host baseline. **Ubuntu 26.04 ARM64 has recorded real OCI acceptance** for frozen rc.11 recovery/operation and corrected rc.12 installer/ZIP recovery identity gates (see [historical acceptance evidence](acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md)). That evidence does not establish Ubuntu 26.04 AMD64 real-host coverage, an uninterrupted first rc.12 installation, all rc.12 live security/backup operations, or a production cutover.
 - Runtime behavior is cloud-provider neutral.
 - Production persistent application state must live on a separate storage filesystem/volume. A host whose production state resides only on the boot/root filesystem is unsupported.
 - Cloudflare-proxied production ingress with Caddy.
@@ -42,7 +42,7 @@ Caddy's Cloudflare trusted-proxy module owns real-client-IP trust. Do not genera
 
 That is distinct from origin protection. The host-level `DOCKER-USER` path still validates Cloudflare IPv4/IPv6 ranges and permits published HTTPS only from those source ranges. The trusted-proxy module does not replace this fail-closed origin firewall.
 
-The configured Vaultwarden hostname has one bounded Cloudflare DNS publication owner under `vwctl`. It may synchronize only one pre-existing proxied IPv4 A record to the host's validated public IPv4, using the existing encrypted `cloudflare_api_token`; it must not introduce a second domain/zone/credential authority, expose the token through argv/environment/logs, silently create ambiguous records, take ownership of explicit AAAA records, or make a DNS-only origin public.
+The configured Vaultwarden hostname has one bounded Cloudflare DNS publication owner under `vwctl`. It may synchronize only one pre-existing proxied IPv4 A record to the host's validated public IPv4, using the existing encrypted `cloudflare_dns_token`; it must not introduce a second domain/zone/credential authority, expose the token through argv/environment/logs, silently create ambiguous records, take ownership of explicit AAAA records, or make a DNS-only origin public.
 
 CrowdSec has two deliberately non-overlapping remediation roles. The Cloudflare Worker receives locally generated proxied web-client decisions and acts at the edge where the real client IP is enforceable. The firewall bouncer may consume broader CrowdSec/community/list decisions for host services, but is constrained to nftables `input`; Docker forwarding and `DOCKER-USER` remain owned only by the Cloudflare origin-filter path above.
 
@@ -110,4 +110,4 @@ Normal product/repository surfaces are release-neutral. Product-generation, bran
 
 ## Decision details
 
-`docs/DECISIONS.md` records the durable implementation decisions behind this boundary. Historical audit/prompt reports remain useful evidence but do not override this current product contract unless explicitly promoted by the human for a task.
+`development/DECISIONS.md` records the durable implementation decisions behind this boundary. Historical audit/prompt reports remain useful evidence but do not override this current product contract unless explicitly promoted by the human for a task.

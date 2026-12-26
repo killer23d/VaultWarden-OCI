@@ -4,8 +4,8 @@ This is the dedicated development record for the administrator UX work. It is
 an audit and staged proposal, not a new product major version, release approval,
 or permission to deploy. The administrator's master contract governs this work;
 [project boundaries](PROJECT-BOUNDARY.md), [durable decisions](DECISIONS.md),
-[development](DEVELOPMENT.md), [host acceptance](HOST-ACCEPTANCE.md), and the
-[test strategy](../reports/TEST-STRATEGY.md) remain the implementation authorities.
+[development](DEVELOPMENT.md), [host acceptance](acceptance/HOST-ACCEPTANCE.md), and the
+[test strategy](reports/TEST-STRATEGY.md) remain the implementation authorities.
 
 ## UX-00 stage receipt
 
@@ -1120,7 +1120,7 @@ the existing implementation.
 
 ## 7. Acceptance history and current dependency baseline
 
-[HOST-ACCEPTANCE.md](HOST-ACCEPTANCE.md):27–161 is the active rc.15 reconciliation.
+[HOST-ACCEPTANCE.md](acceptance/HOST-ACCEPTANCE.md):27–161 is the active rc.15 reconciliation.
 This audit read those committed operator reports and evidence references; it did
 not access VM9 or private receipts. Keep original wrapper HOLDs/FAILs intact and
 recognize later reconciliation only for its stated scope.

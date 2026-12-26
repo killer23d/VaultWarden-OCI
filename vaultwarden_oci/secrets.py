@@ -4,8 +4,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,12 +20,13 @@ ETC = Path("/etc/vaultwarden-oci")
 ENCRYPTED = ETC / "secrets.sops.yaml"
 AGE_KEY = ETC / "age-key.txt"
 RUN = Path("/run/vaultwarden-oci/secrets")
-REQUIRED = ("cloudflare_api_token", "smtp_username", "smtp_password")
+REQUIRED = ("cloudflare_dns_token", "smtp_username", "smtp_password")
 OPTIONAL = ("vaultwarden_admin_token",)
 # Used in memory to render volatile component configuration or perform host-side
 # operations; never materialized into the Vaultwarden/Caddy secret mounts.
 TRANSIENT_ONLY = ("cloudflare_remediation_token", "email_api_token", "admin_basic_auth_password")
 DERIVED = ("admin_basic_auth_hash",)
+_LEGACY_DNS_KEY = "cloudflare_api_token"
 # Canonical native Age X25519 recipients use Bech32 (not Bech32m):
 # HRP "age", 32 bytes in 52 five-bit groups, six checksum characters.
 _BECH32_ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
@@ -56,7 +59,7 @@ class SecretPaths:
     caddy: Path = RUN / "caddy"
 
     def file(self, key: str) -> Path:
-        return (self.caddy if key in {"cloudflare_api_token", "admin_basic_auth_hash"} else self.vaultwarden) / key
+        return (self.caddy if key in {"cloudflare_dns_token", "admin_basic_auth_hash"} else self.vaultwarden) / key
 
 
 Runner = Callable[..., CommandResult]
@@ -205,6 +208,8 @@ def _recipients(path: Path) -> set[str]:
         raise SecretsError("cannot inspect encrypted SOPS recipient metadata") from exc
     if not isinstance(payload, dict) or not isinstance(payload.get("sops"), dict):
         raise SecretsError("encrypted document has no supported SOPS metadata")
+    if _LEGACY_DNS_KEY in payload and "cloudflare_dns_token" in payload:
+        raise SecretsError("ambiguous Cloudflare DNS secret keys; retain only cloudflare_dns_token")
     age = payload["sops"].get("age")
     if not isinstance(age, list) or not age:
         raise SecretsError("encrypted document has no supported SOPS Age recipient list")
@@ -265,7 +270,7 @@ def validate_custody(
 def _value(key: str, value: object) -> str:
     if not isinstance(value, str) or not value or any(c in value for c in "\0\r\n"):
         raise SecretsError(f"decrypted secret {key} must be a non-empty single-line string")
-    if key in {"cloudflare_api_token", "cloudflare_remediation_token"}:
+    if key in {"cloudflare_dns_token", "cloudflare_remediation_token"}:
         validate_cloudflare_token(value)
     return value
 
@@ -276,12 +281,24 @@ def decrypt(*, paths: SecretPaths = SecretPaths(), runner: Runner = run_command)
     result = runner(["sops", "--decrypt", "--output-type", "json", str(paths.encrypted)], env=env)
     if not result.ok:
         raise _failure("SOPS decryption", result)
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise SecretsError("SOPS decryption returned ambiguous credential keys")
+            result[key] = value
+        return result
+
     try:
-        payload = json.loads(result.stdout)
-    except json.JSONDecodeError as exc:
-        raise SecretsError("SOPS decryption did not return a JSON object") from exc
+        payload = json.loads(result.stdout, object_pairs_hook=unique_pairs)
+    except json.JSONDecodeError:
+        raise SecretsError("SOPS decryption did not return a JSON object") from None
     if not isinstance(payload, dict):
         raise SecretsError("SOPS decryption did not return a JSON object")
+    if _LEGACY_DNS_KEY in payload:
+        if "cloudflare_dns_token" in payload:
+            raise SecretsError("ambiguous Cloudflare DNS secret keys; retain only cloudflare_dns_token")
+        raise SecretsError("development secret uses cloudflare_api_token; rename it to cloudflare_dns_token using vwctl secrets edit")
     values = {key: _value(key, payload.get(key)) for key in REQUIRED}
     for key in OPTIONAL + TRANSIENT_ONLY:
         if payload.get(key) not in (None, ""):
@@ -315,6 +332,84 @@ def validate_encrypted(
         except admin.AdminCredentialError as exc:
             raise SecretsError(str(exc)) from exc
     return values
+
+
+def _quoted_credential_yaml(text: str) -> str:
+    """Quote only known plaintext scalar values; never serialize SOPS metadata.
+
+    SOPS owns the decrypted edit file and all encryption/decryption. Reject
+    aliases, duplicate keys, non-string values and unsupported document shape
+    without returning parser errors (which may include credentials).
+    """
+    try:
+        import yaml
+        from yaml.nodes import MappingNode, ScalarNode
+
+        if any(isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None)
+               for event in yaml.parse(text)):
+            raise ValueError("aliases are unsupported")
+        tree = yaml.compose(text, Loader=yaml.SafeLoader)
+        if not isinstance(tree, MappingNode) or tree.flow_style:
+            raise ValueError("expected a block mapping")
+        allowed = {*REQUIRED, *OPTIONAL, *TRANSIENT_ONLY, _LEGACY_DNS_KEY}
+        keys = set()
+        replacements = []
+        for key, value in tree.value:
+            if (not isinstance(key, ScalarNode) or key.tag != "tag:yaml.org,2002:str"
+                    or key.value not in allowed or key.value in keys
+                    or not isinstance(value, ScalarNode) or value.tag != "tag:yaml.org,2002:str"
+                    or any(char in value.value for char in "\0\r\n")):
+                raise ValueError("unsupported credential field")
+            keys.add(key.value)
+            # PyYAML's double-quoted emitter handles Unicode and YAML escapes.
+            quoted = yaml.safe_dump(value.value, default_style='"', allow_unicode=False, width=2**31-1).rstrip("\n")
+            replacements.append((value.start_mark.index, value.end_mark.index, quoted))
+        if _LEGACY_DNS_KEY in keys and "cloudflare_dns_token" in keys:
+            raise ValueError("ambiguous DNS credentials")
+        for start, end, replacement in reversed(replacements):
+            text = text[:start] + replacement + text[end:]
+        return text
+    except Exception:
+        # Neither parser diagnostics nor the submitted text may reach logs.
+        raise SecretsError("invalid or ambiguous plaintext credential document; use unique, double-quoted credential strings") from None
+
+
+def _run_plaintext_editor(path: Path, command: Sequence[str]) -> int:
+    """SOPS_EDITOR callback, operating only on SOPS's private plaintext file."""
+    try:
+        _secure_file(path, os.geteuid())
+        original = _quoted_credential_yaml(path.read_text(encoding="utf-8"))
+        path.write_text(original, encoding="utf-8")
+        if subprocess.run([*command, str(path)], check=False).returncode:
+            return 1
+        _secure_file(path, os.geteuid())
+        edited = _quoted_credential_yaml(path.read_text(encoding="utf-8"))
+        # Formatting alone must not turn a cancelled edit into a committed edit.
+        if edited == original:
+            return 1
+        path.write_text(edited, encoding="utf-8")
+        return 0
+    except (SecretsError, OSError, UnicodeError):
+        print("FAIL: plaintext credential edit rejected; original encrypted document unchanged", file=sys.stderr)
+        return 1
+
+
+def _sops_editor_environment(env: dict[str, str]) -> dict[str, str]:
+    raw = env.get("SOPS_EDITOR") or env.get("VISUAL") or env.get("EDITOR") or "nano"
+    try:
+        command = shlex.split(raw)
+    except ValueError:
+        raise SecretsError("invalid credential editor command") from None
+    if not command or any(char in raw for char in "\0\r\n"):
+        raise SecretsError("invalid credential editor command")
+    # Isolated interpreter imports only the selected immutable implementation.
+    code = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+            "from vaultwarden_oci.secrets import _run_plaintext_editor; "
+            "sys.exit(_run_plaintext_editor(Path(sys.argv[-1]), sys.argv[2:-1]))")
+    env["SOPS_EDITOR"] = shlex.join([
+        sys.executable, "-I", "-B", "-c", code, str(Path(__file__).resolve().parent.parent), *command
+    ])
+    return env
 
 
 def edit_encrypted(
@@ -357,12 +452,17 @@ def edit_encrypted(
             os.chmod(candidate, 0o600)
             env = os.environ.copy()
             env["SOPS_AGE_KEY_FILE"] = str(paths.age_key)
+            env = _sops_editor_environment(env)
+            if paths == SecretPaths():
+                # Supported Ubuntu hosts provide volatile /run; SOPS creates
+                # its own private temporary directory and mode-0600 edit file.
+                env["TMPDIR"] = "/run"
             completed = subprocess.run([*editor, str(candidate)], check=False, env=env)
             if completed.returncode != 0:
                 raise SecretsError(
                     f"SOPS editor exited with status {completed.returncode}; original secrets were not changed"
                 )
-            validate_encrypted(offline, paths=candidate_paths)
+            validate_encrypted(offline, paths=candidate_paths, uid=os.geteuid())
             if encrypted_recipients(candidate) != original_recipients:
                 raise SecretsError("SOPS edit changed recovery recipients; original secrets were not changed")
             durability.fsync_file(candidate)
@@ -433,7 +533,7 @@ def materialize(
             if key not in values:
                 path.unlink(missing_ok=True)
                 continue
-            secret_gid = caddy_gid if key == "cloudflare_api_token" else vaultwarden_gid
+            secret_gid = caddy_gid if key == "cloudflare_dns_token" else vaultwarden_gid
             _write(path, _value(key, values[key]), uid, secret_gid)
             written.append(path)
         for key in DERIVED:

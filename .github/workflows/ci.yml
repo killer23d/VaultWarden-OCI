@@ -35,7 +35,31 @@ jobs:
       - name: Compile Python
         run: python3 -m compileall -q vaultwarden_oci tests
       - name: Parse shell glue
-        run: bash -n setup.sh dashboard.sh vaultwarden_oci/dashboard.sh tests/acceptance_edge_packet.sh .github/scripts/retry-command.sh
+        run: bash -n setup.sh dashboard.sh vaultwarden_oci/dashboard.sh tests/acceptance_edge_packet.sh .github/scripts/retry-command.sh .github/scripts/scan-custom-caddy.sh
+      - name: Ensure immutable historical fixture commits are available
+        run: |
+          # A deleted development branch can make an accepted commit absent
+          # even in a full checkout. Fetch the exact historical object, never
+          # substitute a moving branch or skip a missing fixture.
+          for ref in \
+            e466153e0cc97a2dc6c3f6dc8a4bc8df857e6133 \
+            7c173c168d4fed7fb3f0398f944f3b256b9a584d \
+            76af92e2b45479afed1bcb406191a2cbee16bde1 \
+            826693a4c8a53c19094ff5694d3a55b1fa9d2d94 \
+            cf446b5138f0b5e7a606f296b67360f713b92e69 \
+            6ecbc7cb421d05cb4caee117e26a9fdf105a4550 \
+            34042a07dd3d981911d25ce766353eff12e1e0fa \
+            16961409bbc284799b3eecdd94a8a99faa520c06 \
+            053dbe1aa8a7556c842717672525fe4949356337 \
+            2df889a05a4d7814639030b6d8642821527c63f6 \
+            f03897d0ab73281acb8a254917533bf89b7bc096 \
+            79bba51d19a82c9fd1de5aa1a04e6287dd1c91b7 \
+            ; do
+            if ! git cat-file -e "$ref^{commit}"; then
+              git fetch --no-tags origin "$ref"
+            fi
+            test "$(git rev-parse "$ref^{commit}")" = "$ref"
+          done
       - name: Historical compatibility transition and current predecessor update
         run: |
           transition_host="$(mktemp -d /tmp/vwoci-transition-host.XXXXXX)"
@@ -46,7 +70,7 @@ jobs:
           current_success_host="$(mktemp -d /tmp/vwoci-current-success.XXXXXX)"
           current_rollback_host="$(mktemp -d /tmp/vwoci-current-rollback.XXXXXX)"
           current_state="$(mktemp /tmp/vwoci-current-state.XXXXXX)"
-          trap 'git worktree remove --force /tmp/vwoci-transition-predecessor >/dev/null 2>&1 || true; git worktree remove --force /tmp/vwoci-transition-candidate >/dev/null 2>&1 || true; git worktree remove --force /tmp/vwoci-previous >/dev/null 2>&1 || true; chmod -R u+w "$transition_host" "$transition_handoff_host" "$crowdsec_root" "$current_success_host" "$current_rollback_host" >/dev/null 2>&1 || true; rm -rf "$transition_host" "$transition_handoff_host" "$transition_state" "$crowdsec_root" "$crowdsec_state" "$current_success_host" "$current_rollback_host" "$current_state" || true' EXIT
+          trap 'git worktree remove --force /tmp/vwoci-transition-predecessor >/dev/null 2>&1 || true; git worktree remove --force /tmp/vwoci-transition-candidate >/dev/null 2>&1 || true; git worktree remove --force /tmp/vwoci-previous >/dev/null 2>&1 || true; git worktree remove --force /tmp/vwoci-historical-target >/dev/null 2>&1 || true; chmod -R u+w "$transition_host" "$transition_handoff_host" "$crowdsec_root" "$current_success_host" "$current_rollback_host" >/dev/null 2>&1 || true; rm -rf "$transition_host" "$transition_handoff_host" "$transition_state" "$crowdsec_root" "$crowdsec_state" "$current_success_host" "$current_rollback_host" "$current_state" || true' EXIT
 
           # Keep the one deliberately supported dev.16 -> dev.17 host/CrowdSec
           # compatibility transition permanently reproducible. These exact
@@ -72,37 +96,28 @@ jobs:
           PYTHONPATH=/tmp/vwoci-transition-predecessor python3 /tmp/vwoci-transition-candidate/tests/acceptance_previous_update.py install-previous /tmp/vwoci-transition-predecessor "$transition_handoff_host"
           PYTHONPATH=/tmp/vwoci-transition-candidate python3 /tmp/vwoci-transition-candidate/tests/acceptance_predecessor_controller_handoff.py /tmp/vwoci-transition-candidate "$transition_handoff_host"
 
-          # Separately exercise the historical rc.25 developer-source update
-          # against this candidate. This does not qualify any public predecessor. Advance this pin only with acceptance of a
-          # new predecessor, never by guessing from a moving branch. Documentation-
-          # only and other non-release changes intentionally retain the same
-          # versions.toml project version and therefore have no distinct release
-          # transition for this acceptance harness to exercise.
+          # Preserve the exact historical developer-source update success and
+          # rollback pair. The first stable candidate rejects all update
+          # preparation, so never treat this historical pair as a stable upgrade.
           previous_ref=76af92e2b45479afed1bcb406191a2cbee16bde1
+          historical_target=826693a4c8a53c19094ff5694d3a55b1fa9d2d94
           git worktree add --detach /tmp/vwoci-previous "$previous_ref"
-
-          previous_version="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["vaultwarden_oci"]["version"])' /tmp/vwoci-previous/versions.toml)"
+          git worktree add --detach /tmp/vwoci-historical-target "$historical_target"
+          target=/tmp/vwoci-historical-target
+          historical_version="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["vaultwarden_oci"]["version"])' "$target/versions.toml")"
           candidate_version="$(python3 -c 'import tomllib; print(tomllib.load(open("versions.toml", "rb"))["vaultwarden_oci"]["version"])')"
-
-          release_changes="$(git diff --name-only "$previous_ref" HEAD -- vwctl versions.toml email-providers.toml vaultwarden_oci systemd)"
-
-          if [ "$candidate_version" = "$previous_version" ]; then
-            if [ -n "$release_changes" ]; then
-              echo "FAIL: immutable release content changed without a vaultwarden_oci.version bump:" >&2
-              printf '%s\n' "$release_changes" >&2
-              exit 1
-            fi
-            echo "SKIP: current predecessor update acceptance requires a distinct project release; both base and candidate are $candidate_version and immutable release content is unchanged"
-          else
-            PYTHONPATH=/tmp/vwoci-previous python3 tests/acceptance_previous_update.py install-previous /tmp/vwoci-previous "$current_rollback_host"
-            PYTHONPATH=/tmp/vwoci-previous python3 tests/acceptance_previous_update.py fail-forward-update "$PWD" "$current_rollback_host" "$current_state"
-            current_candidate_version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["candidate"])' "$current_state")"
-            current_candidate_python="$current_rollback_host/opt/vaultwarden-oci/releases/$current_candidate_version"
-            PYTHONPATH="$current_candidate_python" python3 tests/acceptance_previous_update.py rollback-with-candidate "$current_rollback_host" "$current_state"
-
-            PYTHONPATH=/tmp/vwoci-previous python3 tests/acceptance_previous_update.py install-previous /tmp/vwoci-previous "$current_success_host"
-            PYTHONPATH=/tmp/vwoci-previous python3 tests/acceptance_previous_update_success.py "$PWD" "$current_success_host"
+          if [ "$candidate_version" = "$historical_version" ] &&
+             ! git diff --quiet "$historical_target" HEAD -- vwctl versions.toml email-providers.toml vaultwarden_oci systemd; then
+            echo "FAIL: immutable historical release content changed without a project version bump" >&2
+            exit 1
           fi
+          PYTHONPATH=/tmp/vwoci-previous python3 "$target/tests/acceptance_previous_update.py" install-previous /tmp/vwoci-previous "$current_rollback_host"
+          PYTHONPATH=/tmp/vwoci-previous python3 "$target/tests/acceptance_previous_update.py" fail-forward-update "$target" "$current_rollback_host" "$current_state"
+          current_candidate_version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["candidate"])' "$current_state")"
+          current_candidate_python="$current_rollback_host/opt/vaultwarden-oci/releases/$current_candidate_version"
+          PYTHONPATH="$current_candidate_python" python3 "$target/tests/acceptance_previous_update.py" rollback-with-candidate "$current_rollback_host" "$current_state"
+          PYTHONPATH=/tmp/vwoci-previous python3 "$target/tests/acceptance_previous_update.py" install-previous /tmp/vwoci-previous "$current_success_host"
+          PYTHONPATH=/tmp/vwoci-previous python3 "$target/tests/acceptance_previous_update_success.py" "$target" "$current_success_host"
       - name: Historical corrective release predecessor transitions
         run: |
           # Preserve the accepted rc.20/rc.21 -> rc.22 correction as its exact
@@ -239,7 +254,7 @@ jobs:
                   if any(pattern.search(line) for pattern in non_goals):
                       complexity.append(f'{path}:{number}:{line.strip()}')
 
-          markdown = [Path('README.md'), *Path('docs').glob('*.md'), Path('reports/TEST-STRATEGY.md')]
+          markdown = [Path('README.md'), Path('RELEASE-NOTES.md'), Path('AGENTS.md'), *Path('docs').rglob('*.md'), *Path('development').rglob('*.md'), Path('tests/host-acceptance/README.md')]
           link_re = re.compile(r'\[[^\]]+\]\(([^)]+)\)')
           broken_links = []
           for path in markdown:
@@ -384,8 +399,12 @@ jobs:
           grep -q 'arm64' <<<"$docker_release"
 
   caddy-config-integration:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Prefetch exact pinned Caddy base images
@@ -408,6 +427,17 @@ jobs:
           done
       - name: Exact custom Caddy build and config validation
         run: .github/scripts/retry-command.sh 2 5 python3 tests/acceptance_caddy_config.py
+
+      - name: Scan exact custom Caddy and official Vaultwarden images
+        run: .github/scripts/scan-custom-caddy.sh "$RUNNER_TEMP/vwoci-caddy-security"
+      - name: Preserve security assessment receipts (not a release artifact)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: caddy-security-${{ matrix.runner }}
+          path: ${{ runner.temp }}/vwoci-caddy-security/
+          retention-days: 7
+          if-no-files-found: warn
 
   crowdsec-package-integration:
     runs-on: ubuntu-24.04

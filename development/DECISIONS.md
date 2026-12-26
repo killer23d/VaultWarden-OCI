@@ -2,7 +2,7 @@
 
 Status: accepted durable product and implementation decisions.
 
-This file complements `docs/PROJECT-BOUNDARY.md`. It intentionally consolidates the durable contract rather than creating one ADR per bullet. Historical audit reports remain evidence and rationale, not competing product authority.
+This file complements `development/PROJECT-BOUNDARY.md`. It intentionally consolidates the durable contract rather than creating one ADR per bullet. Historical audit reports remain evidence and rationale, not competing product authority.
 
 ## 1. Product and compatibility boundary
 
@@ -85,6 +85,14 @@ The operational Age private key is root-only on the server. The separate offline
 
 Plaintext secrets do not belong in operator TOML, release metadata, argv, ordinary logs, or persistent temporary files.
 
+The supported secrets editor uses SOPS's plaintext editor callback to present
+supported credential strings consistently double-quoted and reject malformed
+or ambiguous documents before saving. It does not format encrypted YAML or
+change SOPS recipient metadata. The canonical DNS credential is
+`cloudflare_dns_token`; a development-only explicit key rename through the
+validated editor preserves values and recipient custody, with mixed key
+definitions rejected. There is no public old-schema reader.
+
 SOPS/Age provide cryptography. Do not add project cryptography, a KMS abstraction, a secrets-provider framework, or a second secrets authority.
 
 ## 8. Recovery kit versus application recovery
@@ -128,7 +136,7 @@ The project owns one small fail-closed Docker `DOCKER-USER` origin-filter path u
 
 The Caddy trusted-proxy module does **not** replace this host-level origin protection.
 
-The configured Vaultwarden hostname is also owned by one bounded `vwctl` Cloudflare DNS publication path. It reuses the existing SOPS `cloudflare_api_token` and configured `[site].domain`, discovers the Cloudflare zone rather than persisting another zone-ID authority, discovers the host public IPv4 through bounded direct HTTPS, and may patch only the content of exactly one pre-existing proxied IPv4 A record. Explicit AAAA records, missing/multiple A records, or DNS-only proxy state fail closed for operator review. The token must remain inside the Python owner and never enter argv, environment variables, ordinary logs, or persistent runtime files. The existing five-minute health timer starts local health and DNS synchronization as independent oneshot services rather than serial commands in one failure domain. DNS transport failures use bounded HTTPS retry and must reach three consecutive timer failures before the DNS service enters failure/OnFailure; structural configuration, credential, record-shape, proxy-state, and authoritative-readback failures remain immediate. DNS is ordered after health when both are queued, without requiring health success. Scheduled DNS waits at most 60 seconds for the existing global mutation lock and rechecks storage, update guard, selected immutable source and configuration after acquisition. Contention beyond that bound still skips cleanly for the next interval; the deferral is not completed provider work. Interactive DNS mutations retain immediate lock refusal. This avoids a second scheduler solely for DDNS while preventing transient external HTTPS loss from being reported as a Vaultwarden health outage.
+The configured Vaultwarden hostname is also owned by one bounded `vwctl` Cloudflare DNS publication path. It reuses the existing SOPS `cloudflare_dns_token` and configured `[site].domain`, discovers the Cloudflare zone rather than persisting another zone-ID authority, discovers the host public IPv4 through bounded direct HTTPS, and may patch only the content of exactly one pre-existing proxied IPv4 A record. Explicit AAAA records, missing/multiple A records, or DNS-only proxy state fail closed for operator review. The token must remain inside the Python owner and never enter argv, environment variables, ordinary logs, or persistent runtime files. The existing five-minute health timer starts local health and DNS synchronization as independent oneshot services rather than serial commands in one failure domain. DNS transport failures use bounded HTTPS retry and must reach three consecutive timer failures before the DNS service enters failure/OnFailure; structural configuration, credential, record-shape, proxy-state, and authoritative-readback failures remain immediate. DNS is ordered after health when both are queued, without requiring health success. Scheduled DNS waits at most 60 seconds for the existing global mutation lock and rechecks storage, update guard, selected immutable source and configuration after acquisition. Contention beyond that bound still skips cleanly for the next interval; the deferral is not completed provider work. Interactive DNS mutations retain immediate lock refusal. This avoids a second scheduler solely for DDNS while preventing transient external HTTPS loss from being reported as a Vaultwarden health outage.
 
 CrowdSec installs the useful earlier-product detection coverage for Caddy, Vaultwarden, Ubuntu SSH/Linux, and kernel/firewall signals. The appliance owns one acquisition file for those sources. Caddy propagates its already-trusted real client IP to Vaultwarden so application-auth decisions are not attributed to a Cloudflare edge address.
 
@@ -267,7 +275,7 @@ This exception does not authorize ordinary package drift during application upda
 
 1. focused unit tests;
 2. small integration tests;
-3. disposable real-host release acceptance on supported Ubuntu architectures where environments are available, alongside native Python 3.14 and OS-sensitive Ubuntu 26.04 compatibility CI. An intentional Ubuntu 26.04 **ARM64 OCI exercise** was subsequently completed for the specific frozen rc.11 and corrected rc.12 gates documented in [the historical acceptance record](HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md). Unsupported or unperformed live-host/provider/product-version gates, including 26.04 AMD64, remain `NOT RUN`.
+3. disposable real-host release acceptance on supported Ubuntu architectures where environments are available, alongside native Python 3.14 and OS-sensitive Ubuntu 26.04 compatibility CI. An intentional Ubuntu 26.04 **ARM64 OCI exercise** was subsequently completed for the specific frozen rc.11 and corrected rc.12 gates documented in [the historical acceptance record](acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md). Unsupported or unperformed live-host/provider/product-version gates, including 26.04 AMD64, remain `NOT RUN`.
 
 Tests protect security, availability, recoverability, and operator truthfulness. Setup/custody coverage must protect the explicit-recipient boundary, supported CLI value forms, headless fail-closed-before-mutation behavior, and transient-key cleanup after handoff. Do not add permanent private source-string/order assertions, prose freezing, duplicated state machines, a custom test-runner product, or a coverage-percentage gate.
 

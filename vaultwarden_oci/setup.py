@@ -16,7 +16,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from . import cli, install, operator_settings, secrets as secret_owner, storage
+from . import cli, host_packages, install, operator_settings, secrets as secret_owner, storage
 from .update_versions import RESOLVED_STATE, UpdateError, frozen_versions_toml, record_frozen, resolve_latest, resolve_pinned
 
 SOPS_VERSION = "3.13.3"
@@ -69,6 +69,35 @@ def _must(
         detail = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
         raise SetupError(f"{label} failed: {detail}")
     return result
+
+
+def _warn_host_maintenance(ui: UI) -> None:
+    """Advisory only: inspect cached apt state without refreshing or upgrading."""
+    ui.header("Ubuntu package maintenance")
+    ui.action("Before installing, run sudo apt-get update and sudo apt-get --with-new-pkgs --no-remove upgrade; resolve failures first.")
+    if Path("/var/run/reboot-required").exists():
+        ui.warn("Ubuntu reports a reboot is required. Complete the planned reboot before first start.")
+    try:
+        result = subprocess.run(
+            host_packages.upgrade_command(simulate=True, cached=True),
+            check=False, capture_output=True, text=True,
+            env={**os.environ, "LC_ALL": "C"}, timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        ui.warn("Cached Ubuntu package preview unavailable; verify package updates manually.")
+        return
+    try:
+        if result.returncode != 0:
+            raise ValueError("APT simulation failed")
+        preview = host_packages.parse_preview(result.stdout)
+    except ValueError:
+        ui.warn("Cached Ubuntu package preview unavailable or unsafe; verify package updates manually.")
+        return
+    if preview.available or preview.held:
+        ui.warn(f"Cached package preview: {preview.upgraded} upgrades, {preview.added} new, {preview.held} not upgraded; review before installation.")
+    else:
+        ui.info("Cached package preview shows no dependency-allowing upgrades; this is not proof that Ubuntu is fully patched.")
+    ui.info("Preview uses existing apt indexes only; security coverage and held updates require review. Setup does not upgrade or reboot Ubuntu.")
 
 
 def ensure_recovery_custody_tooling() -> None:
@@ -128,7 +157,7 @@ def _config_text(host: str, email: str, offline: str) -> str:
 # database paths, logging paths, and other security-sensitive plumbing.
 #
 # First-run SOPS field map:
-#   REQUIRED: cloudflare_api_token       - Caddy Cloudflare DNS-01 token
+#   REQUIRED: cloudflare_dns_token       - Cloudflare DNS-01 and DNS synchronization token
 #   REQUIRED: smtp_username              - authenticated SMTP login
 #   REQUIRED: smtp_password              - authenticated SMTP password
 #   BASELINE REQUIRED: cloudflare_remediation_token - CrowdSec Cloudflare Worker remediation
@@ -372,7 +401,7 @@ def _ensure_secret_start(operational: str, offline: str) -> None:
     admin_token = pysecrets.token_urlsafe(48)
     admin_basic_auth_password = pysecrets.token_urlsafe(32)
     plaintext = json.dumps({
-        "cloudflare_api_token": "",
+        "cloudflare_dns_token": "",
         "cloudflare_remediation_token": "",
         "smtp_username": "",
         "smtp_password": "",
@@ -417,6 +446,7 @@ def main(
         secret_owner.validate_recipient(offline)
         if args.dry_run:
             ui.warn("dry run: no filesystem, package, config, secret, or systemd changes were made"); ui.action("re-run without --dry-run after verifying the selected dedicated device"); return 0
+        _warn_host_maintenance(ui)
         identity = storage.provision(selected, acknowledge_existing=args.accept_existing_filesystem, acknowledge_format=args.confirm_format, interactive=not args.auto and sys.stdin.isatty())
         ui.ok(f"dedicated storage proven: UUID={identity.uuid} {identity.fs_type} at {identity.mount}")
         _install_dependencies(host, ui); ui.header("Immutable application install")

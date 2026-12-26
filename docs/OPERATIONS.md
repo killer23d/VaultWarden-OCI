@@ -8,6 +8,18 @@ These operations apply to supported Ubuntu 24.04 LTS Noble and Ubuntu 26.04 LTS 
 
 ## Administrator lifecycle
 
+For a new installation, use the [Install guide](INSTALL.md) first.
+For routine operation, you normally need only the dashboard and the following
+three separate tasks:
+
+| Task | Command | When to use |
+| --- | --- | --- |
+| Application update | `sudo vwctl guide update` | A separately approved supported project release |
+| Ubuntu package maintenance | `sudo vwctl guide host-maintenance` | Review OS/security package updates |
+| Server restart | `sudo vwctl guide reboot` | Plan and verify a reboot; never automatic |
+
+None of these commands replaces a tested recovery point.
+
 - Install on reviewed immutable source and dedicated storage; follow the installed `sudo vwctl guide setup` for first activation.
 - After activation use `sudo vwctl handover` and `sudo vwctl readiness` to review observations and outstanding responsibilities. The latter separately probes trusted loopback HTTPS; neither approves a site deployment.
 - Normal scheduling runs unattended through systemd. Use `sudo vwctl menu` for occasional review, `sudo vwctl guide` for maintenance, `sudo vwctl guide troubleshoot` for failures, and `sudo vwctl guide restore` for approved recovery.
@@ -269,11 +281,11 @@ An install performed with an explicit `--offline-recipient` uses that existing o
 
 Caddy uses exact-pinned Cloudflare DNS, Cloudflare trusted-proxy/real-client-IP, combined-range, and rate-limit modules. Its trusted-proxy module is the single Caddy authority for Cloudflare client-IP trust.
 
-For creation or rotation of `cloudflare_api_token` and `cloudflare_remediation_token`, including the intentionally different Cloudflare permission sets, see [Cloudflare tokens](CLOUDFLARE-TOKENS.md). Keep the two credentials separate and update them only through `sudo vwctl secrets edit`.
+For creation or rotation of `cloudflare_dns_token` and `cloudflare_remediation_token`, including the intentionally different Cloudflare permission sets, see [Cloudflare tokens](CLOUDFLARE-TOKENS.md). Keep the two credentials separate and update them only through `sudo vwctl secrets edit`.
 
 ### Built-in Cloudflare DNS updates (DDNS)
 
-The appliance keeps **one existing Proxied IPv4 A record** for `[site].domain` in sync with this server's public IPv4. Use the same encrypted `cloudflare_api_token` as Caddy's certificates; do not create another DDNS account, zone-ID setting, or token.
+The appliance keeps **one existing Proxied IPv4 A record** for `[site].domain` in sync with this server's public IPv4. Use the same encrypted `cloudflare_dns_token` as Caddy's certificates; do not create another DDNS account, zone-ID setting, or token.
 
 | Task | Command | Outcome |
 | --- | --- | --- |
@@ -400,13 +412,9 @@ For an **intentional stop**, prefer the supported `sudo vwctl crowdsec remediati
 
 Disable unattended re-arm if desired with `sudo vwctl crowdsec boot-disable --yes`
 after reviewing that separate change; the current Worker remains running and the
-upstream bouncer remains boot-disabled. The historical rc.14-to-rc.13 rollback
-boundary also requires disabling the rc.14-only boot unit because rc.13 does not
-implement `boot-reconcile`; that historical compatibility rule is not a general
-upgrade or rollback recipe. This boot service is independent of
+upstream bouncer remains boot-disabled. This boot service is independent of
 `vaultwarden-oci.target` and does not prove production automatic Caddy/Vaultwarden
-startup or the four scheduled operations; those must be separately accepted with
-DNS-writing isolation on a disposable host.
+startup or the four scheduled operations; verify those separately for your deployment.
 
 A healthy final state has four CrowdSec doctor checks: `crowdsec.engine`, `crowdsec.hub`, `crowdsec.firewall`, and `crowdsec.cloudflare`, all `PASS`. The firewall bouncer should be active/enabled; the Cloudflare Worker should be active for the current explicit invocation but remain disabled at boot.
 
@@ -673,7 +681,7 @@ If `current` is quarantined, the ordinary launcher and console may be
 unavailable. Use the **exact installed candidate path recorded by the updater**:
 
 ```bash
-sudo /opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl update recover
+sudo '/opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl' update recover
 ```
 
 Replace the placeholder only with that recorded candidate; do not choose an
@@ -696,8 +704,11 @@ The initial stable release supports **fresh installation only**. The authenticat
 `release-predecessors.json` matrix is deliberately empty. Historical prereleases,
 development snapshots and `*.latest.*` snapshots have no promised in-place
 public upgrade path, even where semantic version ordering would otherwise offer
-one. Preserve and independently verify a recovery artifact and use the supported
-fresh installation and recovery procedure; do not patch the old updater.
+one. Preserve and independently verify a recovery artifact using its matching
+reviewed recovery implementation. The renamed development DNS credential
+is not a public upgrade or direct historical-archive migration path; follow
+the bounded [development-only rename](CONFIGURATION.md#development-only-dns-credential-rename)
+only where appropriate. Do not patch the old updater.
 
 Historical installed controllers may still offer a numerically newer stable
 release before understanding its policy. The first stable candidate itself
@@ -755,9 +766,26 @@ Storage, selected release and recovery protection are checked again at the
 mutation boundary; a changed prerequisite requires a fresh review.
 The displayed apt simulation is a preview, not a frozen operating-system package
 transaction; repository indexes can change before the separately approved apply.
+Both preview and execution use `apt-get --with-new-pkgs --no-remove upgrade`,
+which permits new dependencies (including versioned kernel packages) but
+forbids removals. Apply refreshes and repeats the no-removal simulation under
+the mutation lock before installing packages. An unavailable, contradictory
+or removal-containing preview blocks package installation.
+Review host security status as part of regular maintenance. On an
+Ubuntu Pro-capable host, `sudo pro security-status` can distinguish standard
+security updates from ESM updates. Even this dependency-allowing upgrade may leave held or phased
+packages or security updates requiring additional coverage. Identify and
+review those separately; neither an empty dependency-allowing upgrade preview nor a
+passing application Doctor establishes complete host security clearance.
+Do not enable Ubuntu Pro or remove required appliance packages automatically.
+A kernel upgrade or required reboot remains a separate administrator decision.
 Type `REFRESH` only for the index refresh/simulation and `HOST-UPGRADE` only for
 the package operation. A failed or interrupted package operation may leave
-partially changed Ubuntu state and requires package diagnostics.
+partially changed Ubuntu state and requires package diagnostics. If the only
+reported error is that another mutating vwctl operation holds the lock, and
+package installation has not begun, wait for that operation to finish, review
+host health and run the maintenance guide again. Never delete the lock, kill
+its owner or automatically retry a partially applied package transaction.
 
 The explicit CLI forms remain:
 
@@ -801,6 +829,22 @@ systemctl --failed --no-pager
 Do not use broad Docker cleanup, bypass dedicated storage or the Cloudflare origin filter, delete state, or manually repoint the active release to make a check green. Use `sudo vwctl support-bundle` when you need a bounded sanitized diagnostic artifact.
 
 ## Where things live
+
+Choose **Configuration → View managed file locations** or use the shortcut
+in **Backup and disaster recovery**:
+
+```bash
+sudo vwctl config locations
+```
+
+The view lists the configured database, attachments, backups, configuration,
+key and log paths, selected release, and saved remote destination. It does
+not read secret contents or verify backups. Host paths are used at the Ubuntu
+shell; container paths refer to files inside Docker containers. Remote
+`REMOTE:folder` is an rclone destination, not a host directory. Off-host
+recovery custody has no persistent server path.
+
+The following advanced reference includes additional implementation paths.
 
 | Purpose | Location |
 | --- | --- |

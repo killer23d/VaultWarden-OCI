@@ -113,7 +113,7 @@ If setup already formatted/mounted a dedicated volume and exited partway through
 
 **Verify:** `sops --version` succeeds, the installed `/usr/local/bin/sops` SHA-256 matches the pinned architecture-specific checksum, the dedicated volume remains mounted by identity, and no app or DNS/timer activation occurs before the recovery gate.
 
-**Observed interrupted-install diagnostic (disposable ARM64 gate):** Python/subprocess buffering can leave a private installer log at zero bytes while dependency operations are active; do not equate an empty log with a completed or failed setup. A Linux process state `T` means *stopped*, not merely slow. In the recorded rc.12 continuation, an independently identified stopped `apt-get` child resumed with a guarded `SIGCONT` and the original installer completed without a second format. The cause of the stop signal was not established. Before any process intervention, inspect the exact parent chain, state, package audit, original storage markers and private logs; do **not** signal an arbitrary PID, repeat a formatting command, or promote interrupted progress to PASS. See [the consolidated historical acceptance record](HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md).
+**Interrupted installation:** Python/subprocess buffering can leave a private installer log empty while dependency operations are active; do not equate an empty log with completion or failure. A Linux process state `T` means stopped, not merely slow. Before intervening, inspect the exact parent chain, state, package audit, original storage markers and private logs. Do not signal an arbitrary PID or repeat a formatting command.
 
 ## Setup stops during recovery custody
 
@@ -150,6 +150,12 @@ If the stack is running, accept the supported restart prompt or restart later wi
 
 ## Secrets validation fails
 
+If you just edited credentials, use the [validated editor instructions](CONFIGURATION.md#editing-and-applying-changes).
+Keep every YAML value double-quoted, and keep only the documented field names.
+An invalid edit preserves the previous encrypted document. Do not paste the
+decrypted file into a support request. For an older development document,
+see the [bounded DNS credential rename](CONFIGURATION.md#development-only-dns-credential-rename).
+
 **Diagnose:**
 
 ```bash
@@ -157,7 +163,7 @@ sudo vwctl secrets validate
 sudo vwctl secrets edit
 ```
 
-**Interpretation:** the SOPS document must remain decryptable by the operational Age identity and addressed to the configured offline recipient. The common required values are `cloudflare_api_token`, `smtp_username`, and `smtp_password`; admin protection requires both admin secrets together. CrowdSec setup separately requires the remediation token.
+**Interpretation:** the SOPS document must remain decryptable by the operational Age identity and addressed to the configured offline recipient. The common required values are `cloudflare_dns_token`, `smtp_username`, and `smtp_password`; admin protection requires both admin secrets together. CrowdSec setup separately requires the remediation token.
 
 **Correction:** use `vwctl secrets edit`. Do not decrypt the file into a persistent plaintext copy or place secrets in shell arguments/config.toml.
 
@@ -216,8 +222,8 @@ A successful command in another subsystem does not cancel a doctor `FAIL`. Corre
 installed, still-stopped appliance can have the CrowdSec-managed
 `vaultwarden/log/vaultwarden.log` acquisition file but no initialized
 application/Caddy data, rendered Compose/Caddy files, or volatile
-secrets yet. This is the observed cause of "runtime paths are only
-partially materialized" during rc.13 first-start acceptance. The
+secrets yet. This can cause "runtime paths are only
+partially materialized" before the first start. The
 diagnostic does **not** mean the running application is unhealthy
 before it has been started; however, the check is correctly
 fail-closed for that actual partial state. Verify the correct
@@ -312,7 +318,7 @@ journalctl -u vaultwarden-oci-dns.service --no-pager --lines=100
 | `PLAN: DNS update required` | Dry run passed; an IPv4 update would be made, but **nothing has changed yet**. |
 | `expected exactly one existing Cloudflare A record` | Create the missing A record or remove duplicates **in Cloudflare**. The updater cannot create a record. |
 | `DNS-only` or `AAAA` | Set the single A record to **Proxied** (orange cloud); resolve explicit AAAA records. The updater does not manage IPv6. |
-| Token/zone/permission error | Check `cloudflare_api_token` and its zone scope using [Cloudflare tokens](CLOUDFLARE-TOKENS.md). Edit through `sudo vwctl secrets edit`. |
+| Token/zone/permission error | Check `cloudflare_dns_token` and its zone scope using [Cloudflare tokens](CLOUDFLARE-TOKENS.md). Edit through `sudo vwctl secrets edit`. |
 | Temporary HTTPS/network error | Check outbound access. The timed service defers the first two consecutive temporary failures, then fails on the third. |
 | Read-back mismatch | Inspect the exact record in Cloudflare; do not force an update or disable proxying. |
 
@@ -410,7 +416,7 @@ That symptom can be the Caddy outer rate limit rather than SMTP rejection.
 
 **Symptom:** the recovery identity chooser's option 3 reports `no local recovery-kit ZIPs found under /root/vaultwarden-recovery`, although the encrypted emailed ZIP is available elsewhere on the recovered host.
 
-**Correction:** In rc.12 and later, use **option 4, encrypted recovery-kit ZIP at an explicit file path**, and enter its full absolute pathname. On a temporary recovery host, protect the copy with `chmod 600 /path/to/kit.zip`, using the actual trusted owner; do not print, paste, or place the offline private Age key in a shell history or log. The product copies **only the encrypted ZIP** to mode-0700 protected volatile staging, verifies its AES-256 contents and matching offline recipient, then deletes the temporary kit copy and private identity on exit. Do not use a symlink or a ZIP in a group/world-readable location. The source ZIP remains the operator's responsibility and is not deleted.
+**Correction:** Use **option 4, encrypted recovery-kit ZIP at an explicit file path**, and enter its full absolute pathname. On a temporary recovery host, protect the copy with `chmod 600 /path/to/kit.zip`, using the actual trusted owner; do not print, paste, or place the offline private Age key in a shell history or log. The product copies **only the encrypted ZIP** to mode-0700 protected volatile staging, verifies its AES-256 contents and matching offline recipient, then deletes the temporary kit copy and private identity on exit. Do not use a symlink or a ZIP in a group/world-readable location. The source ZIP remains the operator's responsibility and is not deleted.
 
 **Security boundary:** On a fresh production host, keep the ZIP and private identity off-host until recovery is required; using an encrypted ZIP located on an emergency temporary restore host is a deliberate break-glass action, not a reason to retain the offline identity on a running appliance.
 
@@ -650,7 +656,7 @@ If `current` is quarantined and the ordinary launcher cannot run, use the exact
 installed candidate path printed in the recovery message:
 
 ```bash
-sudo /opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl update recover
+sudo '/opt/vaultwarden-oci/releases/<recorded-candidate>/vwctl' update recover
 ```
 
 Substitute only the recorded candidate. This command requires an interactive
@@ -677,7 +683,10 @@ vwctl update rollback --help
 Open `sudo vwctl guide host-maintenance` for separate apt-index refresh and
 package-install decisions. Opening a menu does not authorize either action.
 A recovery guard, wrong storage or changed selected source blocks maintenance;
-resolve the named prerequisite and review again. If apt fails or the command is
+resolve the named prerequisite and review again. The dependency-allowing
+preview and execution forbid removals. Review held/phased packages separately;
+a malformed, failed or removal-containing simulation blocks package changes.
+Do not use full-upgrade, dist-upgrade or autoremove to bypass this guard. If apt fails or the command is
 interrupted after package work starts, inspect the Ubuntu package diagnostics
 and current appliance health. The pre-maintenance `.vwrec` protects application
 state; it does not undo package or kernel changes.

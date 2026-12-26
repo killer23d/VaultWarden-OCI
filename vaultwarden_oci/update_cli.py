@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-from . import cli, install, operator_output, storage, update, update_appliance, update_guard
+from . import cli, host_packages, install, operator_output, storage, update, update_appliance, update_guard
 from .update_versions import UpdateError, resolve_pinned_file
 
 RELEASE_ROOT = Path(__file__).resolve().parents[1]
@@ -699,17 +699,22 @@ def _host_upgrade_command(argv: Sequence[str]) -> int:
     ui = UI(color=False if args.json else None)
     try:
         if args.host_command == "check":
-            count, reboot, _ = update_appliance.host_upgrade_check()
+            count, reboot, simulation = update_appliance.host_upgrade_check()
+            preview = host_packages.parse_preview(simulation)
             payload = {
                 "schema_version": 1,
                 "packages_available": count,
+                "packages_to_upgrade": preview.upgraded,
+                "packages_to_install": preview.added,
+                "packages_not_upgraded": preview.held,
                 "reboot_required_now": reboot,
                 "package_indexes_refreshed": True,
             }
             if args.json:
                 print(json.dumps(payload, sort_keys=True))
             else:
-                ui.info(f"Ubuntu packages available to upgrade: {count}")
+                ui.info(f"Ubuntu packages: {preview.upgraded} upgrades, {preview.added} new dependencies, {preview.held} not upgraded")
+                print(simulation.rstrip())
                 ui.info(f"reboot currently required: {'yes' if reboot else 'no'}")
                 ui.warn(
                     "host package changes are separate from the application update transaction; .vwrec cannot roll back apt, kernel, Docker, or other system packages"
@@ -735,7 +740,7 @@ def _host_upgrade_command(argv: Sequence[str]) -> int:
                 "The verified .vwrec created first can restore application data/config only; it cannot undo apt/kernel/system package changes."
             )
             ui.info("No reboot will be performed automatically.")
-            if not _confirm("Apply conservative Ubuntu package upgrades now? [y/N]: ", yes=args.yes):
+            if not _confirm("Apply Ubuntu upgrades including new dependencies (no removals) now? [y/N]: ", yes=args.yes):
                 return 2
         verified, reboot = update_appliance.host_upgrade_apply(expected_identity=expected_identity)
         payload = {
@@ -753,6 +758,7 @@ def _host_upgrade_command(argv: Sequence[str]) -> int:
                 f"Ubuntu package upgrade completed; application recovery point: {verified.artifact} sha256={verified.sha256}"
             )
             ui.info(f"reboot required: {'yes' if reboot else 'no'}; the appliance was not rebooted automatically")
+            ui.info("Review remaining held or phased packages with sudo vwctl host-upgrade check.")
         return 0
     except (UpdateError, install.InstallError, cli.LockBusyError, storage.StorageError, OSError) as exc:
         if args.json:

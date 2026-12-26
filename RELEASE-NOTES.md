@@ -1,0 +1,71 @@
+# VaultWarden-OCI 0.1.0 — first stable release preparation
+
+This is the proposed first stable software release, not a published release
+or approval to deploy any existing site. Publication requires a separate
+operator decision and an immutable tag/release bound to the validated source
+commit and exact uploaded source artifact.
+
+## Scope
+
+- Fresh installation on Ubuntu 24.04 LTS or 26.04 LTS, ARM64 or AMD64, with a
+  dedicated ext4/xfs data filesystem and exact component/image pins.
+- Vaultwarden, Caddy HTTPS and Cloudflare-only origin protection, CrowdSec,
+  authenticated SMTP, explicit administration and guided operational workflows.
+- Encrypted Age/SOPS custody, local and optional offsite recovery points,
+  independent recovery verification, recovery kit and scheduled lifecycle jobs.
+- Initial stable update eligibility is intentionally empty. Historical
+  controllers may offer a stable version without understanding its policy;
+  candidate preparation and activation refuse such updates. This is not
+  retroactive authentication. Use fresh installation and verified recovery.
+- Strict canonical Age X25519 public recipient validation precedes destructive
+  provisioning. Encoding checks do not prove possession of private custody.
+
+## Current candidate refinement
+
+Credential editing presents double-quoted YAML values. The Cloudflare DNS
+credential is named `cloudflare_dns_token`, covering DNS-01 and DDNS;
+remediation credentials remain separate. The read-only managed-location
+view is available in Configuration and Backup and disaster recovery.
+Vaultwarden 1.38.0 and Caddy 2.11.9 use exact reviewed image, Go module
+and Alpine runtime package pins. Host maintenance permits new dependencies
+but forbids removals, with a recovery safeguard and a separate reboot decision.
+Corrective development and native ARM64 qualification passed within their
+recorded scope. The exact corrective source passed 1,097 regression tests
+and ten hosted CI jobs; both corrected Caddy architecture scans reported
+zero findings at the time of scanning. This does not imply that Vaultwarden
+or the host is vulnerability-free.
+
+See the [final readiness disposition](development/reports/RELEASE-REFINEMENT.md#j2c--j2d-final-readiness-disposition-2026-12-26)
+for scope and outstanding publication gates. Integration is not publication
+or permission to deploy.
+
+## Known limitations
+
+- Fresh installation only; no supported public in-place upgrade predecessor.
+  Archives with the earlier development secret schema are not qualified for
+  direct restoration into this candidate. Use their matching reviewed recovery
+  implementation; preserve original artifacts.
+- The current recovery contract uses canonical Age X25519 identities, not the
+  post-quantum identities that newer upstream Age now generates by default.
+  This limitation requires a future explicitly designed custody/archive
+  transition; do not rotate an existing matching identity casually.
+- Vaultwarden 1.38.0 requires updated clients for account encryption version 2.
+  Corrected Caddy builds and native ARM64 checks passed within scope; full
+  native/CI image byte equality was not established. Official Vaultwarden
+  image scans recorded 24 distinct open HIGH source/advisory identities
+  with no published Debian fix at review time. Maintainers monitor upstream
+  fixes; release risk acceptance remains separate.
+- Ubuntu 26.04 ARM64 has scoped native qualification; Ubuntu 26.04 AMD64
+  real-host acceptance was not performed.
+- Cloudflare account resource coexistence is not established. Verify the
+  actual deployment's HTTPS, origin denial, private SSH, Worker Fail Open,
+  recovery custody and restore drill. Worker boot activation is opt-in.
+- Optional automatic failure-alert mailbox delivery and positive live retention
+  pruning were not exercised in final qualification; SMTP transport passed; independent mailbox receipt was not established
+  for this candidate. Do not treat off-host custody as air-gapped custody.
+
+Detailed qualification, inherited evidence and remaining coverage are recorded
+in [maintainer acceptance evidence](development/acceptance/RS03-RELEASE-QUALIFICATION.md).
+
+See [Install](docs/INSTALL.md), [Operations](docs/OPERATIONS.md),
+[Recovery](docs/RECOVERY.md) and [Security](docs/SECURITY.md).

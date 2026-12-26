@@ -191,7 +191,7 @@ def prepare(
             "--env",
             f"ACME_EMAIL={config.acme_email}",
             "--env",
-            f"CLOUDFLARE_API_TOKEN={CADDY_VALIDATION_API_TOKEN}",
+            f"CLOUDFLARE_DNS_TOKEN={CADDY_VALIDATION_API_TOKEN}",
             "--env",
             f"ADMIN_BASIC_AUTH_HASH={CADDY_VALIDATION_BASIC_AUTH_HASH}",
             "--volume",

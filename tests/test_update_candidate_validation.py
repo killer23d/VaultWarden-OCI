@@ -62,7 +62,7 @@ class CandidateCaddyValidationTests(unittest.TestCase):
                     update_candidate.secrets,
                     "load",
                     return_value={
-                        "cloudflare_api_token": secret_token,
+                        "cloudflare_dns_token": secret_token,
                         "vaultwarden_admin_token": "valid-admin-password",
                         "admin_basic_auth_password": "valid-basic-password",
                     },
@@ -92,7 +92,7 @@ class CandidateCaddyValidationTests(unittest.TestCase):
             if call[:3] == ("docker", "run", "--rm") and "validate" in call
         )
         self.assertIn(
-            f"CLOUDFLARE_API_TOKEN={update_candidate.CADDY_VALIDATION_API_TOKEN}",
+            f"CLOUDFLARE_DNS_TOKEN={update_candidate.CADDY_VALIDATION_API_TOKEN}",
             caddy_call,
         )
         self.assertIn(
@@ -134,7 +134,7 @@ class CandidateCaddyValidationTests(unittest.TestCase):
             )
             source_token = "retained-source-admin-password"
             source_values = {
-                "cloudflare_api_token": "cloudflare-token",
+                "cloudflare_dns_token": "cloudflare-token",
                 "vaultwarden_admin_token": source_token,
                 "admin_basic_auth_password": "basic-password",
             }

@@ -23,7 +23,7 @@ class FirstRunCredentialTemplateTests(unittest.TestCase):
         self.assertIn('from_email = "vaultwarden@vault.example.com"', text)
         self.assertIn('from_name = "Vaultwarden"', text)
         self.assertIn('timeout_seconds = 15', text)
-        self.assertIn("cloudflare_api_token", text)
+        self.assertIn("cloudflare_dns_token", text)
         self.assertIn("cloudflare_remediation_token", text)
         self.assertIn("smtp_username", text)
         self.assertIn("smtp_password", text)
@@ -57,7 +57,7 @@ class FirstRunCredentialTemplateTests(unittest.TestCase):
                 setup._ensure_secret_start(operational, offline)
 
         values = json.loads(captured["plaintext"])
-        self.assertEqual(values["cloudflare_api_token"], "")
+        self.assertEqual(values["cloudflare_dns_token"], "")
         self.assertEqual(values["cloudflare_remediation_token"], "")
         self.assertEqual(values["smtp_username"], "")
         self.assertEqual(values["smtp_password"], "")

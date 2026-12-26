@@ -15,7 +15,34 @@ sudo vwctl config edit
 sudo vwctl secrets edit
 ```
 
-Each command edits a protected candidate and commits only after validation. On an interactive terminal, if the stack is running, `vwctl` then asks:
+Each command edits a protected candidate and commits only after validation.
+The default editor is Nano. In Nano, press **Ctrl+O**, then Enter to save;
+press **Ctrl+X** to exit. To cancel without saving, press Ctrl+X and decline
+the save prompt. Keep the credential names and the quotation marks.
+
+For example, inside the encrypted secrets editor (not at the shell prompt):
+
+```yaml
+cloudflare_dns_token: "YOUR_DNS_TOKEN"
+cloudflare_remediation_token: "YOUR_SEPARATE_REMEDIATION_TOKEN"
+smtp_username: "YOUR_SMTP_USERNAME"
+smtp_password: "YOUR_SMTP_PASSWORD"
+email_api_token: ""
+```
+
+Replace each `YOUR_...` example with the corresponding value. The secrets
+editor presents every credential as a double-quoted YAML string, including
+generated admin credentials. If a password contains a literal double quote,
+write it as `\"`; for a literal backslash, write `\\`. Do not add extra
+spaces inside the quotes unless they are part of the credential. Do not use
+a shell assignment, paste a secret into your terminal history, or edit the
+encrypted file with an ordinary text editor. The supported editor decrypts
+into private temporary storage and SOPS handles encryption and metadata.
+Invalid, ambiguous or cancelled edits leave the existing encrypted file
+unchanged. Expect `PASS: validated encrypted SOPS document committed`
+only after a changed valid edit.
+
+On an interactive terminal, if the stack is running, `vwctl` then asks:
 
 ```text
 Restart VaultWarden-OCI now to apply these changes? [y/N]:
@@ -25,6 +52,44 @@ Answering `y` performs the normal supported `vwctl restart` lifecycle immediatel
 
 An upgraded installation can have one additional bounded transition before that normal restart offer. If an existing Vaultwarden Admin `config.json` is present, see [Existing Vaultwarden Admin configuration](#existing-vaultwarden-admin-configuration) below; the appliance keeps that file effective until the operator explicitly reconciles it instead of silently changing existing policy.
 
+### Managed locations
+
+In **Configuration → View managed file locations**, or **Backup and disaster
+recovery → View managed file locations**, see the configured host paths,
+container paths, and saved remote backup folder. The exact command is:
+
+```bash
+sudo vwctl config locations
+```
+
+The screen is read-only. It reports locations, not contents, backup health or
+proof that a file exists. An unavailable location is explicitly marked unknown.
+The offline recovery private identity belongs off-host, not in a persistent
+server file. Do not share the displayed remote folder publicly.
+
+### Development-only DNS credential rename
+
+For an authorized **stopped, disposable development host** already running
+this candidate's command owner, an older encrypted document may still have
+`cloudflare_api_token` instead of `cloudflare_dns_token`. Preserve the original
+encrypted document and verified off-host recovery custody before editing.
+Run `sudo vwctl secrets edit` and change **only the key name**, not the
+quoted value. Retain the separate `cloudflare_remediation_token` unchanged.
+Save and validate with:
+
+```bash
+sudo vwctl secrets validate
+```
+
+Both key names in a single document are an error, even if their values match.
+Do not add the second key. An already ambiguous document is rejected; recover
+the trusted original document rather than manually modifying ciphertext.
+SOPS preserves the recipient set; if validation fails, stop and investigate.
+This is a pre-publication schema correction, **not** an in-place migration
+from an older development release or a way to rewrite historical backups.
+Older recovery points using the previous schema require their matching
+reviewed recovery implementation; direct restore into this candidate is not
+qualified. Never rewrite an existing archive to make it pass.
 
 ## Which password opens `/admin`?
 
@@ -115,6 +180,19 @@ Fresh setup writes the following supported `[vaultwarden]` keys. Existing valid 
 
 The runtime renders these settings explicitly into the exact pinned Vaultwarden container rather than relying on undocumented implicit defaults. The curated environment-key set has a regression test tied to the exact pinned Vaultwarden configuration surface so a setting that the binary does not consume is not advertised as supported.
 
+### Vaultwarden client compatibility and account policy
+
+The proposed Vaultwarden 1.38.0 pin includes security fixes and a bundled web
+vault update. Update Bitwarden client applications before creating or upgrading
+accounts: account encryption version 2 requires clients at least 2026.10.1;
+clients 2026.12.0 and newer require Vaultwarden 1.38.0. The upstream default
+account recovery policy now enforces one organization with the password-reset
+policy. The appliance deliberately retains upstream's safer default; it does
+not expose an override. Older clients may not unlock newly created or upgraded
+accounts. Do not downgrade application binaries alone after account encryption
+or database changes; use the verified, matching application recovery boundary.
+See the [upstream release notes](https://github.com/dani-garcia/vaultwarden/releases/tag/1.38.0).
+
 ## Existing Vaultwarden Admin configuration
 
 Upstream Vaultwarden normally writes Admin-panel settings to `DATA_FOLDER/config.json`, and that saved file overrides environment variables. A fresh appliance does not use that file as durable configuration: VaultWarden-OCI points `CONFIG_FILE` at `/tmp/vaultwarden-admin-config.json` on the container tmpfs, so web Admin changes are temporary/diagnostic and persistent changes belong in `config.toml` or SOPS.
@@ -188,7 +266,7 @@ Allowed Caddy values are 10-1000 events and a simple positive `s`, `m`, or `h` d
 
 ## Cloudflare DNS updates (DDNS)
 
-The built-in DNS updater uses the vault hostname in `[site].domain` and the existing encrypted `cloudflare_api_token`. There is **no second DDNS token, Zone ID, or configuration block**. In Cloudflare, you must first create **exactly one Proxied (orange-cloud) IPv4 A record** for this hostname, and no explicit AAAA record. The updater discovers the server's public IPv4 and changes **only that existing A record's IPv4 content**. It never creates a record, changes proxy status, or publishes IPv6.
+The built-in DNS updater uses the vault hostname in `[site].domain` and the existing encrypted `cloudflare_dns_token`. There is **no second DDNS token, Zone ID, or configuration block**. In Cloudflare, you must first create **exactly one Proxied (orange-cloud) IPv4 A record** for this hostname, and no explicit AAAA record. The updater discovers the server's public IPv4 and changes **only that existing A record's IPv4 content**. It never creates a record, changes proxy status, or publishes IPv6.
 
 ```bash
 sudo vwctl dns status             # See server IP, record IP, and sync state

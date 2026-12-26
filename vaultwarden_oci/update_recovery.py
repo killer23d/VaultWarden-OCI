@@ -203,7 +203,7 @@ def prepare_restore(
             recovery._apply_permissions(staged_by_target[paths.caddy_data], caddy_uid, caddy_gid)
             recovery._apply_permissions(staged_by_target[paths.caddy_config], caddy_uid, caddy_gid)
             recovery._sqlite_snapshot(
-                staged_by_target[paths.data] / recovery._DB_NAME,
+                staged_by_target[paths.data] / recovery.DB_NAME,
                 root / "sqlite-proof.db",
             )
 

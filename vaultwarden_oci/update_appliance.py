@@ -18,6 +18,7 @@ from typing import Callable, Iterator, Mapping
 from . import (
     cli,
     durability,
+    host_packages,
     install,
     notification,
     recovery,
@@ -1361,6 +1362,16 @@ def _host_upgrade_recheck(expected: tuple[str, str] | None) -> tuple[str, str]:
     return current
 
 
+def _host_upgrade_preview(runner: Runner) -> tuple[host_packages.UpgradePreview, str]:
+    simulated = runner(host_packages.upgrade_command(simulate=True), env={**os.environ, "LC_ALL": "C"})
+    if not simulated.ok:
+        raise UpdateError(f"Ubuntu package simulation failed: {_detail(simulated)}")
+    try:
+        return host_packages.parse_preview(simulated.stdout), simulated.stdout
+    except ValueError as exc:
+        raise UpdateError(str(exc)) from exc
+
+
 def host_upgrade_check(
     *, runner: Runner = cli.run_command, expected_identity: tuple[str, str] | None = None,
 ) -> tuple[int, bool, str]:
@@ -1373,12 +1384,10 @@ def host_upgrade_check(
         if not refreshed.ok:
             raise UpdateError(f"Ubuntu package index refresh failed: {_detail(refreshed)}")
         _host_upgrade_recheck(identity)
-        simulated = runner(["apt-get", "-s", "upgrade"])
-        if not simulated.ok:
-            raise UpdateError(f"Ubuntu package simulation failed: {_detail(simulated)}")
-    count = sum(1 for line in simulated.stdout.splitlines() if line.startswith("Inst "))
+        preview, simulation = _host_upgrade_preview(runner)
+        _host_upgrade_recheck(identity)
     reboot = Path("/var/run/reboot-required").exists()
-    return count, reboot, simulated.stdout
+    return preview.available, reboot, simulation
 
 
 def host_upgrade_apply(
@@ -1400,7 +1409,11 @@ def host_upgrade_apply(
         if not refreshed.ok:
             raise UpdateError(f"Ubuntu package index refresh failed: {_detail(refreshed)}")
         _host_upgrade_recheck(identity)
-        applied = runner(["apt-get", "-y", "upgrade"])
+        # Re-plan after the actual index refresh under the same mutation lock.
+        # Reject ambiguous or destructive simulation before any package change.
+        _host_upgrade_preview(runner)
+        _host_upgrade_recheck(identity)
+        applied = runner(host_packages.upgrade_command(simulate=False), env={**os.environ, "LC_ALL": "C"})
         if not applied.ok:
             raise UpdateError(
                 f"Ubuntu package upgrade failed: {_detail(applied)}; package changes may be partial. "

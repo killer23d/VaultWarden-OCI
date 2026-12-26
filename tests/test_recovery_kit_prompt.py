@@ -47,7 +47,7 @@ class RecoveryKitPassphrasePromptTests(unittest.TestCase):
 class RecoveryKitOptionalSecretTests(unittest.TestCase):
     def test_known_optional_empty_fields_are_omitted(self) -> None:
         payload = {
-            "cloudflare_api_token": "cfut_" + "a" * 32,
+            "cloudflare_dns_token": "cfut_" + "a" * 32,
             "cloudflare_remediation_token": "",
             "smtp_username": "smtp-user",
             "smtp_password": "smtp-pass",
@@ -69,7 +69,7 @@ class RecoveryKitOptionalSecretTests(unittest.TestCase):
         self.assertEqual(
             values,
             {
-                "cloudflare_api_token": payload["cloudflare_api_token"],
+                "cloudflare_dns_token": payload["cloudflare_dns_token"],
                 "smtp_username": "smtp-user",
                 "smtp_password": "smtp-pass",
             },

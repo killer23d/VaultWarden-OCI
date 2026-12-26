@@ -17,7 +17,7 @@ from vaultwarden_oci import recovery, recovery_ux, secrets
 from vaultwarden_oci.cli import CommandResult, run_command
 
 VALUES = {
-    "cloudflare_api_token": "A" * 40,
+    "cloudflare_dns_token": "A" * 40,
     "smtp_username": "mailer@example.net",
     "smtp_password": "smtp-secret",
     "vaultwarden_admin_token": "admin-secret",

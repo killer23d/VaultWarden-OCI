@@ -234,7 +234,7 @@ class UpdateTests(unittest.TestCase):
             mock.patch.object(
                 dns_publication.secrets,
                 "load",
-                return_value={"cloudflare_api_token": TOKEN},
+                return_value={"cloudflare_dns_token": TOKEN},
             ),
             mock.patch.object(
                 dns_publication.edge,

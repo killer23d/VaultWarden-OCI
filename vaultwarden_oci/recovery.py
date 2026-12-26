@@ -29,7 +29,7 @@ CONFIG = ETC / "config.toml"
 ENCRYPTED_SECRETS = ETC / "secrets.sops.yaml"
 OPERATIONAL_AGE_KEY = ETC / "age-key.txt"
 _ALLOWED_TOP_LEVEL = {"manifest.json", "payload"}
-_DB_NAME = "db.sqlite3"
+DB_NAME = "db.sqlite3"
 _DB_SIDECARS = {"db.sqlite3-wal", "db.sqlite3-shm"}
 _FREE_SPACE_MARGIN = 16 * 1024 * 1024
 
@@ -447,8 +447,8 @@ def _build_candidate(paths: RecoveryPaths, staging: Path) -> dict[str, object]:
     etc.mkdir(parents=True)
     shutil.copy2(paths.config, etc / "config.toml")
     shutil.copy2(paths.encrypted_secrets, etc / "secrets.sops.yaml")
-    _copy_tree(paths.data, payload / "data", skip_names={_DB_NAME, *_DB_SIDECARS})
-    _sqlite_snapshot(paths.data / _DB_NAME, payload / "data" / _DB_NAME)
+    _copy_tree(paths.data, payload / "data", skip_names={DB_NAME, *_DB_SIDECARS})
+    _sqlite_snapshot(paths.data / DB_NAME, payload / "data" / DB_NAME)
     _copy_tree(paths.caddy_data, payload / "caddy/data")
     _copy_tree(paths.caddy_config, payload / "caddy/config")
     return _write_manifest(staging, created_at=_utc_now())
@@ -1234,7 +1234,7 @@ def restore_recovery(
                 _apply_permissions(staged_by_target[paths.data], vw_uid, vw_gid)
                 _apply_permissions(staged_by_target[paths.caddy_data], caddy_uid, caddy_gid)
                 _apply_permissions(staged_by_target[paths.caddy_config], caddy_uid, caddy_gid)
-                _sqlite_snapshot(staged_by_target[paths.data] / _DB_NAME, root / "sqlite-proof.db")
+                _sqlite_snapshot(staged_by_target[paths.data] / DB_NAME, root / "sqlite-proof.db")
 
                 operational_candidate = _prepare_operational_custody(
                     paths,

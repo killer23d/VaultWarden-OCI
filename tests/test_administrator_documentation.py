@@ -16,13 +16,13 @@ ROOT = Path(__file__).resolve().parents[1]
 MANUALS = (
     "README.md", "docs/INSTALL.md", "docs/OPERATIONS.md",
     "docs/RECOVERY.md", "docs/CONFIGURATION.md", "docs/TROUBLESHOOTING.md",
-    "docs/SECURITY.md", "docs/HOST-ACCEPTANCE.md",
+    "docs/SECURITY.md", "development/acceptance/HOST-ACCEPTANCE.md",
 )
 
 
 def active_manual(name: str) -> str:
     text = (ROOT / name).read_text(encoding="utf-8")
-    if name == "docs/HOST-ACCEPTANCE.md":
+    if name == "development/acceptance/HOST-ACCEPTANCE.md":
         # Historical acceptance transcripts are evidence, not current commands.
         text = text.split("## Acceptance record\n", 1)[1]
     return text
@@ -75,7 +75,7 @@ class AdministratorDocumentationTests(unittest.TestCase):
 
     def test_documented_activation_uses_separate_guarded_alternatives(self) -> None:
         protected = {operations.AUTOMATION_TARGET, *operations.TIMER_UNITS}
-        for name in ("docs/INSTALL.md", "docs/OPERATIONS.md", "docs/HOST-ACCEPTANCE.md"):
+        for name in ("docs/INSTALL.md", "docs/OPERATIONS.md", "development/acceptance/HOST-ACCEPTANCE.md"):
             with self.subTest(manual=name):
                 blocks = re.findall(r"```bash\n(.*?)```", active_manual(name), re.DOTALL)
                 guide_blocks, enable_blocks = [], []

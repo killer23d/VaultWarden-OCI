@@ -1,6 +1,8 @@
 # Install VaultWarden-OCI
 
-This is the **first-time, interactive installation** guide. The installer handles Docker, Caddy, CrowdSec, SOPS, Age, and other dependencies. You do not need to configure those components by hand. SOPS metadata inspection uses Ubuntu’s native `python3-yaml` package, installed and verified by setup.
+This is the **first-time, interactive installation** guide. Follow Steps 1–4
+and the installed first-start guide. Steps 5–7 are advanced equivalents; do
+not repeat them after completing the guided workflow. The installer handles Docker, Caddy, CrowdSec, SOPS, Age, and other dependencies. You do not need to configure those components by hand. SOPS metadata inspection uses Ubuntu’s native `python3-yaml` package, installed and verified by setup.
 
 ## 1. Prepare the server and accounts
 
@@ -42,7 +44,7 @@ See [Security](SECURITY.md) and, for OCI, [the private access guide](OCI-CLOUD-S
 
 Create **two separate Cloudflare user API tokens** using [Cloudflare tokens](CLOUDFLARE-TOKENS.md):
 
-- `cloudflare_api_token` — Zone / Zone / Read and Zone / DNS / Edit on your zone; used for Caddy certificate challenges **and DNS updates**.
+- `cloudflare_dns_token` — Zone / Zone / Read and Zone / DNS / Edit on your zone; used for Caddy certificate challenges **and DNS updates**.
 - `cloudflare_remediation_token` — separate, broader CrowdSec Worker token; required for the standard first-run security setup.
 
 The appliance discovers Cloudflare Zone ID and Account ID itself. It also generates its local CrowdSec bouncer credential; you do not need to supply those.
@@ -51,33 +53,47 @@ Prepare an authenticated SMTP account. Use `starttls` for a provider's port 587 
 
 ## 3. Download the correct code and identify the disk
 
-**Source selection matters.** The branch command below is for the
-currently reviewed **development** codebase; a successful clone of a
-moving branch does **not** establish a production-ready software
-release. For a real site, select the separately **approved immutable
-release tag/commit**, verify its exact source SHA and `versions.toml`
-component digests, and only then install. Do not assume that the
-repository's default branch or a `--use-latest` dependency override
-is an approved application release. See [the software release
-workflow](DEVELOPMENT.md#software-release-readiness-versus-site-deployment).
+**Source selection matters.** Install only from a separately approved immutable
+release tag or reviewed commit. Do not use the moving default branch or a
+`--use-latest` dependency override as an approved release.
 
-
-
-In the Ubuntu terminal:
+Before installing the appliance, bring the fresh Ubuntu host's security
+packages up to date. In its terminal, refresh the signed package indexes and
+review the simulated transaction:
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y git
-git clone --branch v3 --single-branch https://github.com/killer23d/VaultWarden-OCI.git
-cd VaultWarden-OCI
+sudo apt-get -s --with-new-pkgs --no-remove upgrade
 ```
 
-Use this moving branch only for disposable development evaluation. Before running setup, select the exact reviewed commit, verify its SHA and clean checkout, and inspect `versions.toml`; do not assume the branch tip is authorized. The preserved baseline and default branch are different development histories.
+If the preview is appropriate for this server, apply the reviewed Ubuntu
+updates (including new dependencies, such as kernel packages, without package removal) separately with `sudo apt-get --with-new-pkgs --no-remove upgrade`. Do not continue after a
+failed or interrupted package operation. Review security updates, held-back
+packages and any reboot-required notice. On Ubuntu Pro-capable hosts,
+`sudo pro security-status` can help identify remaining security updates,
+including ESM coverage; do not assume an unavailable ESM update is fixed or
+automatically attach a subscription. Follow Ubuntu's supported maintenance
+guidance for kernel or held-back updates. Check whether Ubuntu requests a reboot:
 
-**For a separately approved immutable software release, use the following
-*alternative* clone instead of the development-branch example above**
-(replace the placeholder with an actual project release tag that has been
-reviewed and published):
+```bash
+if [ -f /var/run/reboot-required ]; then
+    echo 'Reboot required'
+else
+    echo 'No reboot required'
+fi
+```
+
+If required, run `sudo reboot`, reconnect, and repeat the update review before installing VaultWarden-OCI. A fresh cloud image is not necessarily fully patched. Do not install over a failed package transaction. You do not need to patch individual container packages or Go libraries.
+
+In the Ubuntu terminal, install Git and CA certificates:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git ca-certificates
+```
+
+**Select the immutable software release**
+(replace the placeholder with the actual reviewed and published release tag):
 
 ```bash
 git clone --branch '<APPROVED_RELEASE_TAG>' --single-branch \
@@ -89,8 +105,16 @@ git status --porcelain
 
 Verify the resulting commit against the approved release record before
 running `setup.sh`. A blank status output means the checkout is clean,
-**not** that the candidate passed host acceptance. There is no approved
-stable tag implied by the placeholder. If an approved commit rather than a tag was supplied, clone the repository without the moving-branch shortcut, run `git checkout --detach '<APPROVED_COMMIT_SHA>'`, and compare `git rev-parse HEAD` to that full approved SHA. Do not run setup if the identity or version pins differ.
+**not** that the candidate passed host acceptance. Check the exact pins in
+`versions.toml`. For a reviewed commit rather than a tag, clone the
+repository, run `git checkout --detach '<APPROVED_COMMIT_SHA>'`, and compare
+`git rev-parse HEAD` to that full approved SHA. Do not run setup if the
+identity or version pins differ. The first stable release has no supported
+in-place public upgrade predecessor. Use a fresh installation and the
+documented recovery procedure only for a compatible, independently verified
+archive. Older development archives with the previous DNS secret schema
+require their matching recovery implementation; direct restoration into this
+candidate is not qualified.
 
 Inspect storage **without changing it**:
 
@@ -143,6 +167,12 @@ Setup may finish successfully while the **vault is still stopped**. Continue wit
 sudo vwctl guide setup
 ```
 
+**Expected result:** this shows the next readiness step and asks for
+consent before a change. If it displays HOLD or FAIL, follow the named
+action; do not enable automatic jobs until the guide permits it.
+After a healthy first start, review the backup and recovery checklist in
+[Recovery](RECOVERY.md).
+
 Use one exclusive administrator session. The guide reads current state rather than maintaining a second workflow database. It never generates a replacement offline identity. On an already activated appliance it only reviews readiness. Before first-run mutations it verifies dedicated storage, the recovery guard boundary and inactive/disabled schedules. An uncertain or inconsistent state stops with HOLD.
 
 The guide uses the existing validated credential editors. If a single exact protected transient setup identity remains, it offers verified kit export using that identity and cleanup only after explicit SAVED acknowledgment. If no transient copy remains, it asks for administrator confirmation of offline identity and encrypted-kit custody. This is an acknowledgment, not independent evidence of off-host storage. A real SMTP test and administrator mailbox acknowledgment are separate steps. It verifies CrowdSec and origin policy, then offers manual or explicit opt-in API-assisted Worker Fail Open confirmation without restarting an active Worker. After supported first start, it checks Doctor and trusted loopback HTTPS; if ACME is still pending, resume once TLS is available without restarting the healthy stack.
@@ -162,13 +192,13 @@ sudo vwctl secrets edit
 
 | Encrypted SOPS field | First-install requirement |
 | --- | --- |
-| `cloudflare_api_token` | Required for DNS/certificates |
+| `cloudflare_dns_token` | Required for DNS/certificates |
 | `cloudflare_remediation_token` | Required for standard CrowdSec Worker setup |
 | `smtp_username`, `smtp_password` | Required for authenticated SMTP |
 | `vaultwarden_admin_token`, `admin_basic_auth_password` | Generated; normally keep unchanged |
 | `email_api_token` | Only if enabling optional HTTPS failure alerts |
 
-Only edit with the supported commands; do not paste secrets into the non-secret TOML file or shell arguments. A successful config/secrets editor may offer a restart if the stack is already running.
+Keep all credential values double-quoted as shown in [Configuration](CONFIGURATION.md#editing-and-applying-changes). Only edit with the supported commands; do not paste secrets into the non-secret TOML file or shell arguments. A successful config/secrets editor may offer a restart if the stack is already running.
 
 ## 6. Validate and activate security
 
@@ -228,9 +258,9 @@ sudo vwctl doctor --json
 
 `start` brings up the app and its protected runtime. **Only after start**, `dns update` writes the server's public IPv4 to the **existing** proxied A record if different; Cloudflare is read back to verify it. The first `backup` creates and verifies an encrypted `.vwrec` application recovery point, which is **not** your credential recovery-kit ZIP.
 
-`doctor --json` is the post-start acceptance check. **Any `FAIL` must be fixed before continuing.** A `WARN` for unconfigured offsite/rclone recovery is expected until offsite backups are configured.
+`doctor --json` is the post-start diagnostic check. **Any `FAIL` must be fixed before continuing.** A `WARN` for unconfigured offsite/rclone recovery is expected until offsite backups are configured.
 
-**Acceptance host or existing live hostname:** The command sequence above
+**Testing or replacing an existing live hostname:** The command sequence above
 describes an **authorized production cutover**; it is not permission to
 repoint an existing proxied A record while validating a second origin.
 On an isolated test host, run `sudo vwctl start`, `sudo vwctl backup`
@@ -240,7 +270,7 @@ loopback resolution, then publish DNS only in a separately approved
 cutover. **Container health does not prove TLS readiness:** Docker Compose
 `--wait` and Caddy's container health check can complete while Caddy is
 still obtaining its first ACME DNS-01 certificate. Immediately after a
-fresh authorized start, run the bounded read-only acceptance probe from
+fresh authorized start, run the bounded read-only HTTPS diagnostic from
 the exact reviewed source checkout (not from an unverified moving branch):
 
 ```bash
@@ -261,7 +291,7 @@ packet denial; confirm that boundary from an independent external source.
 A local verified backup typically moves `recovery.local`
 from WARN to PASS; optional `recovery.offsite` and `recovery.rclone`
 can remain WARN if remote publication is deliberately disabled.
-Keep automation disabled until its own acceptance gate is complete.
+Keep automation disabled until the prerequisites for scheduling are verified.
 
 **Only after** the first backup succeeds, Doctor has no `FAIL`, trusted local HTTPS and all applicable activation prerequisites are verified, and you explicitly authorize recurring DNS synchronization that may change public traffic, enable persistent schedules:
 

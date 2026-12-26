@@ -278,7 +278,7 @@ class SchedulerAndHostTests(unittest.TestCase):
 
             def runner(argv, **_kwargs):
                 calls.append(tuple(argv))
-                return command(argv)
+                return command(argv, stdout="0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n" if "-s" in argv else "")
 
             with (
                 mock.patch.object(update_appliance.os, "geteuid", return_value=0),
@@ -294,7 +294,7 @@ class SchedulerAndHostTests(unittest.TestCase):
             self.assertEqual(result, verified)
             self.assertFalse(reboot)
             self.assertIn(("apt-get", "update"), calls)
-            self.assertIn(("apt-get", "-y", "upgrade"), calls)
+            self.assertIn(("apt-get", "-y", "--with-new-pkgs", "--no-remove", "upgrade"), calls)
             self.assertFalse(any("reboot" in item for call in calls for item in call))
 
     def test_noninteractive_poststart_failure_never_silently_restores_data(self) -> None:

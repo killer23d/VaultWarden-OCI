@@ -1,5 +1,32 @@
 # AGENTS.md — VaultWarden-OCI repository map
 
+## Current release objective
+
+Prepare the first public stable release (0.1.0) from
+`release/0.1.0-preparation`. The bounded changes are developed on
+`release/0.1.0-refinement`; integrate, tag, publish or deploy only after
+separate final authorization. The starting source was
+`ea342cdef0cbf035c7c798c9069049fa52fe96d9`. The release is fresh-install
+only: `release-predecessors.json` is intentionally empty. Never promote an
+unsupported development update or rewrite a historical archive.
+
+Stage J corrective development (J2B3B) is closed PASS_SCOPED at
+`1f307bbb6f8a5c55d7b62ddc6d60fa50c0eb4108`. Native ARM64 corrective
+qualification (J2B3C) is PASS_SCOPED; the [final closure record](development/reports/RELEASE-REFINEMENT.md#j2c--j2d-final-readiness-disposition-2026-12-26)
+records the verified scope and outstanding publication gates. Integration
+into v3 is separately authorized; publication and production deployment
+remain separate decisions. Do not treat a passing Doctor or zero findings
+in one image as universal security clearance.
+
+Qualification is scoped, not universal. Read
+[RS-03 qualification](development/acceptance/RS03-RELEASE-QUALIFICATION.md)
+and the current refinement review. Earlier native results remain historical;
+no repeat of unchanged acceptance is required merely to create evidence.
+ARM64 native OCI qualification is mandatory; AMD64 CI/build coverage is
+supplementary. Preserve native AMD64, credential, recovery, security and
+provider limitations. Do not use protected acceptance or production hosts
+for candidate mutation.
+
 ## Start here
 
 VaultWarden-OCI is a fresh-install Vaultwarden appliance for a small team of roughly 10 users, operated by a junior administrator on Ubuntu 24.04 LTS Noble or Ubuntu 26.04 LTS Resolute. `amd64` and `arm64` are supported targets. The runtime is cloud-provider neutral, with Cloudflare as the supported public-edge model.
@@ -9,16 +36,23 @@ The product was developed greenfield using an earlier implementation only as a s
 For each task, use this order of authority:
 
 1. explicit human instructions for the current task;
-2. `docs/PROJECT-BOUNDARY.md` and `docs/DECISIONS.md` as the durable product/implementation contract;
+2. `development/PROJECT-BOUNDARY.md` and `development/DECISIONS.md` as the durable product/implementation contract;
 3. the administrator manuals (`README.md`, `docs/INSTALL.md`, `docs/CONFIGURATION.md`, `docs/OPERATIONS.md`, `docs/RECOVERY.md`, `docs/TROUBLESHOOTING.md`, `docs/SECURITY.md`, and `docs/CLOUDFLARE-TOKENS.md`);
 4. this file as the repository map;
 5. historical material only as evidence/rationale unless the human explicitly promotes it for the task.
 
-`reports/TEST-STRATEGY.md` is the current supporting validation policy. [The consolidated historical infrastructure and host acceptance record](docs/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md) record **historical results, not a second product authority**. Obsolete workstream prompt archives do not belong in the normal repository surface.
+`development/reports/TEST-STRATEGY.md` is the current supporting validation policy. [The consolidated historical infrastructure and host acceptance record](development/acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md) records **historical results, not a second product authority**. Obsolete workstream prompt archives do not belong in the normal repository surface.
+
+## Maintenance and security policy
+
+- Design for unattended normal operation and a junior administrator. Routine human maintenance is weekly Ubuntu package updates, a deliberate reboot when required, supported application/container updates through the existing guide, and supported Ubuntu LTS transitions when necessary. Do not promise untested LTS transitions.
+- Prefer official upstream images and supported fixes. Project maintainers own component pins, custom Caddy dependencies, architecture builds and CI security qualification; administrators do not maintain upstream libraries or reconcile CVEs.
+- Assess material applicable security risks, available supported fixes, exposure and residual limitations. Zero scanner findings is not a release requirement. Do not fork upstream images merely to eliminate scanner rows, suppress findings, or waive unresolved material release risks.
+- Reuse existing update, host-maintenance, dashboard and recovery owners. Automate checks and actionable reporting; retain deliberate approval for application changes and reboots. No resident vulnerability scanner or mandatory Ubuntu Pro enrollment. Host maintenance simulates and applies `apt-get --with-new-pkgs --no-remove upgrade` with matching semantics, fresh guarded simulation, no removals and no automatic reboot. Setup only advises.
 
 ## Product invariants
 
-- Supported hosts are Ubuntu 24.04 LTS Noble and Ubuntu 26.04 LTS Resolute on `amd64` and `arm64`. Ubuntu 24.04 retains its earlier real-host baseline. Ubuntu 26.04 ARM64 now has **documented disposable OCI host acceptance**: frozen rc.11 A0–C1/B2 and corrected rc.12 D1R/D2. This does not imply 26.04 AMD64 real-host acceptance or an authorized production deployment. Read [the archived scope-specific evidence](docs/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md) before planning more gates.
+- Supported hosts are Ubuntu 24.04 LTS Noble and Ubuntu 26.04 LTS Resolute on `amd64` and `arm64`. Ubuntu 24.04 retains its earlier scoped real-host baseline. Ubuntu 26.04 ARM64 has historical disposable OCI qualification, most recently rc.34 and rc.35 for the scopes recorded above. It does not imply equivalent qualification of this candidate, 26.04 AMD64 real-host coverage or production approval.
 - Production persistent application state must live on a dedicated storage filesystem/volume. A root-only host is not a supported production install.
 - The normal first-run human path is `setup.sh`: validate host/storage, install dependencies and the appliance, prepopulate config from operator inputs, assist secrets/recovery custody, then leave an explicit config/secrets -> start path.
 - `setup.sh` supports interactive mode, `--auto`, and an independent explicit `--use-latest` override. Terminal-driven `--auto` may generate the separate offline Age identity only when no `--offline-recipient` was supplied, keep that private identity only in root-owned volatile storage, and require verified recovery-kit handoff before deleting it. Fully headless `--auto` requires an existing public `--offline-recipient`. An explicitly supplied recipient is authoritative and must never be silently replaced. Frontend custody decisions must use the same authoritative CLI grammar/parser as the installer rather than ad-hoc raw-token inspection.
@@ -27,9 +61,10 @@ For each task, use this order of authority:
 - Retain useful color-coded/AMTM-style interaction conventions from the earlier product as the visual/interaction reference.
 - Native supported Python standard-library-first owns structured config/state/validation/update/recovery logic. Bash remains thin bootstrap/UI/host glue where materially simpler.
 - One operator-editable non-secret authority under `/etc/vaultwarden-oci`, one encrypted SOPS secret document, and one source-controlled exact version manifest.
+- Credential values are presented double-quoted through the supported SOPS plaintext editor; never reserialize ciphertext or SOPS metadata. The canonical DNS credential is `cloudflare_dns_token` for certificate DNS-01 and DNS synchronization; keep `cloudflare_remediation_token` separate. Reject mixed names and do not create broad compatibility readers. A stopped, authorized disposable development host can rename the legacy key through the validated editor as documented.
 - SOPS + Age remains the secret mechanism. The operational Age private key is root-only. The separate offline recovery private identity is never persistent server state; it normally stays off-host and may exist on the appliance only transiently in root-only volatile storage during the supported first-run recovery-kit handoff.
 - A password-protected recovery-kit ZIP is a separate credential-handoff artifact from the normal encrypted `.vwrec` application recovery point.
-- Caddy remains an exact-pinned xcaddy custom build with Cloudflare DNS, Cloudflare trusted-proxy/real-client-IP support, combined Cloudflare IP ranges, and Caddy rate limiting.
+- Caddy remains an exact-pinned xcaddy custom build. Reviewed same-module security replacements in versions.toml must participate in the frozen build identity and be verified in actual linked build metadata on both target architectures. Exact runtime Alpine security package corrections, if required, must use a supported signed repository, be included in frozen Caddy image identity, and be tested on both architectures. Keep Cloudflare DNS, Cloudflare trusted-proxy/real-client-IP support, combined Cloudflare IP ranges, and Caddy rate limiting.
 - Caddy's Cloudflare trusted-proxy module owns real-client-IP trust. Do not also generate a static trusted-proxy CIDR block in Caddy.
 - Host-level Cloudflare-only origin protection is separate: keep one small fail-closed Docker `DOCKER-USER` path allowing published HTTPS only from validated Cloudflare ranges.
 - CrowdSec detects Caddy, Vaultwarden, SSH/Linux, and kernel/firewall abuse. Proxied real-client web decisions are remediated through Cloudflare. A separate nftables firewall bouncer may enforce broad/community decisions on host `INPUT` only; it must never claim Docker `FORWARD` or `DOCKER-USER` ownership.
@@ -40,7 +75,7 @@ For each task, use this order of authority:
 - Restore retains explicit noninteractive CLI forms and also has a guided local/remote picker for humans.
 - Recovery-kit ZIP: AES-256, passphrase entered/confirmed interactively, independent of stored credentials, never argv/env/file/email, fully verified before email is attempted.
 - Application updates are operator-driven: discover a stable project release, stage/download/build before downtime, verify a pre-update recovery point, activate an immutable release, health-gate it, and roll back coherently when safe. Automatic checking/notification is supported; unattended apply is not the default.
-- Direct source-layout update compatibility is guaranteed only from the explicitly tested supported predecessor release. The public updater does not offer arbitrary intermediate-release selection; do not promise undocumented incremental hops. Older unsupported development snapshots require a fresh supported install/recovery path unless a specific transition is deliberately implemented.
+- Direct source-layout update compatibility is guaranteed only from the explicitly tested supported predecessor release. The public updater does not offer arbitrary intermediate-release selection; do not promise undocumented incremental hops. Older unsupported development snapshots require a separate compatible recovery procedure using the matching reviewed implementation; no direct historical-archive compatibility is promised.
 - General Ubuntu package maintenance is separate from application updates. A deliberately implemented/tested supported-predecessor transition may install only a narrowly required appliance host dependency after candidate prevalidation and verified recovery; that dependency is forward-only host state outside `.vwrec` rollback. Application rollback must leave the predecessor healthy with approved security ownership and the same target retryable without destructive package cleanup. This exception never authorizes a general Ubuntu upgrade, kernel change, or reboot. Never auto-reboot.
 - Normal product surfaces are release-neutral. Do not introduce product-generation, branch-stage, preview, or implementation-stage names into runtime/docs/file names. Genuine technical schema/archive/release version values remain valid compatibility identifiers.
 
@@ -52,7 +87,22 @@ Use Bash only for the smallest bootstrap, interactive operator UI, host/containe
 
 `vwctl` is the mutation/implementation authority. `dashboard.sh` and `setup.sh` may orchestrate or present supported human workflows, but they must call into the same authoritative implementation rather than reimplementing state mutations. `vaultwarden_oci/setup_frontend.py` owns only the first-run human custody wrapper; the install parser and installation mutations remain in `setup.py` and existing owners.
 
+`secrets.py` owns validated credentials and the SOPS plaintext editor callback;
+`runtime.py` owns the generated Compose/Caddy paths and read-only managed
+locations; recovery and install owners supply their authoritative paths.
+Dashboard routes both configuration and recovery menus to `vwctl config locations`.
+No file browser, decryption, provider read, or arbitrary path input belongs there.
+
 The installed operator-editable non-secret config authority is `/etc/vaultwarden-oci/config.toml`; the source-controlled version authority is `versions.toml`. `email-providers.toml` is immutable release metadata, not a second operator-editable config authority.
+The manifest determines exact runtime image tags/digests and plugin refs;
+SOPS's exact binary checksums belong to the existing installer owner.
+Host dependencies use signed Ubuntu/Docker/CrowdSec package repositories and
+maintained OS updates, not a blanket apt freeze. Record actual installed
+versions per OS/architecture at qualification; do not mistake upstream tags
+or builder image environment metadata for the custom binary's linked
+dependency versions. Validate Caddy build-info and security exposure on both
+architectures. Do not claim post-quantum recovery support without an explicit
+design and interoperability qualification.
 
 ## Design discipline
 
@@ -62,7 +112,14 @@ Do not recreate earlier Make orchestration, Postfix/local MTA, backup tiers, bro
 
 ## Testing and working rules
 
-Use three permanent validation layers: focused unit tests, small integration tests, and disposable real-host release acceptance. Continue native-Python/OS-sensitive CI for both supported Ubuntu LTS targets. **Ubuntu 26.04 ARM64 was accepted on actual OCI disposable hosts on 2026-10-30/31**, but only the specific rc.11 operational/recovery and rc.12 corrected-installer/recovery-UX gates in [the historical evidence](docs/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md) may be called PASS. Ubuntu 26.04 AMD64 real-host and production cutover remain `NOT RUN`. Test security, availability, recoverability, and operator truthfulness rather than private source structure.
+Use three permanent validation layers: focused unit tests, small integration tests, and disposable real-host release acceptance. Continue native-Python/OS-sensitive CI for both supported Ubuntu LTS targets. Historical rc.11/rc.12 and later host evidence is limited to the scope in
+[the qualification records](development/acceptance/RS03-RELEASE-QUALIFICATION.md).
+For changed dependency builds and credential schema, require exact-source
+fresh installation, startup, DNS-01, DDNS, application functions including
+client compatibility, security integrations, backup and independent restore
+verification, plus applicable update/rollback refusal. Keep historical scope
+distinct from newly observed evidence. Ubuntu 26.04 AMD64 real-host and
+production cutover remain `NOT RUN`. Test security, availability, recoverability, and operator truthfulness rather than private source structure.
 
 Before editing, confirm the current branch/head and inspect the existing owner of the behavior. Keep changes bounded to the assigned task. Preserve secret redaction, fail-closed security boundaries, truthful success/failure reporting, and recoverability.
 

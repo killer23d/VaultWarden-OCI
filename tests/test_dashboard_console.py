@@ -200,6 +200,21 @@ class DashboardEvidenceTests(unittest.TestCase):
                 self.assertNotIn("not required", output.getvalue().lower())
                 self.assertNotIn("OPERATIONAL", output.getvalue())
 
+    def test_routine_maintenance_and_fresh_update_guidance(self) -> None:
+        for state, stale, available, error, expect in (
+            ("current", False, True, None, True),
+            ("stale", True, True, None, False),
+            ("current", False, False, None, False),
+            ("current", False, True, "failed", False),
+        ):
+            payload = status_fixture()
+            payload["update"].update(check_state=state, check_stale=stale, available=available, error=error)
+            output = io.StringIO()
+            with self.subTest(state=state, available=available, error=error), redirect_stdout(output):
+                dashboard.draw_status(payload)
+            self.assertIn("weekly Ubuntu package maintenance", output.getvalue())
+            self.assertEqual("review the supported project release with sudo vwctl guide update" in output.getvalue(), expect)
+
     def test_unavailable_launcher_becomes_unavailable_evidence(self) -> None:
         with mock.patch.object(dashboard, "_run", side_effect=FileNotFoundError("launcher missing")):
             payload = dashboard._status()
