@@ -598,6 +598,15 @@ def _parser() -> argparse.ArgumentParser:
     logs.add_argument("--tail", type=int, default=200)
     doctor = commands.add_parser("doctor")
     doctor.add_argument("--json", action="store_true")
+    diagnose = commands.add_parser(
+        "diagnose", help="read-only Quick, Complete or subsystem operator diagnostics"
+    )
+    diagnose.add_argument("--mode", choices=("quick", "complete"))
+    diagnose.add_argument(
+        "--subsystem",
+        choices=("website", "application", "storage", "backup", "email", "automation", "update"),
+    )
+    diagnose.add_argument("--json", action="store_true", help="stable structured diagnostic report")
 
     backup = commands.add_parser("backup", help="create and verify one encrypted .vwrec recovery point")
     backup.add_argument("--remote", help="override configured rclone REMOTE:folder for this backup only")
@@ -1133,6 +1142,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"[{check.status}] {check.check_id}: {check.message}")
             print(f"Overall: {payload['overall']}")
         return 1 if payload["overall"] == "FAIL" else 0
+    if args.command == "diagnose":
+        from . import diagnostics
+
+        return diagnostics.command(
+            mode=args.mode,
+            subsystem=args.subsystem,
+            machine=args.json,
+        )
     return 2
 
 
