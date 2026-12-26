@@ -67,5 +67,5 @@ or permission to deploy.
 Detailed qualification, inherited evidence and remaining coverage are recorded
 in [maintainer acceptance evidence](development/acceptance/RS03-RELEASE-QUALIFICATION.md).
 
-See [Install](docs/INSTALL.md), [Operations](docs/OPERATIONS.md),
-[Recovery](docs/RECOVERY.md) and [Security](docs/SECURITY.md).
+See [Installation](docs/runbooks/02-INSTALLATION.md), [Operations](docs/runbooks/03-OPERATIONS.md),
+[Disaster recovery](docs/runbooks/06-DISASTER-RECOVERY.md) and [Security](docs/reference/SECURITY.md).

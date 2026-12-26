@@ -2,12 +2,12 @@
 
 ## Current release objective
 
-Prepare the first public stable release (0.1.0) from
-`release/0.1.0-preparation`. The bounded changes are developed on
-`release/0.1.0-refinement`; integrate, tag, publish or deploy only after
-separate final authorization. The starting source was
-`ea342cdef0cbf035c7c798c9069049fa52fe96d9`. The release is fresh-install
-only: `release-predecessors.json` is intentionally empty. Never promote an
+Prepare the first public stable release (0.1.0). The software refinement
+was squash-integrated into the development branch at
+`30c501e654fa6341f960955c359de40bf556c459`. Documentation refinement is
+bounded to the documentation branch; integration, tagging, publication or
+deployment require separate authorization. The release is fresh-install only:
+`release-predecessors.json` is intentionally empty. Never promote an
 unsupported development update or rewrite a historical archive.
 
 Stage J corrective development (J2B3B) is closed PASS_SCOPED at
@@ -37,7 +37,7 @@ For each task, use this order of authority:
 
 1. explicit human instructions for the current task;
 2. `development/PROJECT-BOUNDARY.md` and `development/DECISIONS.md` as the durable product/implementation contract;
-3. the administrator manuals (`README.md`, `docs/INSTALL.md`, `docs/CONFIGURATION.md`, `docs/OPERATIONS.md`, `docs/RECOVERY.md`, `docs/TROUBLESHOOTING.md`, `docs/SECURITY.md`, and `docs/CLOUDFLARE-TOKENS.md`);
+3. current implementation, CLI parsers, schema, tests and acceptance evidence; then the administrator manuals in `docs/runbooks/` and `docs/reference/`;
 4. this file as the repository map;
 5. historical material only as evidence/rationale unless the human explicitly promotes it for the task.
 
@@ -126,3 +126,19 @@ Before editing, confirm the current branch/head and inspect the existing owner o
 For setup/custody changes, test both terminal-driven and fully headless `--auto`, explicit-recipient preservation in supported CLI forms, failure before storage mutation when headless custody is missing, and transient-key cleanup only after successful handoff.
 
 Run validation proportional to the change and report exactly what ran and what did not. Never claim host, architecture, provider, CI, destructive, or release validation that was not actually performed.
+## Administrator documentation
+
+Use the task-oriented [runbooks](README.md#get-started) as the primary
+junior administrator workflow and the reference documents for technical
+detail. Preserve legacy entry points as navigation, not duplicate manuals.
+Keep an immutable implementation-grounded verification record under
+`development/documentation/`: inspect the actual command owners, parser,
+schema, service definitions, and relevant tests before changing instruction
+text. Verify external-provider instructions against current authoritative
+sources; label unverified external steps. Each runbook must identify its
+starting conditions, execution location, consequential confirmation,
+expected result, safe failure path and completion criteria. Validate
+commands, internal links and anchors, source artifact inclusion and
+administrator journeys after changes. Never invent unsupported commands,
+prompts, paths, guarantees or successful output. Keep deployment and
+publication approval separate.

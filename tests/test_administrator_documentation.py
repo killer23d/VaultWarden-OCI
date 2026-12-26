@@ -2,21 +2,26 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import io
 import re
 import shlex
+import subprocess
+import tomllib
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from vaultwarden_oci import automation, cli, operations, recovery_ux, update_cli
+from vaultwarden_oci import automation, cli, install, operations, operator_settings, recovery_ux, runtime, setup, update_cli
 
 ROOT = Path(__file__).resolve().parents[1]
 MANUALS = (
     "README.md", "docs/INSTALL.md", "docs/OPERATIONS.md",
     "docs/RECOVERY.md", "docs/CONFIGURATION.md", "docs/TROUBLESHOOTING.md",
     "docs/SECURITY.md", "development/acceptance/HOST-ACCEPTANCE.md",
+    *(str(path.relative_to(ROOT)) for folder in ("runbooks", "reference")
+      for path in sorted((ROOT / "docs" / folder).glob("*.md"))),
 )
 
 
@@ -59,14 +64,14 @@ class AdministratorDocumentationTests(unittest.TestCase):
     def test_documented_guide_topics_cover_parser_choices(self) -> None:
         guide = children(cli._parser())["guide"]
         expected = set(next(action.choices for action in guide._actions if action.dest == "workflow"))
-        manual = (ROOT / "docs/OPERATIONS.md").read_text(encoding="utf-8")
+        manual = (ROOT / "docs/reference/COMMANDS.md").read_text(encoding="utf-8")
         documented = set(re.findall(r"\bsudo vwctl guide ([a-z][a-z-]*)", manual))
         self.assertEqual(expected, documented)
         for topic in documented:
             self.assertEqual(cli._parser().parse_args(["guide", topic]).workflow, topic)
 
     def test_primary_install_does_not_select_preserved_baseline(self) -> None:
-        for name in ("README.md", "docs/INSTALL.md"):
+        for name in ("README.md", "docs/runbooks/02-INSTALLATION.md"):
             manual = (ROOT / name).read_text(encoding="utf-8")
             self.assertNotIn("git clone --branch " + "v" + "2", manual)
             self.assertIn("immutable", manual)
@@ -75,7 +80,7 @@ class AdministratorDocumentationTests(unittest.TestCase):
 
     def test_documented_activation_uses_separate_guarded_alternatives(self) -> None:
         protected = {operations.AUTOMATION_TARGET, *operations.TIMER_UNITS}
-        for name in ("docs/INSTALL.md", "docs/OPERATIONS.md", "development/acceptance/HOST-ACCEPTANCE.md"):
+        for name in MANUALS:
             with self.subTest(manual=name):
                 blocks = re.findall(r"```bash\n(.*?)```", active_manual(name), re.DOTALL)
                 guide_blocks, enable_blocks = [], []
@@ -104,9 +109,82 @@ class AdministratorDocumentationTests(unittest.TestCase):
                         # A copyable advanced activation example must not also
                         # dispatch apt, DNS, another activation or other work.
                         self.assertEqual(len([command for command in commands if command]), 1)
-                self.assertTrue(guide_blocks)
-                self.assertTrue(enable_blocks)
+                if name in ("docs/runbooks/02-INSTALLATION.md", "development/acceptance/HOST-ACCEPTANCE.md"):
+                    self.assertTrue(guide_blocks)
+                    self.assertTrue(enable_blocks)
                 self.assertTrue(set(guide_blocks).isdisjoint(enable_blocks))
+
+    def test_fenced_examples_parse_without_execution(self) -> None:
+        import yaml
+
+        for name in MANUALS:
+            if name.startswith("development/"):
+                continue
+            for language, block in re.findall(r"^```(\w*)\n(.*?)^```$", active_manual(name), re.M | re.S):
+                with self.subTest(manual=name, language=language, block=block[:100]):
+                    if language == "toml":
+                        tomllib.loads(block)
+                    elif language == "yaml":
+                        yaml.safe_load(block)
+                    elif language == "bash":
+                        subprocess.run(["bash", "-n"], input=block, text=True, check=True)
+                        for line in block.replace("\\\n", " ").splitlines():
+                            command = shlex.split(line, comments=True)
+                            if command[:1] == ["sudo"]:
+                                command = command[1:]
+                            if command[:1] == ["./setup.sh"]:
+                                setup._parser(collect_site=True).parse_args(command[1:])
+                            if command[:1] != ["vwctl"]:
+                                continue
+                            args = command[1:]
+                            if args[0] in {"restore", "recovery", "recovery-kit"}:
+                                recovery_ux._parser().parse_args(args)
+                            elif args[0] == "update":
+                                update_cli._update_parser().parse_args(args[1:])
+                            elif args[0] == "host-upgrade":
+                                update_cli._host_parser().parse_args(args[1:])
+                            else:
+                                cli._parser().parse_args(args)
+
+    def test_internal_links_and_heading_anchors(self) -> None:
+        def anchors(path):
+            counts = collections.Counter()
+            result = set()
+            for heading in re.findall(r"^#{1,6} (.*)$", path.read_text(encoding="utf-8"), re.M):
+                slug = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+                result.add(slug + (f"-{counts[slug]}" if counts[slug] else ""))
+                counts[slug] += 1
+            return result
+
+        files = [ROOT / "README.md", ROOT / "RELEASE-NOTES.md", ROOT / "AGENTS.md",
+                 *sorted((ROOT / "docs").rglob("*.md")), *sorted((ROOT / "development").rglob("*.md")),
+                 ROOT / "tests/host-acceptance/README.md"]
+        for path in files:
+            for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
+                if target.startswith(("https://", "http://", "mailto:")):
+                    continue
+                filename, _, anchor = target.partition("#")
+                resolved = (path.parent / filename).resolve() if filename else path
+                with self.subTest(manual=path.relative_to(ROOT), target=target):
+                    self.assertTrue(resolved.is_relative_to(ROOT))
+                    self.assertTrue(resolved.exists())
+                    if anchor and resolved.suffix == ".md":
+                        self.assertIn(anchor, anchors(resolved))
+
+    def test_reference_vaultwarden_catalog_defaults_and_ranges(self) -> None:
+        manual = active_manual("docs/reference/CONFIGURATION.md")
+        for setting in operator_settings.VAULTWARDEN_SETTINGS:
+            default = ('true' if setting.default else 'false') if setting.kind == "bool" else (
+                f'"{setting.default}"' if setting.kind == "string" else str(setting.default))
+            allowed = ("true / false" if setting.kind == "bool" else
+                       f"{setting.minimum}–{setting.maximum}" if setting.kind == "int" else
+                       "all, none or comma-separated email list" if setting.name == "org_creation_users"
+                       else "Nonempty string")
+            self.assertIn(f"| `{setting.name}` | `{default}` | {allowed} |", manual)
+        config = tomllib.loads(install.CONFIG_TEMPLATE)
+        # Public fixture key only; no protected identity or real credentials.
+        config["secrets"]["offline_recovery_recipient"] = "age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y"
+        runtime.parse_config(config)
 
 
 if __name__ == "__main__":

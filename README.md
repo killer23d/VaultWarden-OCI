@@ -1,112 +1,51 @@
 # VaultWarden-OCI
 
-VaultWarden-OCI installs [Vaultwarden](https://github.com/dani-garcia/vaultwarden), a self-hosted password manager for a small team, with HTTPS, Cloudflare protection, encrypted recovery, and an administrator dashboard.
+VaultWarden-OCI is a self-hosted Vaultwarden password management appliance for a small team. It brings together HTTPS through Caddy, Cloudflare edge protection, CrowdSec, encrypted recovery and a guided administrator console. Designed for an administrator with basic Ubuntu knowledge, it normally operates unattended after deliberate setup and automation activation.
 
-**Release status:** the first stable release is being prepared; do not deploy an unpublished candidate.
+**Release status:** check [GitHub Releases](https://github.com/killer23d/VaultWarden-OCI/releases) for an immutable published stable release. If none is available, do not install unless validating an explicitly reviewed immutable source commit. The first stable release (0.1.0) supports fresh installation, not in-place updates from earlier development snapshots.
 
-**Supported servers:** Ubuntu 24.04 LTS or 26.04 LTS, `amd64` or `arm64`. Production data requires a separate ext4/xfs disk or filesystem; the boot disk is not a supported fallback. See the [release notes](RELEASE-NOTES.md) for qualification coverage and known limitations.
+## Requirements
 
-## New here? Follow this path
+- Ubuntu 24.04 LTS or 26.04 LTS on ARM64 or AMD64; sudo and Internet access.
+- Dedicated separate ext4/xfs data volume; root-only storage is unsupported.
+- Cloudflare zone, one existing proxied IPv4 A record (no explicit AAAA), separate DNS and remediation tokens.
+- Authenticated SMTP and independent protected recovery custody.
+- For OCI, private SSH and reviewed network access; public HTTPS transport alone is not origin protection.
 
-1. Prepare a fresh Ubuntu server, [apply Ubuntu security updates and reboot if required](docs/INSTALL.md#3-download-the-correct-code-and-identify-the-disk), attach a **separate data disk**, and make sure you know which disk is the boot disk. For OCI, configure and verify **private-only SSH** before deploying; use [the Cloud Shell and private SSH guide](docs/OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md).
-2. In Cloudflare, prepare **one Proxied (orange-cloud) A record** for your vault hostname (and no explicit AAAA record). Create **two separate API tokens** for DNS/certificates and CrowdSec. See [Cloudflare tokens](docs/CLOUDFLARE-TOKENS.md).
-3. Have an authenticated SMTP account ready for invitations and other Vaultwarden emails.
-4. Select the separately approved **immutable release tag or reviewed commit**, with the exact source SHA and component pins confirmed. Follow [Install](docs/INSTALL.md#3-download-the-correct-code-and-identify-the-disk) rather than installing a moving branch. The first stable software release is fresh-install-only; historical development snapshots have no supported in-place upgrade path.
+Supported platform does not mean every OS/architecture combination has identical native qualification. Read [release notes](RELEASE-NOTES.md) before deployment.
 
-5. In the downloaded checkout, run the installer:
+## Get started
 
-   ```bash
-   sudo ./setup.sh install
-   ```
+Begin with the runbooks below. Install from the approved immutable source using the installation runbook, then continue the guided first start with `sudo vwctl guide setup`. Review `sudo vwctl handover` and independently verify public HTTPS, private SSH, direct-origin denial and recovery.
 
-   It asks for the hostname, URL and contact email. See [Install](docs/INSTALL.md) for the full sequence and expected results.
-
-6. Follow setup's prompts to choose/confirm the disk, fill in SMTP and encrypted Cloudflare credentials, and hand off the verified **recovery-kit ZIP**. Keep that ZIP **off the server** and its passphrase separately.
-7. Continue with `sudo vwctl guide setup` **before opening the vault**. The guided first-start path reviews credentials and custody, CrowdSec and current Worker Fail Open, trusted local HTTPS, explicit DNS publication, first verified backup and guarded automation activation. See the [advanced first-start checklist](docs/INSTALL.md#6-validate-and-activate-security). Do not enable scheduling before backup and post-start prerequisites pass.
-8. Review `sudo vwctl handover`, then separately confirm site-specific public HTTPS, non-Cloudflare origin denial and private-only SSH. Establish off-host custody and a disposable restore drill; local readiness is not deployment approval.
-
-**DNS synchronization:** The appliance can keep the **existing Cloudflare-proxied IPv4 A record** in sync when your server's public IP changes. After timers are enabled, its DNS service runs alongside the five-minute health schedule. It never creates DNS records, disables the orange cloud, or updates IPv6.
-
-**Email is not the same as automatic alerts.** Required SMTP settings enable Vaultwarden email and a direct SMTP test. Automatic emails about failed systemd services need an **optional built-in HTTPS notification provider**, its API token and a recipient; SMTP fallback is only for eligible temporary API failures. See [Configuration](docs/CONFIGURATION.md#optional-automatic-failure-alerts).
-
-## Normal operation and occasional maintenance
-
-After deliberate activation, the appliance normally runs unattended. Open the menu or handover when reviewing protection; use the guided operations for occasional maintenance and exception investigation. No automatic application update, Ubuntu upgrade or reboot is implied.
-
-| Task | Command |
+| If you need to… | Runbook |
 | --- | --- |
-| Open the administrator console | `sudo vwctl menu` |
-| Review a sanitized handover | `sudo vwctl handover` |
-| Investigate observed exceptions | `sudo vwctl guide troubleshoot` |
-| Review backup and restore choices | `sudo vwctl guide backup` / `sudo vwctl guide restore` |
-| Choose an available guided operation | `sudo vwctl guide` |
-| Continue first-run installation and safe activation | `sudo vwctl guide setup` |
-| Review security and Worker reboot recovery | `sudo vwctl guide security` |
-| Activate, resume or suspend scheduling | `sudo vwctl guide automation` |
-| Configure and test email routes with separate consent | `sudo vwctl guide notifications` |
-| Review and apply an application update | `sudo vwctl guide update` |
-| Recover a guarded application update | `sudo vwctl guide update-recovery` |
-| Review and separately apply Ubuntu package maintenance | `sudo vwctl guide host-maintenance` |
-| Review before and after an administrator-chosen reboot | `sudo vwctl guide reboot` |
-| Overall status | `sudo vwctl status` |
-| Locate managed files and backups | `sudo vwctl config locations` |
-| Find failed checks | `sudo vwctl doctor --json` |
-| Check Cloudflare DNS | `sudo vwctl dns status` |
-| Preview DNS change (no write) | `sudo vwctl dns update --dry-run` |
-| Test authenticated SMTP | `sudo vwctl notification test --smtp` |
-| Check scheduled jobs | `sudo vwctl timers` |
-| Assess local deployment foundations | `sudo vwctl readiness` |
-| Create an encrypted recovery point | `sudo vwctl backup` |
+| Prepare OCI network, server, storage and private access | [01 — OCI setup](docs/runbooks/01-OCI-SETUP.md) |
+| Install and activate the appliance | [02 — Installation](docs/runbooks/02-INSTALLATION.md) |
+| Check health and perform routine tasks | [03 — Operations](docs/runbooks/03-OPERATIONS.md) |
+| Apply Ubuntu or supported appliance updates, reboot | [04 — Updates](docs/runbooks/04-UPDATES.md) |
+| Configure and verify backups | [05 — Backup](docs/runbooks/05-BACKUP.md) |
+| Recover application state | [06 — Disaster recovery](docs/runbooks/06-DISASTER-RECOVERY.md) |
+| Investigate an exception | [07 — Troubleshooting](docs/runbooks/07-TROUBLESHOOTING.md) |
 
-The console puts actionable exceptions before the routine menus. It uses the
-same operational evidence as `vwctl status --json`; local health does not prove
-off-host recovery custody or external network protection. Existing installed and
-source-checkout `dashboard.sh` launchers remain supported. See
-[the console and available guides](docs/OPERATIONS.md#dashboard) for navigation,
-cancellation, and recovery-required states.
+## Normal maintenance
 
-### Routine maintenance
-
-Once a week, run `sudo vwctl guide host-maintenance` and review the dashboard. The package preview and approved upgrade allow new dependencies but never removals; review held or phased updates separately. Reboot when required using the reboot guide. When an application update is available, run `sudo vwctl guide update` to review and apply the supported project release, including its container images. Upgrade Ubuntu LTS only through a supported, documented transition. You do not need to maintain individual container packages, Go libraries or vulnerability databases. The project maintains component pins; upstream projects maintain their software.
-
-## Backup and disaster-recovery essentials
-
-**The daily backup runs automatically** at 03:15 server-local time (plus up to 15 minutes random delay) after timers are enabled. It always creates a local encrypted `.vwrec` in `/var/lib/vaultwarden-oci/backups/`.
-
-To also send **every scheduled backup offsite**, configure your cloud provider in root's rclone, then select and save the destination:
+Use the dashboard:
 
 ```bash
-sudo rclone config
-sudo vwctl recovery offsite configure
-sudo vwctl backup
-sudo vwctl recovery offsite status
+sudo vwctl menu
 ```
 
-The guided setup lists root's existing rclone remotes, asks for a destination folder, checks access, and requires an explicit ENABLE confirmation. Once configured, **the same daily backup timer** produces and uploads a new encrypted backup, then downloads it and checks SHA-256. A failed upload or remote verification fails the scheduled job; the local recovery point remains intact. If that filename already exists remotely, publication fails without uploading: repeat-name conflicts are never silently treated as a successful backup. Without a saved destination, scheduled backups remain local-only. Optional `local_retention_days` and `remote_retention_days` settings in `[backup]` can prune `.vwrec` files by age after a successful run; both default to `0` (keep indefinitely). For automated configuration, use `sudo vwctl recovery offsite configure --remote 'offsite:Vaultwarden-OCI'`.
+Review health and protection weekly, perform guided Ubuntu maintenance, reboot deliberately when required, and apply supported project releases. Daily local encrypted backups and optional configured offsite copies run after automation is enabled. Application updates are checked but not automatically applied. Maintain separate key/kit and provider custody, and periodically verify recovery material and practice restoring to a disposable host.
 
-A configured rclone credential by itself does not authorize publication. After a restore, review the saved offsite destination and retention before re-enabling schedules. Local-only backups do not survive loss of the data disk.
+The project maintainer owns container pins, dependencies, builds, security assessment and release qualification. Administrators should not manually patch individual container libraries or bypass protected controls.
 
-For disaster recovery, start with `sudo vwctl guide restore`; the advanced `sudo vwctl restore` lists numbered local or remote backup choices and reuses the saved remote destination. Guided and explicit interactive restores show the selected recovery object and cryptographic preflight, then require the **exact final `RESTORE` confirmation** before live application state or services can be changed. Headless explicit restore instead requires the opt-in `--confirm RESTORE` argument. Independent offline-private-key verification, recovery-kit custody, and a disposable-host restore drill are still required. Automatic deletion remains disabled unless an administrator explicitly sets a positive retention-days value. The rclone configuration is not contained in a `.vwrec` or recovery-kit ZIP.
+## Reference
 
-The [Recovery guide](docs/RECOVERY.md) covers root rclone setup, verification, guided restore, full server loss, and retention. Guided remote restore now searches all recovery subfolders under an entered rclone folder (for example, `bw-backup:bw-backup`) and lists each nested `.vwrec` with its exact location; the operator does not have to know the leaf folder or filename. Recursive discovery is read-only and does not broaden the automatic prune scope.
+- [Configuration](docs/reference/CONFIGURATION.md)
+- [Cloudflare tokens](docs/reference/CLOUDFLARE-TOKENS.md)
+- [Security](docs/reference/SECURITY.md)
+- [Commands](docs/reference/COMMANDS.md)
+- [File locations](docs/reference/FILE-LOCATIONS.md)
 
-## Which guide should I read?
-
-| Guide | Purpose |
-| --- | --- |
-| [Install](docs/INSTALL.md) | First install, first start, safe advanced options |
-| [OCI Cloud Shell & private SSH](docs/OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md) | Public/Service/Private network modes, disabling public SSH22 safely, readback and recovery |
-| [Cloudflare tokens](docs/CLOUDFLARE-TOKENS.md) | Exact scopes for the two credentials |
-| [Configuration](docs/CONFIGURATION.md) | Editing settings, SMTP, optional notifications |
-| [Operations](docs/OPERATIONS.md) | Dashboard, DNS sync, timers, security and updates |
-| [Recovery](docs/RECOVERY.md) | `.vwrec` backups, offline identity, recovery kit and restore |
-| [Troubleshooting](docs/TROUBLESHOOTING.md) | Diagnose a failed step safely |
-| [Security](docs/SECURITY.md) | Security boundaries and practices to avoid |
-
-For maintainers and contributors: [Development and acceptance records](development/README.md).
-
-## What is managed?
-
-Vaultwarden and custom Caddy provide the application and HTTPS. Cloudflare and CrowdSec protect public traffic, with separate host-origin and web-client controls. SOPS + Age encrypts credentials and separates the server's normal key from your **off-server private recovery identity**. Encrypted `.vwrec` backups are **not** the same as the separate password-protected credential recovery-kit ZIP. systemd manages lifecycle, backup, maintenance, health/DNS and update checks; **applying** updates remains a manual decision.
-
-If something fails, consult [Troubleshooting](docs/TROUBLESHOOTING.md). Never bypass the separate-disk guard, Cloudflare origin firewall, or recovery checks to make a status indicator green.
+See [release notes](RELEASE-NOTES.md), [development records](development/README.md) and [license](LICENSE). Local checks are not universal security, external reachability or disaster-recovery proof.

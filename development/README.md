@@ -1,6 +1,6 @@
 # Maintainer documentation
 
-For installation and operation, start with the [user guides](../README.md#which-guide-should-i-read). This directory is for maintainers, not a deployment walkthrough.
+For installation and operation, start with the [user guides](../README.md#get-started). This directory is for maintainers, not a deployment walkthrough.
 
 - [Project boundary](PROJECT-BOUNDARY.md) and [decisions](DECISIONS.md): durable product authority.
 - [Development and release process](DEVELOPMENT.md).

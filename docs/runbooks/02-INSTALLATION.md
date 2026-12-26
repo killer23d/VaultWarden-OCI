@@ -1,0 +1,121 @@
+# 02 — Install and activate VaultWarden-OCI
+
+Use this for a fresh installation. The first stable release has no supported in-place upgrade predecessor. Until separately authorized and published, install only a reviewed immutable commit for authorized validation, not a moving branch or an assumed release tag. See [release notes](../../RELEASE-NOTES.md).
+
+## Before you begin
+
+- Fresh Ubuntu 24.04 or 26.04 LTS, ARM64 or AMD64, sudo and Internet access. For OCI, complete [server setup](01-OCI-SETUP.md).
+- Separate dedicated data volume; inspect it before selecting or formatting.
+- An existing Cloudflare zone and two separate API tokens.
+- Authenticated SMTP mailbox/provider (host, port, TLS mode, allowed sender, username and password).
+- Protected off-server storage for the recovery kit and a separate location for its passphrase.
+
+## 1. Prepare Cloudflare
+
+Create exactly one existing **Proxied** (orange cloud) IPv4 A record for the real vault hostname, with no explicit AAAA. For a planned move, leave it pointing at the original host until authorized cutover. Check the effective Worker Route/Custom Domain path: a Worker Custom Domain is not simply a filter in front of Caddy.
+
+Create the DNS and separate remediation tokens using the exact [Cloudflare permissions reference](../reference/CLOUDFLARE-TOKENS.md). The appliance discovers zone/account IDs and creates its local CrowdSec bouncer key. Do not paste credentials into a shell.
+
+## 2. Get the approved source
+
+On the **Ubuntu server**, complete initial updates and reboot if required; follow [OCI setup](01-OCI-SETUP.md#5-prepare-ubuntu) for the package steps even on other providers. Install Git and CA certificates:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git ca-certificates
+```
+
+Check the project’s [GitHub Releases](https://github.com/killer23d/VaultWarden-OCI/releases) page. Use only a published, immutable stable release with a `vaultwarden-oci-source.tar.gz` asset and recorded source commit/tree and SHA-256. If no such release is available, stop unless you are performing separately authorized validation of an exact reviewed commit. For the Git checkout below, replace APPROVED_RELEASE_TAG with that published tag.
+
+```bash
+git clone --branch 'APPROVED_RELEASE_TAG' --single-branch https://github.com/killer23d/VaultWarden-OCI.git VaultWarden-OCI
+cd VaultWarden-OCI
+git rev-parse HEAD
+git status --porcelain
+```
+
+Compare HEAD and the component pins in `versions.toml` to the approved release record; an empty status only means a clean checkout. For a reviewed commit instead, clone without the branch option and use `git checkout --detach APPROVED_COMMIT_SHA`, checking the full SHA. Stop on any mismatch.
+
+## 3. Run interactive setup
+
+On the Ubuntu server, inspect the devices without changing them:
+
+```bash
+findmnt -n -o SOURCE,FSTYPE,TARGET --target /
+lsblk -p -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,UUID,MODEL
+```
+
+**Formatting destroys the contents of the selected disk.** Identify its device, size and attachment; never use the root/boot disk. From the approved checkout:
+
+```bash
+sudo ./setup.sh install
+```
+
+1. Fill in the requested site domain or hostname, exact HTTPS URL, and contact email.
+2. Choose the identified separate device. Confirm formatting a blank disk or adopting an approved existing ext4/xfs filesystem only after verifying device identity.
+3. Complete the SMTP settings in the validated config editor. Use the provider's required `starttls` or `force_tls` mode (commonly 587 or 465 respectively).
+4. In the secrets editor fill `cloudflare_dns_token`, `cloudflare_remediation_token`, `smtp_username` and `smtp_password`. Keep the generated admin credentials. See [configuration editing](../reference/CONFIGURATION.md#editing-and-applying-changes).
+5. If using setup-generated offline custody, choose and confirm the independent recovery-kit passphrase. Save the verified AES-256 ZIP off the host; store the passphrase separately. Check you can access the saved kit, then type `SAVED`. SMTP acceptance alone does not prove receipt. If handoff fails, secure the retained exact identity before reboot; never generate a new one for already-encrypted data.
+
+Setup can finish with the vault stopped. Docker, SOPS, Age and other dependencies are managed by setup.
+
+## 4. Continue guided first start
+
+Use an exclusive interactive administrator session:
+
+```bash
+sudo vwctl guide setup
+```
+
+The guide observes existing state and skips already-completed steps. Read each prompt and approve only the displayed change:
+
+| Stage | What you review |
+| --- | --- |
+| Credentials and custody | Use EDIT if prompted. If a transient identity remains, use EXPORT to create a kit from that same key, then SAVED after securing it off-host; otherwise confirm CUSTODY only after securing the matching identity and kit off-host. VALIDATE checks DNS and sends a real SMTP test; type RECEIVED only after seeing it in the intended mailbox. |
+| Security | When requested, SECURITY configures CrowdSec and START-WORKER starts one invocation. Choose MANUAL, [verify the Route is Fail Open](../reference/SECURITY.md#manual-worker-fail-open-confirmation), then type FAIL-OPEN. Experimental API assistance is opt-in. |
+| Start | ORIGIN refreshes and verifies the Cloudflare-only host filter if needed; START starts the app after storage and other safeguards pass. Wait for trusted local HTTPS. |
+| DNS publication | Approve the exact proxied A-record plan with PUBLISH if it changes public traffic |
+| Backup | BACKUP creates the first verified local encrypted .vwrec if needed; first-run guide refuses remote publication or pruning. |
+| Automation | ENABLE only after the local prerequisites and backup succeed; recurring DNS can move public traffic |
+
+For OCI, before approving PUBLISH, ensure the reviewed HTTPS transport rule is in place after the host origin filter has been verified. Do not move a live hostname to a host that cannot receive protected HTTPS. If the guide reports HOLD or FAIL, resolve the identified condition and resume. If certificate issuance is pending, wait for TLS instead of restarting a healthy app. The activation check can remain incomplete until scheduled jobs have actually run.
+
+For an administrator resuming a separately reviewed manual activation with the same storage, security, HTTPS, backup and DNS prerequisites, use the automation guide (skip if the first-start guide already enabled schedules):
+
+```bash
+sudo vwctl guide automation
+```
+
+The following is the advanced **alternative**, not another activation step, after explicit recurring-DNS consent:
+
+```bash
+sudo vwctl automation enable --yes
+```
+
+Do not use raw systemctl starts/enables for the automation units.
+
+## 5. Verify and protect the site
+
+```bash
+sudo vwctl doctor
+sudo vwctl status
+sudo vwctl timers
+sudo vwctl handover
+```
+
+Confirm no Doctor FAIL, healthy running services, fresh local recovery evidence and persistent activation of the scheduling target (calendar and monotonic timers behave differently). For OCI, only after the host origin filter is established, have the authorized administrator enable the reviewed TCP 443 transport rule in the dedicated network policy, if not already authorized. Verify public HTTPS from an independent connection, sign in with a supported client, check the admin gate, and independently establish direct-origin denial and private-only SSH. Local PASS is not proof of these outcomes.
+
+Follow [backup](05-BACKUP.md) to set up offsite protection and verify an archive using the independent key. Optional operational alerts need a separate supported HTTPS provider and email API token, not SMTP alone:
+
+```bash
+sudo vwctl guide notifications
+```
+
+## Completion checklist
+
+- [ ] Site and credentials validated; kit and independent passphrase safely off-host.
+- [ ] Protected HTTPS, authorized DNS, login and admin access independently checked.
+- [ ] First backup verified; offsite protection and offline recovery custody confirmed where configured.
+- [ ] Automation enabled intentionally and actual scheduled results reviewed.
+
+Next: [routine operations](03-OPERATIONS.md). If a step fails, [troubleshoot](07-TROUBLESHOOTING.md) instead of reinstalling or bypassing a safety guard.
