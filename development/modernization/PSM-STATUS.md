@@ -271,8 +271,21 @@ supported-host admission):
   .github/scripts/scan-custom-caddy.sh`: PASS.
 - `git diff --check`: PASS.
 
-Exact remote CI is pending for this implementation checkpoint; the local
-environment lacks actual block sysfs devices and is not native Ubuntu.
+Implementation checkpoint `de6ffaf3bc6a7ac2753023815c14995002907754`
+(tree `c76cdfffd0e007aeb163fb4312674c50e1fe2564`) was pushed and remote
+tree verified. Its [exact CI run 52183541608](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52183541608)
+proved 1,187/1,187 tests on Ubuntu 26.04 amd64 (native focused application
+suite, 26.710 seconds) but the amd64 compatibility job failed its later
+systemd-analyze verification: the clean runner lacks the installed UUID
+mount unit, so the new mandatory BindsTo dependency could not resolve.
+This is not a qualified run. The corrective CI checkpoint generates the
+actual storage-owned fstab unit in a temporary directory and includes it in
+systemd-analyze verification, without mounting devices or editing host
+fstab, dropping safety dependencies, or weakening assertions. It also adds
+storage transport/generator and lifecycle contract coverage to the native
+ARM64 compatibility job and checks open-iscsi package availability.
+Exact corrective CI is pending. The local environment lacks actual block
+sysfs devices and is not native Ubuntu.
 Native OCI tests are explicitly NOT RUN. Subsequent
 [PSM-03 native acceptance cases](PSM-03-NATIVE-ACCEPTANCE.md) cover both
 attachment paths, cold boot, delay/missing/wrong media, shutdown,

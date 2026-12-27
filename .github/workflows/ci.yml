@@ -333,7 +333,7 @@ jobs:
       - name: Verify supported package and Docker repository availability
         run: |
           sudo apt-get update
-          for package in ca-certificates curl gnupg nano rclone util-linux; do
+          for package in ca-certificates curl gnupg nano rclone util-linux open-iscsi; do
             apt-cache show "$package" >/dev/null
           done
           docker_release="$(curl -fsSL https://download.docker.com/linux/ubuntu/dists/resolute/Release)"
@@ -344,7 +344,17 @@ jobs:
         run: |
           sudo mkdir -p /opt/vaultwarden-oci/current
           sudo ln -sf "$GITHUB_WORKSPACE/vwctl" /opt/vaultwarden-oci/current/vwctl
-          systemd-analyze verify systemd/*.service systemd/*.timer systemd/*.target
+          # The real installer supplies a UUID mount dependency via fstab.
+          # Generate an isolated fixture instead of mounting/formatting a disk
+          # or weakening the lifecycle unit's dependency on the installed host.
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/normal" "$work/early" "$work/late"
+          python3 -B -c 'from vaultwarden_oci import storage; print(storage._fstab_line(storage.StorageIdentity("aabbccdd-1234-1234-1234-aabbccddeeff", "ext4", "/dev/fixture")))' > "$work/fstab"
+          SYSTEMD_FSTAB="$work/fstab" SYSTEMD_IN_INITRD=0 /usr/lib/systemd/system-generators/systemd-fstab-generator "$work/normal" "$work/early" "$work/late"
+          mount_unit="$work/normal/var-lib-vaultwarden\\x2doci.mount"
+          test -f "$mount_unit"
+          systemd-analyze verify "$mount_unit" systemd/*.service systemd/*.timer systemd/*.target
       - name: Exercise OS-sensitive read-only command forms
         run: |
           lsblk -J -b -p -o PATH,TYPE,SIZE,FSTYPE,MOUNTPOINTS,UUID,MODEL >/dev/null
@@ -385,6 +395,8 @@ jobs:
           python3 -m compileall -q vaultwarden_oci tests
           PYTHONPATH=. python3 tests/test_install.py -v
           PYTHONPATH=. python3 tests/test_setup_storage.py -v
+          PYTHONPATH=. python3 tests/test_storage_transport.py -v
+          PYTHONPATH=. python3 tests/test_systemd_runtime_contract.py -v
           PYTHONPATH=. python3 tests/test_update_workflow.py -v
           PYTHONPATH=. python3 tests/test_immutable_vwctl_bytecode.py -v
       - name: Exercise software origin fail-closed startup on native ARM64
