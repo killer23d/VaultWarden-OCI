@@ -74,6 +74,10 @@ def write_candidate_source(
 ) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     (path / "vwctl").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+    (path / "diagnostics.sh").write_text(
+        "#!/usr/bin/env bash\nexec \"$(dirname \"$0\")/vwctl\" diagnose \"$@\"\n",
+        encoding="utf-8",
+    )
     (path / "versions.toml").write_text(
         versions_text(project, vaultwarden),
         encoding="utf-8",

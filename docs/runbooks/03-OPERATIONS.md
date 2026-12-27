@@ -10,9 +10,13 @@ Connect to the Ubuntu server using your approved SSH path (on OCI use [private C
 sudo vwctl menu
 ```
 
-Review exceptions first, then choose the task you need. The dashboard offers Setup and readiness, Backup and disaster recovery, Security and connectivity, Automation and alerts, Updates and maintenance, Configuration, Diagnose a problem and Advanced operations. It uses the same underlying commands as the terminal. Exit with q; Ctrl-C closes the console.
+Review exceptions first, then choose the task you need. The dashboard offers
+Setup and readiness, Backup and disaster recovery, Security and connectivity,
+Automation and alerts, Updates and maintenance, Configuration, Diagnose a problem
+and Advanced operations. It uses the same underlying commands as the terminal.
+Use b to return from a submenu and q to exit; Ctrl-C closes the console.
 
-For a quick read-only review:
+For individual status, Doctor, timer and handover details:
 
 ```bash
 sudo vwctl status
@@ -23,9 +27,88 @@ sudo vwctl handover
 
 Check running/healthy application services, Doctor FAIL or WARN, backup freshness, notification status, and scheduled work. A WARN can be an intentionally disabled optional feature; investigate unexpected warnings. A PASS is local evidence, not proof of offsite access, key custody or security from outside the host.
 
+## Operator diagnostics
+
+Start with Quick diagnostics when the dashboard shows a warning or a user
+reports a problem. It checks local information without contacting external
+services. It does not make repairs.
+
+1. Open the dashboard with `sudo vwctl menu`.
+2. Choose **7/d — Diagnose a problem**, then **1 — Quick diagnostics**.
+3. Review the mode, scope, collection time, Overall result and the next steps
+   for any warnings, failures or unknown checks.
+4. Press Enter to return to the diagnostics submenu. Use b to return to the
+   main dashboard.
+
+You can also run the installed diagnostics command directly:
+
+```bash
+sudo vwctl diagnose
+```
+
+In an interactive terminal, select one option; the command displays the result
+and returns to the shell. Run it again to make another selection, or choose q
+to cancel before running a check. Without an interactive terminal, this
+command runs Quick diagnostics without asking for input.
+
+### Choose the right check
+
+| If you need to… | Choose |
+| --- | --- |
+| Review overall health without external requests | Quick diagnostics |
+| Investigate one area | The affected area, such as Website and connectivity or Backup and recovery |
+| Check configured DNS, HTTPS or offsite access from the server | Complete diagnostics |
+
+The seven individual areas in the menu use Quick diagnostics. A focused
+check still reads shared local status and safety information. A PASS for
+one area does not establish the health of the whole system.
+
+For a direct Quick check:
+
+```bash
+sudo vwctl diagnose --mode quick
+```
+
+For Complete diagnostics, which can take longer while waiting for providers:
+
+```bash
+sudo vwctl diagnose --mode complete
+```
+
+Complete adds checks of configured Cloudflare DNS, HTTPS from this server
+and configured offsite access. A provider timeout does not stop independent
+local checks. These checks do not prove public access from another network,
+mailbox receipt, independent recovery-key custody or offline decryption.
+They do not replace the separate verification steps in the relevant runbooks.
+
+### Understand the result
+
+| Result | What to do |
+| --- | --- |
+| `PASS` | The applicable check succeeded. Continue reviewing other results. |
+| `WARN` | Review the reason; an optional feature or stale check may need attention. |
+| `FAIL` | Investigate the reported requirement before proceeding. |
+| `SKIP` | The check does not apply, for example an offsite check when offsite backup is disabled. |
+| `UNKNOWN` | Information is missing, invalid or unavailable. Do not assume the service is healthy. |
+
+Review all results, including skipped checks and the evidence limitations.
+An Overall PASS does not prove that every possible check ran or that the
+appliance is ready for changes.
+
+Diagnostics does not start or stop services, create backups, restore data,
+apply updates, send test email, change DNS or change timers. Saving a report
+or creating a support bundle writes a protected local file. Follow a suggested
+guide separately and review its prerequisites and consent prompts before
+making changes.
+
+For focused checks and saving a report, see
+[troubleshooting](07-TROUBLESHOOTING.md). For all area names, scripting
+options, exit codes and the installed launcher, see
+[commands](../reference/COMMANDS.md#diagnostics-options-and-results).
+
 ## Weekly checklist
 
-- [ ] Open dashboard; address unexpected failures and warnings.
+- [ ] Open the dashboard; use Quick diagnostics for unexpected warnings or failures.
 - [ ] Check the latest local and configured offsite backup and scheduled runs. See [backup](05-BACKUP.md).
 - [ ] Review package updates and reboot requirement; follow [updates](04-UPDATES.md).
 - [ ] Review available appliance updates; only apply a supported release.

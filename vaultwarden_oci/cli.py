@@ -598,6 +598,21 @@ def _parser() -> argparse.ArgumentParser:
     logs.add_argument("--tail", type=int, default=200)
     doctor = commands.add_parser("doctor")
     doctor.add_argument("--json", action="store_true")
+    diagnose = commands.add_parser(
+        "diagnose", help="read-only Quick, Complete or subsystem operator diagnostics"
+    )
+    diagnose.add_argument("--mode", choices=("quick", "complete"))
+    diagnose.add_argument(
+        "--subsystem",
+        choices=("website", "application", "storage", "backup", "email", "automation", "update"),
+    )
+    diagnose.add_argument("--json", action="store_true", help="stable structured diagnostic report")
+    diagnostic_output = diagnose.add_mutually_exclusive_group()
+    diagnostic_output.add_argument("--output", type=Path, help="create one protected sanitized text report")
+    diagnostic_output.add_argument(
+        "--support-bundle", action="store_true",
+        help="create the existing bounded sanitized support bundle instead",
+    )
 
     backup = commands.add_parser("backup", help="create and verify one encrypted .vwrec recovery point")
     backup.add_argument("--remote", help="override configured rclone REMOTE:folder for this backup only")
@@ -1133,6 +1148,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"[{check.status}] {check.check_id}: {check.message}")
             print(f"Overall: {payload['overall']}")
         return 1 if payload["overall"] == "FAIL" else 0
+    if args.command == "diagnose":
+        from . import diagnostics
+
+        return diagnostics.command(
+            mode=args.mode,
+            subsystem=args.subsystem,
+            machine=args.json,
+            output=args.output,
+            support_bundle=args.support_bundle,
+        )
     return 2
 
 

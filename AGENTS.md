@@ -2,12 +2,17 @@
 
 ## Current release objective
 
-Prepare the first public stable release (0.1.0). The software refinement
+Prepare the first public stable release (0.1.0), including the integrated
+operator diagnostics feature. The software refinement
 was squash-integrated into the development branch at
 `30c501e654fa6341f960955c359de40bf556c459`. Documentation refinement was integrated into v3 at
 `c632e4bbd38b3740b0c675ba0353932d4b12959b`. Public release remains on HOLD;
 see the [focused publication-risk review](development/reports/PUBLICATION-RISK-REVIEW.md).
-Tagging, publication and deployment require separate authorization. The release is fresh-install only:
+The operator's 2026-12-27 release-sequence decision is to complete
+first-release diagnostics integration and exact native ARM64 acceptance
+before publication; see the [integration record](development/diagnostics/DXI-INTEGRATION-STATUS.md).
+No publication while mandatory gates or unaccepted residual risks remain.
+Production deployment remains a separate authorization. The release is fresh-install only:
 `release-predecessors.json` is intentionally empty. Never promote an
 unsupported development update or rewrite a historical archive.
 
@@ -114,6 +119,22 @@ design and interoperability qualification.
 Prefer the smallest coherent owner and fewest clear files. Do not add speculative frameworks, dynamic plugin/provider registries, ORMs, daemons, databases, event buses, workflow engines, generic transaction frameworks, distributed locks, Kubernetes/Swarm/HA abstractions, storage abstractions, updater daemons, monitoring stacks, or generic cloud/notification/firewall frameworks without an explicit product decision.
 
 Do not recreate earlier Make orchestration, Postfix/local MTA, backup tiers, broad repair commands, generic Docker cleanup, or migration compatibility. A useful earlier UI/security behavior may be copied conceptually; its implementation shape is not required.
+
+## Operator diagnostics
+
+Operator diagnostics are a permanent component of VaultWarden-OCI. Diagnostics
+must derive applicable requirements from authoritative project policies,
+installed release metadata and supported production interfaces rather than
+maintaining independent version-specific requirements.
+
+Routine operating system qualification, dependency updates and container version
+updates must preserve diagnostic compatibility and exercise the interfaces
+diagnostics consumes. Unknown or incompatible evidence must not silently become
+PASS. Diagnostics remain capability-driven and operationally read-only; they
+must not acquire a separate updater, provider registry, policy model, service or
+database. Diagnostic functionality ships with the immutable VaultWarden-OCI
+release, and normal future release qualification includes applicable diagnostic
+regression and native acceptance coverage.
 
 ## Testing and working rules
 
