@@ -44,6 +44,122 @@ def output(argv: list[str]) -> str:
     return completed.stdout
 
 
+def qualify_tls_handshake(image: str, root: Path) -> None:
+    def free_port() -> int:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            return sock.getsockname()[1]
+
+    port = free_port()
+    caddyfile = root / "tls-Caddyfile"
+    caddyfile.write_text(
+        f"""{{
+ admin off
+ persist_config off
+}}
+https://localhost:{port} {{
+ tls internal {{
+  protocols tls1.2 tls1.3
+ }}
+ respond "transport qualified"
+}}
+""",
+        encoding="utf-8",
+    )
+    client = root / "tls-client.go"
+    client.write_text(
+        """package main
+import (
+ "crypto/tls"
+ "fmt"
+ "io"
+ "net"
+ "os"
+ "time"
+)
+func main() {
+ mode, address := os.Args[1], os.Args[2]
+ cfg := &tls.Config{InsecureSkipVerify: true, ServerName: "localhost"}
+ switch mode {
+ case "hybrid", "classical":
+  cfg.MinVersion, cfg.MaxVersion = tls.VersionTLS13, tls.VersionTLS13
+ case "tls12":
+  cfg.MinVersion, cfg.MaxVersion = tls.VersionTLS12, tls.VersionTLS12
+ default:
+  panic("unsupported probe mode")
+ }
+ var raw net.Conn
+ deadline := time.Now().Add(10*time.Second)
+ for {
+  raw, err = net.DialTimeout("tcp", address, time.Second)
+  if err == nil { break }
+  if time.Now().After(deadline) { panic(err) }
+  time.Sleep(100*time.Millisecond)
+ }
+ defer raw.Close()
+ conn := tls.Client(raw, cfg)
+ if err = conn.Handshake(); err != nil { panic(err) }
+ defer conn.Close()
+ state := conn.ConnectionState()
+ io.WriteString(conn, "GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n")
+ buffer := make([]byte, 128)
+ _, _ = conn.Read(buffer)
+ fmt.Printf("MODE=%s VERSION=%s CURVE=%s CIPHER=%s\\n", mode,
+  tls.VersionName(state.Version), state.CurveID.String(), tls.CipherSuiteName(state.CipherSuite))
+}
+""",
+        encoding="utf-8",
+    )
+    caddyfile.chmod(0o444)
+    client.chmod(0o444)
+    name = f"vwoci-caddy-tls-{os.getpid()}"
+    network = f"vwoci-caddy-tls-net-{os.getpid()}"
+    try:
+        run(["docker", "network", "create", network])
+        run([
+            "docker", "run", "-d", "--name", name, "--network", network,
+            "-v", f"{caddyfile}:/etc/caddy/tls-Caddyfile:ro",
+            "--entrypoint", "caddy", image,
+            "run", "--config", "/etc/caddy/tls-Caddyfile",
+        ])
+        builder = update_versions.resolve_pinned(ROOT).caddy_builder_image.reference
+        address = f"{name}:{port}"
+        evidence = {}
+        for mode, debug in (
+            ("hybrid", ""),
+            ("classical", "tlsmlkem=0"),
+            ("tls12", ""),
+        ):
+            evidence[mode] = output([
+                "docker", "run", "--rm", "--network", network,
+                "-e", "GOTOOLCHAIN=local",
+                *(("-e", "GODEBUG=" + debug) if debug else ()),
+                "-v", f"{client}:/fixture/client.go:ro",
+                "--entrypoint", "go", builder,
+                "run", "/fixture/client.go", mode, address,
+            ]).strip()
+            print("CADDY_TLS_NEGOTIATION " + evidence[mode])
+        assert "VERSION=TLS 1.3" in evidence["hybrid"]
+        assert "CURVE=X25519MLKEM768" in evidence["hybrid"]
+        assert "VERSION=TLS 1.3" in evidence["classical"]
+        assert "CURVE=X25519MLKEM768" not in evidence["classical"]
+        assert "VERSION=TLS 1.2" in evidence["tls12"]
+        print("PASS: exact custom Caddy negotiated X25519MLKEM768 and retained classical TLS 1.3/TLS 1.2 compatibility")
+    finally:
+        subprocess.run(
+            ["docker", "rm", "-f", name],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        subprocess.run(
+            ["docker", "network", "rm", network],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
 def wait_for_port(host: str, port: int) -> None:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
@@ -286,6 +402,7 @@ def main() -> None:
             upstream.server_close()
             thread.join(timeout=5)
 
+        qualify_tls_handshake(image, root)
         print("PASS: exact custom Caddy build, full adapted routes and real HTTP behaviour")
         check_build_security(output(
             ["docker", "run", "--rm", "--entrypoint", "caddy", image, "build-info"]

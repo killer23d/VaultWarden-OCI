@@ -828,6 +828,7 @@ networks:
 }}
 {{$VAULTWARDEN_DOMAIN}} {{
  tls {{
+  protocols tls1.2 tls1.3
   dns cloudflare {{env.CLOUDFLARE_DNS_TOKEN}}
   resolvers 1.1.1.1 1.0.0.1
  }}
