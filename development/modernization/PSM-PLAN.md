@@ -39,6 +39,10 @@ The remote baseline was checked on 2026-12-27:
 2. **PSM-02 — cryptographic integration:** update project-managed Age identity
    creation, SOPS recipient metadata, new recovery archives and focused tests
    only after PSM-01 interoperability evidence supports implementation.
+   Keep SOPS 3.13.3, install an exactly verified upstream Age 1.4 binary on
+   both architectures, reject legacy `AGE-SECRET-KEY-` and `age1...`
+   project-managed identity material at mutation boundaries, and preserve the
+   distinct operational/offline custody model.
 3. **PSM-03 — storage modernization:** implement bounded iSCSI and
    paravirtualized block-device behavior through existing storage owners.
 4. **PSM-04 — integrated qualification:** run affected CI, exact artifacts and
@@ -64,3 +68,29 @@ Later-stage implementation is outside PSM-01.
 - `PSM-STATUS.md` records exact commits, commands, results, CI references,
   limitations and the next actionable step.
 - Publication remains HOLD.
+
+## Storage and TLS boundaries
+
+PSM-01 requires the following bounded design:
+
+- The installer remains cloud-provider neutral. A paravirtualized block device
+  is the recommended OCI default because it has no guest-side target connection
+  authority. Standard Linux iSCSI is supported only after the administrator
+  or platform has attached a block device and established the initiator,
+  target, network and CHAP custody. Setup must not become an iSCSI client
+  manager or store target credentials.
+- The storage owner continues to admit a real local `/dev` block device,
+  reject boot/root lineage, prove ext4/xfs identity and mount by stable
+  filesystem UUID. PSM-03 may add transport-aware systemd mount ordering for
+  iSCSI (`_netdev` and the existing bounded mount/device guard), but must not
+  add a provider abstraction, multipath owner or automatic target discovery.
+- Caddy and direct SMTP retain certificate/hostname verification and the
+  closed TLS policy. TLS modernization must come from supported upstream Go,
+  Caddy and Python implementations: enable the upstream TLS 1.3 hybrid
+  X25519MLKEM768 behavior where available, retain TLS interoperability and
+  do not implement project cryptography. Caddy build metadata and a real TLS
+  negotiation probe are required on amd64 and arm64 before acceptance.
+- Post-quantum data encryption is mandatory for project-managed Age/SOPS and
+  new recovery archives. Hybrid TLS key exchange is a separate bounded
+  transport measure and does not replace storage/archive encryption or prove
+  end-to-end application confidentiality.

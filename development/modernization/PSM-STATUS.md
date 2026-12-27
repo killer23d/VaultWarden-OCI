@@ -2,7 +2,8 @@
 
 ## Disposition
 
-**IN PROGRESS — checkpoint and baseline reconciliation complete.**
+**PASS_SCOPED FOR HOST CONTRACT AND HYBRID INTEROPERABILITY; PSM RELEASE
+INTEGRATION HOLD.**
 
 PSM-01 is preparing the v0.1.0 source candidate for Post-Quantum and Storage
 Modernization. It is not publication qualification and does not authorize
@@ -46,27 +47,124 @@ rewritten.
 
 | Milestone | Commit | Result |
 | --- | --- | --- |
-| Baseline reconciliation and durable checkpoint | pending | Initial remote checkpoint in preparation |
+| Baseline reconciliation and durable checkpoint | `d2a053966a8bc965b7135aed2a8b4aab9b3fc3dc` | Pushed and remote-verified |
+| Ubuntu 26.04-only admission, tests, CI and active docs | `07678112b5e907c378340ec9843e38191c58e638` | Pushed and remote-verified; focused local validation passed |
+
+## Implemented PSM-01 contract
+
+- `vaultwarden_oci/cli.py` now has one supported release:
+  Ubuntu 26.04 Resolute. The shared validator is used by installation,
+  diagnostics and handover.
+- `tests/test_setup_storage.py` now proves unsupported host admission exits
+  before storage selection, storage provisioning or dependency installation.
+- Both `amd64` and `arm64` remain build/CI architectures. Noble-only runners
+  were removed from the active matrix; the recovery-crypto job now exercises
+  exact SOPS binaries on Resolute amd64 and arm64.
+- Active product, administrator and acceptance policy documents describe
+  Resolute-only eligibility. Historical evidence retains its original
+  observations and scopes.
+
+## Cryptographic feasibility
+
+Current authoritative upstream sources were checked on 2026-12-27:
+
+- Age v1.4.0 release commit
+  `27282b6f4feedd127d810e21e119d1ca61fcbadb`; `age-keygen` defaults to
+  post-quantum hybrid identities and the release specifies
+  ML-KEM-768 + X25519.
+- SOPS v3.13.3 remains the pinned binary. Its amd64 build reports embedded
+  `filippo.io/age v1.3.1`, which contains the native hybrid recipient
+  implementation.
+
+Official Linux release assets and exact SHA-256 values:
+
+| Artifact | SHA-256 | Result |
+| --- | --- | --- |
+| Age 1.4.0 amd64 archive | `63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd` | checksum PASS; Sigsum policy `sigsum-generic-2025-1` PASS |
+| Age 1.4.0 arm64 archive | `2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436` | checksum PASS; Sigsum policy `sigsum-generic-2025-1` PASS |
+| SOPS 3.13.3 amd64 binary | `e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b` | checksum PASS |
+| SOPS 3.13.3 arm64 binary | `53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77` | checksum PASS |
+
+Disposable amd64 proof, with no retained private material in the repository:
+
+1. Age 1.4.0 generated three native 1,959-character `age1pq1...` hybrid
+   recipients.
+2. Age 1.4.0 encrypted and decrypted a fixture with the hybrid recipient.
+3. SOPS 3.13.3 encrypted, decrypted and edited a YAML fixture to two Age 1.4
+   hybrid recipients.
+4. `sops updatekeys -y` removed the old offline recipient and added a new
+   hybrid recipient.
+5. The new recipient decrypted the edited value; the removed old recipient
+   failed decryption as expected.
+
+Result: **SOPS 3.13.3 can be retained for the planned native hybrid migration.**
+No weaker recipient mechanism is selected.
+
+SOPS official SLSA provenance metadata was downloaded from the v3.13.3
+release. Cryptographic verification with `slsa-verifier` 2.7.1 was attempted
+but did not complete because the local environment could not resolve
+`tuf-repo-cdn.sigstore.dev`. This exact provenance verification remains
+**HOLD** and is a PSM-02 entry gate, not a successful check.
+
+## Storage and TLS requirements
+
+- Existing storage logic is already transport-neutral at the device boundary:
+  it resolves a real block device, excludes the boot/root lineage, proves an
+  ext4/xfs UUID and writes UUID-based mount identity. It can accept an
+  already-attached paravirtualized or iSCSI-backed block device.
+- PSM-03 may add iSCSI-specific boot ordering, but setup must not manage
+  `iscsiadm`, targets, portals, CHAP or multipath. Standard Linux iSCSI
+  attachment is an operator/platform prerequisite. Paravirtualized remains
+  the recommended OCI default.
+- TLS modernization must retain certificate/hostname validation for HTTPS
+  and authenticated SMTP. A later Caddy build must prove its linked Go
+  toolchain supports the upstream TLS 1.3 hybrid X25519MLKEM768 behavior on
+  both architectures using actual build metadata and negotiation evidence.
+  No appliance-specific TLS cryptography is permitted.
 
 ## Validation log
 
-No PSM-01 implementation or qualification tests have run at this checkpoint.
+Candidate `07678112b5e907c378340ec9843e38191c58e638`:
+
+- `PYTHONPATH=.:tests python3 -B -m unittest -v tests.test_install
+  tests.test_setup_storage tests.test_setup_auto_offline tests.test_vwctl
+  tests.test_handover tests.test_production_readiness_inventory
+  tests.test_production_new_host_preflight tests.test_setup_guide`
+  — PASS, 113 tests.
+- Temporary PyYAML validation environment:
+  `tests.test_setup_storage tests.test_administrator_documentation
+  tests.test_release_surface` — PASS, 40 tests.
+- `python3 -m compileall -q vaultwarden_oci tests` — PASS.
+- `bash -n setup.sh dashboard.sh vaultwarden_oci/dashboard.sh
+  tests/acceptance_edge_packet.sh .github/scripts/retry-command.sh
+  .github/scripts/scan-custom-caddy.sh` — PASS.
+- `.github/workflows/ci.yml` parsed with PyYAML — PASS.
+- `git diff --check` — PASS.
+- GitHub Actions run
+  [52165106326](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52165106326)
+  is the exact `07678112...` CI run. Attempt 1 was `action_required` with no
+  jobs; attempt 2 is in progress after one authorized rerun and is recorded
+  below when complete.
 
 ## Unresolved work and blockers
 
-- Change the shared host admission contract and rejection tests.
-- Reconcile active CI matrices and Ubuntu package assumptions.
-- Update active operator and product documentation; preserve historical
-  records.
-- Verify official Age 1.4/SOPS 3.13.3 provenance, checksums and disposable
-  hybrid interoperation.
-- Establish bounded iSCSI and TLS modernization requirements.
-- Run focused regression and affected CI checks.
+- Complete cryptographic verification of official SOPS 3.13.3 provenance in
+  a network environment with Sigstore TUF access.
+- Implement the pinned Age 1.4 installer, strict hybrid-recipient parsing and
+  migration-safe identity/custody validation in PSM-02.
+- Implement bounded iSCSI ordering and transport tests in PSM-03 without
+  acquiring target/credential ownership.
+- Run exact-candidate native ARM64 OCI acceptance only after separate
+  authorization.
 
-No blocker is accepted yet. If official hybrid interoperability is not
-proved, the cryptographic integration remains HOLD rather than falling back.
+Native OCI acceptance, protected-host mutation, merge to `v3`, tagging,
+publication and production deployment are not run and remain HOLD.
 
 ## Next actionable step
 
-Implement and test the Ubuntu 26.04-only shared admission contract, then push
-the first coherent implementation checkpoint.
+PSM-02 should first complete SOPS 3.13.3 SLSA verification, then pin and
+provenance-check official Age 1.4 amd64/arm64 binaries, change only the
+existing secrets/recovery identity owners to require `age1pq1...` project
+recipients, retain explicit off-host custody, add crypto rotation/edit/archive
+tests, and push a new checkpoint. Do not merge or release from PSM-02 without
+the separately required integration and native acceptance gates.
