@@ -2,12 +2,17 @@
 
 ## Current release objective
 
-Prepare the first public stable release (0.1.0). The software refinement
+Prepare the first public stable release (0.1.0), including the integrated
+operator diagnostics feature. The software refinement
 was squash-integrated into the development branch at
 `30c501e654fa6341f960955c359de40bf556c459`. Documentation refinement was integrated into v3 at
 `c632e4bbd38b3740b0c675ba0353932d4b12959b`. Public release remains on HOLD;
 see the [focused publication-risk review](development/reports/PUBLICATION-RISK-REVIEW.md).
-Tagging, publication and deployment require separate authorization. The release is fresh-install only:
+The operator's 2026-12-27 release-sequence decision is to complete
+first-release diagnostics integration and exact native ARM64 acceptance
+before publication; see the [integration record](development/diagnostics/DXI-INTEGRATION-STATUS.md).
+No publication while mandatory gates or unaccepted residual risks remain.
+Production deployment remains a separate authorization. The release is fresh-install only:
 `release-predecessors.json` is intentionally empty. Never promote an
 unsupported development update or rewrite a historical archive.
 

@@ -20,6 +20,23 @@ commit and exact uploaded source artifact.
 - Strict canonical Age X25519 public recipient validation precedes destructive
   provisioning. Encoding checks do not prove possession of private custody.
 
+## Operator diagnostics
+
+The integrated candidate includes read-only Quick diagnostics (local only)
+from the dashboard **Diagnose a problem** menu, `sudo vwctl diagnose`, and
+`diagnostics.sh`. Complete diagnostics add bounded observations of applicable
+configured DNS, HTTPS and offsite access from the appliance. Focused checks
+cover website, application, storage, backup, email, automation and update;
+human and JSON reports, protected report export and a separate support
+bundle are supported. See [Operations](docs/runbooks/03-OPERATIONS.md#operator-diagnostics)
+and [Troubleshooting](docs/runbooks/07-TROUBLESHOOTING.md).
+
+Standalone source and scoped ARM64 witness qualification are historical
+results. Fresh installation and exact integrated release acceptance,
+including diagnostic safety and the normal security and recovery gates,
+remain required before publication. See the
+[integration record](development/diagnostics/DXI-INTEGRATION-STATUS.md).
+
 ## Current candidate refinement
 
 Credential editing presents double-quoted YAML values. The Cloudflare DNS
