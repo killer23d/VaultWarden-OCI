@@ -142,9 +142,22 @@ Candidate `07678112b5e907c378340ec9843e38191c58e638`:
 - `git diff --check` — PASS.
 - GitHub Actions run
   [52165106326](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52165106326)
-  is the exact `07678112...` CI run. Attempt 1 was `action_required` with no
-  jobs; attempt 2 is in progress after one authorized rerun and is recorded
-  below when complete.
+  is the exact `07678112...` CI run. It exposed nine errors from a stale
+  checksum pin for the changed host-acceptance companion; attempt 2 retained
+  those errors and is not a PASS.
+- GitHub Actions run
+  [52165863844](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52165863844)
+  is the corrected exact `788aaab356c0b5d14bae8d82c141df3461a852ac` run.
+  Attempt 1 was `action_required` without jobs; one authorized rerun
+  (attempt 2) completed successfully. All 12 jobs passed, including
+  `quality-unit` with 1,145 tests, Resolute amd64/arm64 compatibility,
+  both recovery-crypto architecture jobs, both Caddy architecture jobs,
+  security, packet, admin-image and recovery-kit integrations.
+- The full local discovery attempt on 2026-12-27 ran 1,145 tests but seven
+  release-artifact tests could not create fixture commits because the
+  environment's mandatory commit-signing hook rejected their missing Co-authored
+  trailer. Exact CI supplied the unaffected full-suite proof: 1,145 tests
+  passed on native Ubuntu 26.04 Python 3.14.
 
 ## Unresolved work and blockers
 
