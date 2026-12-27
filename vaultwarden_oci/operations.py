@@ -55,7 +55,7 @@ _REDACTIONS = (
     re.compile(r"(?i)(authorization)([ \t]*[:=][ \t]*)[^\r\n]*"),
     re.compile(r"(?i)Bearer\s+[A-Za-z0-9._~+/=-]+"),
     re.compile(r"(?i)(password|passphrase|secret|token|api[_-]?key)(\s*[:=]\s*)[^\s,;]+"),
-    re.compile(r"AGE-SECRET-KEY-[A-Z0-9]+"),
+    re.compile(r"AGE-SECRET-KEY(?:-PQ)?-1[A-Z0-9]+"),
 )
 
 

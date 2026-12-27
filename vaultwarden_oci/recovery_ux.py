@@ -441,8 +441,10 @@ def _write_private_identity(path: Path, secret: str) -> None:
     value = secret.strip()
     if not value:
         raise RecoveryUXError("offline recovery private identity is required")
-    if not value.startswith("AGE-SECRET-KEY-"):
-        raise RecoveryUXError("pasted value is not an AGE-SECRET-KEY private identity")
+    if not value.startswith("AGE-SECRET-KEY-PQ-1"):
+        raise RecoveryUXError(
+            "pasted value is not a hybrid AGE-SECRET-KEY-PQ-1 private identity"
+        )
     if any(character in value for character in "\0\r\n"):
         raise RecoveryUXError("pasted offline recovery private identity contains unsupported control characters")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
@@ -580,7 +582,7 @@ def acquire_offline_identity(
     try:
         while True:
             print("\nChoose how to provide the matching private identity:")
-            print("  1) Paste AGE-SECRET-KEY securely")
+            print("  1) Paste AGE-SECRET-KEY-PQ-1 securely")
             print("  2) Use an identity file")
             print("  3) Use a local recovery-kit ZIP")
             print("  4) Use a recovery-kit ZIP at an explicit file path")
@@ -590,7 +592,7 @@ def acquire_offline_identity(
                 yield None
                 return
             if answer in {"", "1"}:
-                secret = getpass.getpass("Paste AGE-SECRET-KEY (input hidden): ")
+                secret = getpass.getpass("Paste AGE-SECRET-KEY-PQ-1 (input hidden): ")
                 workspace = _new_identity_workspace(sensitive_root)
                 identity = workspace / OFFLINE_IDENTITY_MEMBER
                 _write_private_identity(identity, secret)
@@ -968,7 +970,10 @@ def _decrypt_all_sops(
 ) -> dict[str, str]:
     env = os.environ.copy()
     env["SOPS_AGE_KEY_FILE"] = str(identity)
-    result = runner(["sops", "--decrypt", "--output-type", "json", str(encrypted)], env=env)
+    result = runner(
+        [str(secrets.SOPS_BINARY), "--decrypt", "--output-type", "json", str(encrypted)],
+        env=env,
+    )
     if not result.ok:
         raise RecoveryUXError("SOPS credential decryption failed")
     try:
@@ -1178,9 +1183,16 @@ def export_recovery_kit(
         raise RecoveryUXError("supplied offline identity does not match the configured offline recovery recipient")
     if operational_recipient == offline_recipient:
         raise RecoveryUXError("operational and offline Age identities must differ")
-    recipients = secrets.encrypted_recipients(paths.encrypted_secrets)
-    if operational_recipient not in recipients or offline_recipient not in recipients:
-        raise RecoveryUXError("SOPS document is not addressed to both operational and offline recovery identities")
+    try:
+        secrets.validate_hybrid_sops(
+            paths.encrypted_secrets,
+            {operational_recipient, offline_recipient},
+            runner=runner,
+        )
+    except secrets.SecretsError as exc:
+        raise RecoveryUXError(
+            "SOPS document does not have exactly the intended hybrid custody recipients"
+        ) from exc
 
     operational_values = _decrypt_all_sops(paths.encrypted_secrets, paths.operational_age_key, runner=runner)
     offline_values = _decrypt_all_sops(paths.encrypted_secrets, offline_identity, runner=runner)

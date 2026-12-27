@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,7 +22,7 @@ from vaultwarden_oci import secrets, setup, update_versions
 
 
 def main():
-    binary = Path(shutil.which("sops") or "/nonexistent")
+    binary = secrets.SOPS_BINARY
     assert hashlib.sha256(binary.read_bytes()).hexdigest() == setup.SOPS_SHA256[update_versions.architecture_name()]
     with tempfile.TemporaryDirectory(prefix="vwoci-secret-edit-") as directory:
         root = Path(directory)
@@ -37,13 +36,16 @@ def main():
 
         key, offline_key = root / "operational.key", root / "offline.key"
         for identity in (key, offline_key):
-            run(["age-keygen", "-o", str(identity)])
-        operational, offline = (run(["age-keygen", "-y", str(identity)]).strip() for identity in (key, offline_key))
+            run([str(secrets.AGE_KEYGEN_BINARY), "-o", str(identity)])
+        operational, offline = (
+            run([str(secrets.AGE_KEYGEN_BINARY), "-y", str(identity)]).strip()
+            for identity in (key, offline_key)
+        )
         doc = root / "secrets.sops.yaml"
         paths = secrets.SecretPaths(encrypted=doc, age_key=key, root=root / "run")
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(setup, "ENCRYPTED", doc), mock.patch.object(setup, "AGE_KEY", key):
             setup._ensure_secret_start(operational, offline)
-        initial = json.loads(run(["sops", "--decrypt", "--output-type", "json", str(doc)], SOPS_AGE_KEY_FILE=str(key)))
+        initial = json.loads(run([str(binary), "--decrypt", "--output-type", "json", str(doc)], SOPS_AGE_KEY_FILE=str(key)))
         assert set(initial) == set(secrets.REQUIRED + secrets.OPTIONAL + secrets.TRANSIENT_ONLY)
         assert all(isinstance(v, str) for v in initial.values())
         assert secrets.encrypted_recipients(doc) == {operational, offline}
@@ -52,7 +54,7 @@ def main():
         values = dict(initial, smtp_username="fixture", smtp_password='special : # " \\ Unicode 日本語 😀')
         values["cloudflare_api_token"] = "A"*40
         del values["cloudflare_dns_token"]
-        doc.write_text(run(["sops", "--encrypt", "--age", f"{operational},{offline}", "--input-type", "json", "--output-type", "yaml", "/dev/stdin"], json.dumps(values)))
+        doc.write_text(run([str(binary), "--encrypt", "--age", f"{operational},{offline}", "--input-type", "json", "--output-type", "yaml", "/dev/stdin"], json.dumps(values)))
         doc.chmod(0o600)
         before = doc.read_bytes()
 
@@ -81,7 +83,12 @@ p.write_text(text)
             with mock.patch.dict(os.environ, {**env, "SOPS_EDITOR": shlex.join([sys.executable, str(editor), mode])}, clear=True):
                 failed = False
                 try:
-                    secrets.edit_encrypted(offline, paths=paths, lock_path=root/"lock")
+                    secrets.edit_encrypted(
+                        offline,
+                        paths=paths,
+                        editor=(str(binary),),
+                        lock_path=root/"lock",
+                    )
                 except secrets.SecretsError:
                     failed = True
                 assert failed != ok, f"unexpected editor outcome: {mode}"
@@ -91,7 +98,7 @@ p.write_text(text)
         edit("rename", True)
         values["cloudflare_dns_token"] = values.pop("cloudflare_api_token")
         for identity in (key, offline_key):
-            decrypted = json.loads(run(["sops", "--decrypt", "--output-type", "json", str(doc)], SOPS_AGE_KEY_FILE=str(identity)))
+            decrypted = json.loads(run([str(binary), "--decrypt", "--output-type", "json", str(doc)], SOPS_AGE_KEY_FILE=str(identity)))
             assert decrypted == values, "credential values changed during rename"
         assert secrets.encrypted_recipients(doc) == {operational, offline}
         assert doc.stat().st_mode & 0o777 == 0o600

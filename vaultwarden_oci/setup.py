@@ -545,9 +545,8 @@ def main(
             offline = offline_recipient_factory()
         if offline is None and not args.auto and sys.stdin.isatty(): offline = input("Offline recovery Age recipient (public age1pq1... value; keep its private key off-host): ").strip()
         if offline is None: raise SetupError("an offline recovery public recipient is required; --auto cannot invent custody for an off-host private key")
-        if args.dry_run:
-            secret_owner.validate_recipient(offline)
-        else:
+        secret_owner.validate_recipient(offline)
+        if not args.dry_run:
             ensure_recovery_custody_tooling(host.architecture)
             secret_owner.validate_recipient_with_tool(offline)
         if args.dry_run:

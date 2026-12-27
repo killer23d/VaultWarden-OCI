@@ -17,10 +17,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from vaultwarden_oci import cli, dashboard, operations, edge, runtime, secrets, update_status
+from hybrid_recipients import OFFLINE
 
 
 def valid_config(domain: str = "vault.invalid") -> str:
-    recipient = 'age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8'
+    recipient = OFFLINE
     return f'''schema_version = 1
 [site]
 domain = "{domain}"
@@ -287,34 +288,41 @@ class ValidatedEditTests(unittest.TestCase):
             root = Path(directory)
             encrypted = root / "secrets.sops.yaml"
             age_key = root / "age-key.txt"
-            encrypted.write_text(("value: original-encrypted\nsops:\n  age:\n    - recipient: age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8\n"), encoding="utf-8")
+            encrypted.write_text((f"value: original-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"), encoding="utf-8")
             encrypted.chmod(0o600)
             age_key.write_text("AGE-SECRET-KEY-TEST", encoding="utf-8")
             paths = secrets.SecretPaths(encrypted=encrypted, age_key=age_key, root=root / "run", vaultwarden=root / "run/vw", caddy=root / "run/caddy")
 
             def editor(argv, check=False, env=None):
-                Path(argv[-1]).write_text(("value: candidate-encrypted\nsops:\n  age:\n    - recipient: age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8\n"), encoding="utf-8")
+                Path(argv[-1]).write_text((f"value: candidate-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"), encoding="utf-8")
                 return mock.Mock(returncode=0)
 
             with (
                 mock.patch("vaultwarden_oci.secrets.subprocess.run", side_effect=editor),
                 mock.patch("vaultwarden_oci.secrets.validate_encrypted", return_value={}) as validate,
             ):
-                secrets.edit_encrypted('age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8', paths=paths, editor=("sops",), lock_path=root / "lock")
-            self.assertEqual(encrypted.read_text(encoding="utf-8"), ("value: candidate-encrypted\nsops:\n  age:\n    - recipient: age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8\n"))
+                secrets.edit_encrypted(OFFLINE, paths=paths, editor=("sops",), lock_path=root / "lock")
+            self.assertEqual(encrypted.read_text(encoding="utf-8"), (f"value: candidate-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"))
             validate.assert_called_once()
 
-            encrypted.write_text(("value: stable-encrypted\nsops:\n  age:\n    - recipient: age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8\n"), encoding="utf-8")
+            encrypted.write_text((f"value: stable-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"), encoding="utf-8")
             with (
                 mock.patch("vaultwarden_oci.secrets.subprocess.run", side_effect=editor),
                 mock.patch("vaultwarden_oci.secrets.validate_encrypted", side_effect=secrets.SecretsError("invalid")),
             ):
                 with self.assertRaises(secrets.SecretsError):
-                    secrets.edit_encrypted('age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8', paths=paths, editor=("sops",), lock_path=root / "lock2")
-            self.assertEqual(encrypted.read_text(encoding="utf-8"), ("value: stable-encrypted\nsops:\n  age:\n    - recipient: age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8\n"))
+                    secrets.edit_encrypted(OFFLINE, paths=paths, editor=("sops",), lock_path=root / "lock2")
+            self.assertEqual(encrypted.read_text(encoding="utf-8"), (f"value: stable-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"))
 
 
 class SupportBundleTests(unittest.TestCase):
+    def test_redacts_classical_and_hybrid_private_identities(self) -> None:
+        rendered = operations.redact(
+            "classic=AGE-SECRET-KEY-1ABCDEF hybrid=AGE-SECRET-KEY-PQ-1UVWXYZ"
+        )
+        self.assertNotIn("AGE-SECRET-KEY", rendered)
+        self.assertEqual(rendered.count("[REDACTED]"), 2)
+
     def command_result(self, argv) -> cli.CommandResult:
         return cli.CommandResult(tuple(argv), "success", 0, "safe output\n", "")
 

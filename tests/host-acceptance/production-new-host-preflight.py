@@ -291,9 +291,22 @@ def main() -> int:
         record('PASS' if plausible else 'BLOCKED',
                f'Plausible non-boot data-volume entries={plausible}; none are approved without OCI Console identity match')
 
-    dependency_bins = ('git', 'python3', 'sops', 'age-keygen', 'rclone', 'docker')
-    installed_bins = {tool: read_command(['sh', '-c', 'command -v "$1" >/dev/null 2>&1', '_', tool])[0] == 0
-                      for tool in dependency_bins}
+    dependency_bins = {
+        'git': 'git',
+        'python3': 'python3',
+        'sops': '/usr/local/bin/sops',
+        'age': '/usr/local/bin/age',
+        'age-keygen': '/usr/local/bin/age-keygen',
+        'age-inspect': '/usr/local/bin/age-inspect',
+        'rclone': 'rclone',
+        'docker': 'docker',
+    }
+    installed_bins = {
+        tool: read_command([command, '--version'])[0] == 0
+        if tool != 'age-inspect'
+        else read_command([command, '--help'])[0] == 0
+        for tool, command in dependency_bins.items()
+    }
     private['tool_presence'] = installed_bins
     record('PASS', 'Dependencies inventoried only: ' +
            ', '.join(f'{tool}={"yes" if present else "no"}' for tool, present in installed_bins.items()))

@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from vaultwarden_oci import cli, setup, storage, update_cli
+from hybrid_recipients import OFFLINE, OPERATIONAL
 
 
 def result(argv, stdout="", rc=0, stderr=""):
@@ -109,7 +110,7 @@ class StorageContractTests(unittest.TestCase):
 
 class SetupContractTests(unittest.TestCase):
     def test_unsupported_host_fails_before_storage_or_dependency_mutation(self) -> None:
-        offline = "age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y"
+        offline = OFFLINE
         argv = [
             "install",
             "--domain", "example.com",
@@ -138,7 +139,7 @@ class SetupContractTests(unittest.TestCase):
 
     def test_domain_url_email_normalization_has_one_url_authority(self) -> None:
         host, url, email = setup._normalize("Example.COM.", "https://vault.example.com/", "admin@example.com")
-        self.assertEqual((host, url, email), ("vault.example.com", "https://vault.example.com", "admin@example.com")); self.assertNotIn("https://vault.example.com", setup._config_text(host, email, 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'))
+        self.assertEqual((host, url, email), ("vault.example.com", "https://vault.example.com", "admin@example.com")); self.assertNotIn("https://vault.example.com", setup._config_text(host, email, OFFLINE))
 
     def test_setup_dependencies_install_and_verify_default_nano_editor(self) -> None:
         commands: list[tuple[str, ...]] = []
@@ -227,10 +228,10 @@ class SetupContractTests(unittest.TestCase):
         with self.assertRaisesRegex(setup.SetupError, "email"): setup._normalize("example.com", "https://vault.example.com", 'admin"@example.com')
 
     def test_generated_config_is_parsed_by_canonical_runtime_owner(self) -> None:
-        setup._validate_config_text(setup._config_text("vault.example.com", "admin@example.com", 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'))
+        setup._validate_config_text(setup._config_text("vault.example.com", "admin@example.com", OFFLINE))
 
     def test_config_rerun_is_idempotent_and_does_not_overwrite_operator_changes(self) -> None:
-        offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+        offline = OFFLINE
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.toml"; desired = setup._config_text("vault.example.com", "admin@example.com", offline); path.write_text(desired)
             with mock.patch.object(setup, "CONFIG", path):
@@ -238,31 +239,35 @@ class SetupContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(setup.SetupError, "differs"): setup._ensure_config("vault.example.com", "admin@example.com", offline)
 
     def test_corrupt_existing_secrets_fail_rerun(self) -> None:
-        offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'; operational = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
+        offline = OFFLINE; operational = OPERATIONAL
         with tempfile.TemporaryDirectory() as directory:
             encrypted = Path(directory) / "secrets.sops.yaml"; encrypted.write_text("broken\n")
-            with mock.patch.object(setup, "ENCRYPTED", encrypted), mock.patch.object(setup.secret_owner, "encrypted_recipients", side_effect=setup.secret_owner.SecretsError("bad metadata")):
+            with (
+                mock.patch.object(setup, "ENCRYPTED", encrypted),
+                mock.patch.object(setup.secret_owner, "validate_recipient_with_tool"),
+                mock.patch.object(setup.secret_owner, "encrypted_recipients", side_effect=setup.secret_owner.SecretsError("bad metadata")),
+            ):
                 with self.assertRaises(setup.secret_owner.SecretsError): setup._ensure_secret_start(operational, offline)
 
     def test_supported_operational_exceptions_use_fail_action_ui(self) -> None:
-        offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+        offline = OFFLINE
         argv = ["install", "--domain", "example.com", "--url", "https://vault.example.com", "--email", "admin@example.com", "--data-device", "/dev/vdb", "--offline-recipient", offline, "--accept-existing-filesystem", "--auto"]
         host = mock.Mock(distro="ubuntu", version="26.04", codename="resolute", architecture="amd64")
         for exc in (setup.secret_owner.SecretsError("bad metadata"), setup.UpdateError("registry unavailable"), cli.LockBusyError("busy")):
-            with self.subTest(exc=type(exc).__name__), mock.patch.object(setup.os, "geteuid", return_value=0), mock.patch.object(setup.install, "validate_host", return_value=host), mock.patch.object(setup, "_select_storage", return_value="/dev/vdb"), mock.patch.object(setup.storage, "provision", side_effect=exc), mock.patch("builtins.print") as printer:
+            with self.subTest(exc=type(exc).__name__), mock.patch.object(setup.os, "geteuid", return_value=0), mock.patch.object(setup.install, "validate_host", return_value=host), mock.patch.object(setup, "ensure_recovery_custody_tooling"), mock.patch.object(setup.secret_owner, "validate_recipient_with_tool"), mock.patch.object(setup, "_select_storage", return_value="/dev/vdb"), mock.patch.object(setup.storage, "provision", side_effect=exc), mock.patch("builtins.print") as printer:
                 self.assertEqual(setup.main(argv), 1)
                 rendered = "\n".join(" ".join(str(value) for value in call.args) for call in printer.call_args_list)
                 self.assertIn("FAIL", rendered); self.assertIn("ACTION", rendered)
 
     def test_secret_plaintext_is_stdin_only_not_argv(self) -> None:
-        offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'; operational = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'; captured = {}
+        offline = OFFLINE; operational = OPERATIONAL; captured = {}
         with tempfile.TemporaryDirectory() as directory:
             encrypted = Path(directory) / "secrets.sops.yaml"
             def fake_must(argv, label, input_text=None, env=None):
                 captured["argv"] = tuple(argv); captured["input"] = input_text
                 class Done: stdout = "sops:\n  age: []\n"
                 return Done()
-            with mock.patch.object(setup, "ENCRYPTED", encrypted), mock.patch.object(setup, "_must", side_effect=fake_must), mock.patch.object(setup, "_validate_existing_secrets"):
+            with mock.patch.object(setup, "ENCRYPTED", encrypted), mock.patch.object(setup.secret_owner, "validate_recipient_with_tool"), mock.patch.object(setup, "_must", side_effect=fake_must), mock.patch.object(setup, "_validate_existing_secrets"):
                 setup._ensure_secret_start(operational, offline)
             self.assertNotIn(json.loads(captured["input"])["vaultwarden_admin_token"], " ".join(captured["argv"]))
 

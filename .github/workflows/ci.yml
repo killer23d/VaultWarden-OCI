@@ -470,7 +470,8 @@ jobs:
       - name: Install pinned recovery tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y age rclone
+          sudo apt-get install -y rclone
+          sudo python3 -c 'from vaultwarden_oci.setup import _install_age; _install_age("${{ matrix.arch }}")'
           sudo python3 -c 'from vaultwarden_oci.setup import _install_sevenzip; _install_sevenzip("${{ matrix.arch }}")'
           curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.${{ matrix.arch }} -o /tmp/sops
           echo "${{ matrix.sops_sha256 }}  /tmp/sops" | sha256sum --check --status

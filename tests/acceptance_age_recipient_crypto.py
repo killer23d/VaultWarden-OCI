@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -13,53 +14,98 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from vaultwarden_oci import secrets, setup, update_versions
-from test_age_recipient_validation import VALID, encode
+from vaultwarden_oci.cli import CommandResult
+from test_age_recipient_validation import CLASSICAL
 
 
 def main() -> int:
-    sops = Path(shutil.which("sops") or "/nonexistent")
+    sops = secrets.SOPS_BINARY
     arch = update_versions.architecture_name()
     assert hashlib.sha256(sops.read_bytes()).hexdigest() == setup.SOPS_SHA256[arch], "unexpected SOPS binary"
+    expected_age = setup.AGE_ASSETS[arch]
+    for name, binary in (
+        ("age", secrets.AGE_BINARY),
+        ("age-keygen", secrets.AGE_KEYGEN_BINARY),
+        ("age-inspect", secrets.AGE_INSPECT_BINARY),
+    ):
+        assert hashlib.sha256(binary.read_bytes()).hexdigest() == expected_age[name], (
+            f"unexpected Age {name} binary"
+        )
     with tempfile.TemporaryDirectory(prefix="vwoci-recipient-crypto-") as directory:
         root = Path(directory)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SOPS_", "AGE_"))}
         env["HOME"] = str(root)
         env["XDG_CONFIG_HOME"] = str(root)
-        def run(argv, *, payload=None, ok=True):
-            result = subprocess.run(argv, input=payload, env=env, cwd=root,
+        def run(argv, *, payload=None, ok=True, env_override=None):
+            result = subprocess.run(argv, input=payload, env=env_override or env, cwd=root,
                                     capture_output=True, timeout=30)
             assert (result.returncode == 0) == ok, f"unexpected {argv[0]} outcome"
             return result.stdout
-        key = root / "fixture.key"
-        run(["age-keygen", "-o", str(key)])
-        recipient = run(["age-keygen", "-y", str(key)]).decode().strip()
-        assert secrets.validate_recipient(recipient) == recipient
+        operational_key = root / "operational.key"
+        offline_key = root / "offline.key"
+        wrong_key = root / "wrong.key"
+        for key in (operational_key, offline_key, wrong_key):
+            run([str(secrets.AGE_KEYGEN_BINARY), "-o", str(key)])
+        operational = run([
+            str(secrets.AGE_KEYGEN_BINARY), "-y", str(operational_key)
+        ]).decode().strip()
+        offline = run([
+            str(secrets.AGE_KEYGEN_BINARY), "-y", str(offline_key)
+        ]).decode().strip()
+        assert operational != offline
+        assert secrets.validate_recipient(operational) == operational
+        assert secrets.validate_recipient(offline) == offline
         payload = b'{"fixture":"recipient-validation"}\n'
-        encrypted = run(["age", "-r", recipient], payload=payload)
-        assert run(["age", "-d", "-i", str(key)], payload=encrypted) == payload
-        # The static fixture key is valid for both actual implementations.
-        run(["age", "-r", VALID], payload=payload)
-        run(["sops", "--encrypt", "--age", VALID, "--input-type", "json",
-             "--output-type", "yaml", "/dev/stdin"], payload=payload)
-        wrong_checksum = recipient[:-1] + ("q" if recipient[-1] != "q" else "p")
-        for invalid in ("age1" + "b"*58, wrong_checksum, recipient[:-1], encode(bytes(32))):
+        encrypted = run([str(secrets.AGE_BINARY), "-r", offline], payload=payload)
+        inspect = json.loads(run([
+            str(secrets.AGE_INSPECT_BINARY), "--json", "-"
+        ], payload=encrypted))
+        assert inspect["postquantum"] == "yes"
+        assert inspect["stanza_types"] == ["mlkem768x25519"]
+        assert run([
+            str(secrets.AGE_BINARY), "-d", "-i", str(offline_key)
+        ], payload=encrypted) == payload
+        run([
+            str(secrets.AGE_BINARY), "-d", "-i", str(wrong_key)
+        ], payload=encrypted, ok=False)
+        wrong_checksum = offline[:-1] + ("q" if offline[-1] != "q" else "p")
+        for invalid in (CLASSICAL, wrong_checksum, offline[:-1]):
             try:
                 secrets.validate_recipient(invalid)
             except secrets.SecretsError:
                 pass
             else:
                 raise AssertionError("malformed public recipient accepted")
-            run(["age", "-r", invalid], payload=payload, ok=False)
-            run(["sops", "--encrypt", "--age", invalid, "--input-type", "json",
-                 "--output-type", "yaml", "/dev/stdin"], payload=payload, ok=False)
-        env["SOPS_AGE_KEY_FILE"] = str(key)
+            if invalid != CLASSICAL:
+                run([str(secrets.AGE_BINARY), "-r", invalid], payload=payload, ok=False)
+                run([str(sops), "--encrypt", "--age", invalid, "--input-type", "json",
+                     "--output-type", "yaml", "/dev/stdin"], payload=payload, ok=False)
         doc = root / "fixture.sops.yaml"
-        doc.write_bytes(run(["sops", "--encrypt", "--age", recipient, "--input-type", "json",
+        doc.write_bytes(run([str(sops), "--encrypt", "--age", f"{operational},{offline}", "--input-type", "json",
                              "--output-type", "yaml", "/dev/stdin"], payload=payload))
-        assert secrets.encrypted_recipients(doc) == {recipient}
-        import json
-        assert json.loads(run(["sops", "--decrypt", "--output-type", "json", str(doc)])) == json.loads(payload)
-    print("PASS: actual Age and pinned SOPS X25519 recipient validation and encryption/decryption")
+        assert secrets.encrypted_recipients(doc) == {operational, offline}
+        assert secrets.validate_hybrid_sops(
+            doc,
+            {operational, offline},
+            runner=lambda argv, **_kwargs: (
+                CommandResult(
+                    tuple(argv), "success", 0,
+                    run([str(secrets.AGE_INSPECT_BINARY), "--json", argv[-1]]).decode(),
+                    "",
+                )
+            ),
+        ) == {operational, offline}
+        for key in (operational_key, offline_key):
+            local = dict(env)
+            local["SOPS_AGE_KEY_FILE"] = str(key)
+            assert json.loads(
+                run([str(sops), "--decrypt", "--output-type", "json", str(doc)], env_override=local)
+            ) == json.loads(payload)
+        wrong_env = dict(env)
+        wrong_env["SOPS_AGE_KEY_FILE"] = str(wrong_key)
+        run([str(sops), "--decrypt", "--output-type", "json", str(doc)],
+            env_override=wrong_env, ok=False)
+    print("PASS: actual Age 1.4 and pinned SOPS 3.13.3 hybrid custody")
     from acceptance_secret_editor import main as edit_acceptance
     return edit_acceptance()
 

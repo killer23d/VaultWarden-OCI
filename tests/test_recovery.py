@@ -15,10 +15,8 @@ from unittest import mock
 
 from vaultwarden_oci import recovery, secrets
 from vaultwarden_oci.cli import CommandResult
+from hybrid_recipients import NEW_OPERATIONAL, OFFLINE, OPERATIONAL
 
-OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
-OPERATIONAL = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
-NEW_OPERATIONAL = 'age1a4y5rcg3c5f8cv7lr3veres09yqzujzf2au2jcnsp557w52cjfysupeg89'
 AGE_HEADER = b"age-encryption.org/v1\n"
 VALUES = {
     "cloudflare_dns_token": "A" * 40,

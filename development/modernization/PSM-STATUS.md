@@ -54,7 +54,8 @@ rewritten.
 
 | Milestone | Commit | Result |
 | --- | --- | --- |
-| Verified Age 1.4 tooling and trusted executable paths | pending | Official amd64/arm64 archive and member checksums pinned; atomic binary publication implemented; focused atomic publication test passed |
+| Verified Age 1.4 tooling and trusted executable paths | `7f02fe8f709c6f3dda2c1a3f17b1bbc9e5d76977` | Pushed and remote-verified; official amd64/arm64 archive and member checksums pinned with atomic publication |
+| Hybrid secret and custody boundaries | pending | `age1pq1` envelope validation, upstream Age mutation checks, exact two-recipient SOPS metadata/stanzas and hybrid private-key redaction implemented |
 
 ## Implemented PSM-01 contract
 

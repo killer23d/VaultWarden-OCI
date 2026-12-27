@@ -1081,7 +1081,7 @@ def _existing_operational_recipient(path: Path, *, runner: Runner) -> str | None
 def _new_operational_identity(target: Path, uid: int, gid: int, *, runner: Runner) -> tuple[Path, str]:
     target.parent.mkdir(parents=True, exist_ok=True)
     candidate = target.parent / f".{target.name}.restore-{uuid.uuid4().hex[:8]}"
-    result = runner(["age-keygen", "-o", str(candidate)])
+    result = runner([str(secrets.AGE_KEYGEN_BINARY), "-o", str(candidate)])
     if not result.ok:
         candidate.unlink(missing_ok=True)
         raise _safe_error("generating replacement operational Age identity", result)
@@ -1112,7 +1112,7 @@ def _rekey_staged_sops(
     add = operational_recipient not in current
     remove = sorted(current - desired)
     if add or remove:
-        argv = ["sops", "rotate", "--in-place"]
+        argv = [str(secrets.SOPS_BINARY), "rotate", "--in-place"]
         if add:
             argv.extend(["--add-age", operational_recipient])
         if remove:
