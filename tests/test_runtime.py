@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE, OPERATIONAL as FIXTURE_OPERATIONAL
+
 import json
 import os
 import stat
@@ -11,8 +13,8 @@ from unittest import mock
 from vaultwarden_oci import admin, runtime, secrets
 from vaultwarden_oci.cli import CommandResult, DoctorCheck
 
-OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
-OPERATIONAL = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
+OFFLINE = FIXTURE_OFFLINE
+OPERATIONAL = FIXTURE_OPERATIONAL
 ADMIN_PHC = "$argon2id$v=19$m=65540,t=3,p=4$c2FsdA$YWJjZA"
 VALUES = {
     "cloudflare_dns_token": "A" * 40,
@@ -209,7 +211,9 @@ class RuntimeContractTests(unittest.TestCase):
                 f'''sops:
   age:
     - recipient: {OPERATIONAL}
+      enc: fixture-hybrid-data-key
     - recipient: {OFFLINE}
+      enc: fixture-hybrid-data-key
 ''',
                 encoding="utf-8",
             )
@@ -218,20 +222,23 @@ class RuntimeContractTests(unittest.TestCase):
 
             def runner(argv, *, env=None, cwd=None):
                 calls.append((tuple(argv), dict(env or {})))
-                if argv[0] == "age-keygen":
+                if argv[0] == str(secrets.AGE_INSPECT_BINARY):
+                    self.assertEqual(Path(argv[-1]).read_text(), "fixture-hybrid-data-key")
+                    return CommandResult(tuple(argv), "success", 0, json.dumps({"version": "age-encryption.org/v1", "postquantum": "yes", "stanza_types": ["mlkem768x25519"]}), "")
+                if argv[0] == str(secrets.AGE_KEYGEN_BINARY):
                     return result(argv, OPERATIONAL + "\n")
-                if argv[0] == "sops":
+                if argv[0] == str(secrets.SOPS_BINARY):
                     return result(argv, json.dumps(VALUES))
                 raise AssertionError(argv)
 
             loaded = secrets.load(OFFLINE, paths=sp, runner=runner, uid=os.geteuid())
             self.assertEqual(loaded, VALUES)
-            self.assertEqual(calls[0][0], ("age-keygen", "-y", str(sp.age_key)))
+            self.assertEqual(calls[0][0], (str(secrets.AGE_KEYGEN_BINARY), "-y", str(sp.age_key)))
             self.assertEqual(
-                calls[1][0],
-                ("sops", "--decrypt", "--output-type", "json", str(sp.encrypted)),
+                calls[3][0],
+                (str(secrets.SOPS_BINARY), "--decrypt", "--output-type", "json", str(sp.encrypted)),
             )
-            self.assertEqual(calls[1][1]["SOPS_AGE_KEY_FILE"], str(sp.age_key))
+            self.assertEqual(calls[3][1]["SOPS_AGE_KEY_FILE"], str(sp.age_key))
             argv_text = " ".join(item for call, _ in calls for item in call)
             for value in VALUES.values():
                 self.assertNotIn(value, argv_text)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +10,7 @@ from unittest import mock
 from fixture_recovery_state import new_custody_paths
 from vaultwarden_oci import recovery_ux, setup, setup_frontend
 
-OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+OFFLINE = FIXTURE_OFFLINE
 
 
 def install_args(*extra: str) -> list[str]:
@@ -205,7 +207,10 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
                 mock.patch.object(setup.os, "geteuid", return_value=0),
                 mock.patch.object(setup.install, "validate_host", return_value=host),
                 mock.patch.object(setup, "_select_storage", side_effect=fake_select),
-                mock.patch.object(setup.shutil, "which", side_effect=[None, "/usr/bin/age-keygen"]),
+                mock.patch.object(setup.shutil, "which", return_value=None),
+                mock.patch.object(setup, "_verified_binary", side_effect=[False, True, True, True]),
+                mock.patch.object(setup, "_install_age", side_effect=lambda arch: events.append(("install-verified-age", arch))),
+                mock.patch.object(setup.secret_owner, "validate_recipient_with_tool", side_effect=lambda _: events.append("validate-hybrid")),
                 mock.patch.object(setup, "_must", side_effect=fake_must),
                 mock.patch.object(setup_frontend, "_generate_offline_identity", side_effect=fake_generate),
                 mock.patch.object(setup, "_warn_host_maintenance", side_effect=lambda _ui: events.append("maintenance-advisory")),
@@ -218,9 +223,13 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
             [
                 "preflight",
                 ("apt-get", "update"),
-                ("apt-get", "install", "-y", "age"),
-                ("/usr/bin/age-keygen", "--version"),
+                ("apt-get", "install", "-y", "ca-certificates", "curl"),
+                ("install-verified-age", "amd64"),
+                (str(setup.secret_owner.AGE_BINARY), "--version"),
+                (str(setup.secret_owner.AGE_KEYGEN_BINARY), "--version"),
+                (str(setup.secret_owner.AGE_INSPECT_BINARY), "--help"),
                 "generate",
+                "validate-hybrid",
                 "maintenance-advisory",
                 "provision",
             ],

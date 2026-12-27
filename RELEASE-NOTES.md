@@ -17,7 +17,7 @@ commit and exact uploaded source artifact.
   controllers may offer a stable version without understanding its policy;
   candidate preparation and activation refuse such updates. This is not
   retroactive authentication. Use fresh installation and verified recovery.
-- Strict canonical Age X25519 public recipient validation precedes destructive
+- Strict canonical hybrid Age ML-KEM-768 + X25519 public recipient validation precedes destructive
   provisioning. Encoding checks do not prove possession of private custody.
 
 ## Operator diagnostics
@@ -64,10 +64,10 @@ explicit acceptance of the documented residual risks.
   Archives with the earlier development secret schema are not qualified for
   direct restoration into this candidate. Use their matching reviewed recovery
   implementation; preserve original artifacts.
-- The current recovery contract uses canonical Age X25519 identities, not the
-  post-quantum identities that newer upstream Age now generates by default.
-  This limitation requires a future explicitly designed custody/archive
-  transition; do not rotate an existing matching identity casually.
+- The current candidate requires native Age 1.4 hybrid ML-KEM-768 + X25519
+  custody and new hybrid-encrypted recovery points. Earlier classical
+  development archives are not supported; preserve the matching reviewed
+  recovery implementation and identity. No automatic migration is offered.
 - Vaultwarden 1.38.0 requires updated clients for account encryption version 2.
   Corrected Caddy builds and native ARM64 checks passed within scope; full
   native/CI image byte equality was not established. Official Vaultwarden

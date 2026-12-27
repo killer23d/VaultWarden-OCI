@@ -55,7 +55,14 @@ rewritten.
 | Milestone | Commit | Result |
 | --- | --- | --- |
 | Verified Age 1.4 tooling and trusted executable paths | `7f02fe8f709c6f3dda2c1a3f17b1bbc9e5d76977` | Pushed and remote-verified; official amd64/arm64 archive and member checksums pinned with atomic publication |
-| Hybrid secret and custody boundaries | pending | `age1pq1` envelope validation, upstream Age mutation checks, exact two-recipient SOPS metadata/stanzas and hybrid private-key redaction implemented |
+| Initial hybrid secret and custody boundaries (unqualified) | `506e6a5d2d9fd3b5a1ca530d9f64a9a31148462b` | `age1pq1` envelope validation, upstream Age mutation checks, exact two-recipient SOPS metadata/stanzas and hybrid private-key redaction implemented |
+
+## PSM-02R corrective cycle
+
+**PSM-02 HOLD pending exact-candidate qualification.** See the
+[corrective audit and findings register](PSM-02-CORRECTIVE.md) for reproduced
+regressions, the audit checkpoint, correction scope and actual validation.
+PSM-01 is still PASS_SCOPED; no historical acceptance was repeated or rewritten.
 
 ## Implemented PSM-01 contract
 
@@ -170,8 +177,9 @@ Candidate `07678112b5e907c378340ec9843e38191c58e638`:
 
 - Complete cryptographic verification of official SOPS 3.13.3 provenance in
   a network environment with Sigstore TUF access.
-- Implement the pinned Age 1.4 installer, strict hybrid-recipient parsing and
-  migration-safe identity/custody validation in PSM-02.
+- Complete qualification of the implemented pinned Age 1.4 installer, strict
+  hybrid-recipient gate and fresh-install identity/custody validation in PSM-02R.
+  Run both architecture crypto integrations and the full required CI gate.
 - Implement bounded iSCSI ordering and transport tests in PSM-03 without
   acquiring target/credential ownership.
 - Run exact-candidate native ARM64 OCI acceptance only after separate
@@ -182,9 +190,8 @@ publication and production deployment are not run and remain HOLD.
 
 ## Next actionable step
 
-PSM-02 should first complete SOPS 3.13.3 SLSA verification, then pin and
-provenance-check official Age 1.4 amd64/arm64 binaries, change only the
-existing secrets/recovery identity owners to require `age1pq1...` project
-recipients, retain explicit off-host custody, add crypto rotation/edit/archive
-tests, and push a new checkpoint. Do not merge or release from PSM-02 without
+PSM-02R must complete the exact candidate regression, native AMD64 and ARM64
+crypto integration, SOPS SLSA provenance and all applicable CI gates. Refer
+to the corrective register for the exact tested checkpoint and outstanding
+findings. Do not begin PSM-03 until PSM-02 passes. No merge or release without
 the separately required integration and native acceptance gates.

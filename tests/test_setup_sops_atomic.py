@@ -58,6 +58,12 @@ class AtomicSopsPublicationTests(unittest.TestCase):
                 mock.patch.object(setup, "_must", side_effect=download),
             ):
                 setup._install_age("amd64")
+                # A failed late-member check must leave the whole existing suite untouched.
+                previous = {name: destination.read_bytes() for name, destination in destinations.items()}
+                with mock.patch.dict(setup.AGE_ASSETS, {"amd64": {**expected, "age-inspect": "0" * 64}}):
+                    with self.assertRaisesRegex(setup.SetupError, "age-inspect SHA-256"):
+                        setup._install_age("amd64")
+                self.assertEqual({name: destination.read_bytes() for name, destination in destinations.items()}, previous)
 
             for name, destination in destinations.items():
                 self.assertEqual(destination.read_bytes(), payloads[name])

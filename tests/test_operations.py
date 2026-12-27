@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import NEW_OPERATIONAL as FIXTURE_NEW_OPERATIONAL
+
 import io
 import json
 import os
@@ -17,7 +19,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from vaultwarden_oci import cli, dashboard, operations, edge, runtime, secrets, update_status
-from hybrid_recipients import OFFLINE
+from hybrid_recipients import OFFLINE, OPERATIONAL
+from test_recovery import FakeRunner, sops_text
 
 
 def valid_config(domain: str = "vault.invalid") -> str:
@@ -233,7 +236,7 @@ class OwnerBoundaryTests(unittest.TestCase):
         geteuid.assert_not_called()
 
     def test_cli_delegates_new_mutations_to_existing_owners(self) -> None:
-        config = mock.Mock(offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8')
+        config = mock.Mock(offline_recovery_recipient=FIXTURE_NEW_OPERATIONAL)
         with mock.patch("vaultwarden_oci.runtime.edit_config") as edit:
             self.assertEqual(cli.main(["config", "edit"]), 0)
         edit.assert_called_once_with()
@@ -288,31 +291,32 @@ class ValidatedEditTests(unittest.TestCase):
             root = Path(directory)
             encrypted = root / "secrets.sops.yaml"
             age_key = root / "age-key.txt"
-            encrypted.write_text((f"value: original-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"), encoding="utf-8")
+            encrypted.write_text(("value: original-encrypted\n" + sops_text(OPERATIONAL, OFFLINE)), encoding="utf-8")
             encrypted.chmod(0o600)
-            age_key.write_text("AGE-SECRET-KEY-TEST", encoding="utf-8")
+            age_key.write_text("OPS", encoding="utf-8")
+            age_key.chmod(0o600)
             paths = secrets.SecretPaths(encrypted=encrypted, age_key=age_key, root=root / "run", vaultwarden=root / "run/vw", caddy=root / "run/caddy")
 
             def editor(argv, check=False, env=None):
-                Path(argv[-1]).write_text((f"value: candidate-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"), encoding="utf-8")
+                Path(argv[-1]).write_text(("value: candidate-encrypted\n" + sops_text(OPERATIONAL, OFFLINE)), encoding="utf-8")
                 return mock.Mock(returncode=0)
 
             with (
                 mock.patch("vaultwarden_oci.secrets.subprocess.run", side_effect=editor),
                 mock.patch("vaultwarden_oci.secrets.validate_encrypted", return_value={}) as validate,
             ):
-                secrets.edit_encrypted(OFFLINE, paths=paths, editor=("sops",), lock_path=root / "lock")
-            self.assertEqual(encrypted.read_text(encoding="utf-8"), (f"value: candidate-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"))
+                secrets.edit_encrypted(OFFLINE, paths=paths, editor=(str(secrets.SOPS_BINARY),), runner=FakeRunner(), lock_path=root / "lock")
+            self.assertEqual(encrypted.read_text(encoding="utf-8"), ("value: candidate-encrypted\n" + sops_text(OPERATIONAL, OFFLINE)))
             validate.assert_called_once()
 
-            encrypted.write_text((f"value: stable-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"), encoding="utf-8")
+            encrypted.write_text(("value: stable-encrypted\n" + sops_text(OPERATIONAL, OFFLINE)), encoding="utf-8")
             with (
                 mock.patch("vaultwarden_oci.secrets.subprocess.run", side_effect=editor),
                 mock.patch("vaultwarden_oci.secrets.validate_encrypted", side_effect=secrets.SecretsError("invalid")),
             ):
                 with self.assertRaises(secrets.SecretsError):
-                    secrets.edit_encrypted(OFFLINE, paths=paths, editor=("sops",), lock_path=root / "lock2")
-            self.assertEqual(encrypted.read_text(encoding="utf-8"), (f"value: stable-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"))
+                    secrets.edit_encrypted(OFFLINE, paths=paths, editor=(str(secrets.SOPS_BINARY),), runner=FakeRunner(), lock_path=root / "lock2")
+            self.assertEqual(encrypted.read_text(encoding="utf-8"), ("value: stable-encrypted\n" + sops_text(OPERATIONAL, OFFLINE)))
 
 
 class SupportBundleTests(unittest.TestCase):

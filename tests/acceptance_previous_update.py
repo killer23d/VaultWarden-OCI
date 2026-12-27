@@ -2,6 +2,8 @@
 """Cross-release acceptance for the one supported direct predecessor."""
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import argparse
 import contextlib
 import hashlib
@@ -109,7 +111,7 @@ def fail_forward_update(candidate_source: Path, host: Path, state_file: Path) ->
         return _command(cli, argv, stdout='{"stopped": true}' if stopped else "")
 
     def preflight(*_args, **_kwargs):
-        return SimpleNamespace(offline_recovery_recipient="age1acceptance")
+        return SimpleNamespace(offline_recovery_recipient=FIXTURE_OFFLINE)
 
     def recovery_creator(*_args, **_kwargs):
         artifact.parent.mkdir(parents=True, exist_ok=True)

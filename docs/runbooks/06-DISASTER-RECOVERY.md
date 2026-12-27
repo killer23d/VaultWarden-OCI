@@ -11,7 +11,7 @@ Use this to recover application data, not to repair Ubuntu itself. **Restore rep
 | Interrupted ordinary restore | Reconcile the recorded transaction below |
 | Failed guarded application update | [Update recovery](04-UPDATES.md#3-apply-a-supported-vaultwarden-oci-release), not ordinary restore |
 
-For either restore you need a compatible, selected .vwrec, its matching offline Age X25519 identity (or kit and passphrase), and independent provider access if retrieving from offsite. The first stable release is fresh-install-only; earlier development archives with the old secret schema require the matching reviewed implementation. Never edit a historical archive to make it pass.
+For either restore you need a compatible, selected .vwrec, its matching offline hybrid Age ML-KEM-768 + X25519 identity (or kit and passphrase), and independent provider access if retrieving from offsite. The first stable release is fresh-install-only; earlier development archives with the old secret schema require the matching reviewed implementation. Never edit a historical archive to make it pass.
 
 ## 2. Same-host restore
 
@@ -49,7 +49,7 @@ Retrieve the archive independently through your provider or trusted workstation;
 age-keygen -y /secure/offline-age-key.txt
 ```
 
-Replace the path. Copy only the canonical public age1 recipient. Do not create a new key or use a post-quantum identity; the current contract uses native X25519.
+Use the reviewed Age 1.4.0 tool on the trusted workstation. Replace the path and copy only the full public recipient beginning with `age1pq1`. Keep the matching private identity off-host; do not generate a replacement or paste a private key into setup. A classical `age1` recipient is not supported by this candidate.
 
 3. On the **new Ubuntu server**, from the approved source, run setup with your actual site arguments and existing public recipient. Replace placeholders before running:
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import NEW_OPERATIONAL as FIXTURE_NEW_OPERATIONAL
+
 import io
 import json
 import tempfile
@@ -227,7 +229,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(methods, ["GET", "GET"])
 
     def test_context_keeps_cloudflare_token_inside_python_owner(self) -> None:
-        config = mock.Mock(domain=DOMAIN, offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8')
+        config = mock.Mock(domain=DOMAIN, offline_recovery_recipient=FIXTURE_NEW_OPERATIONAL)
         with (
             mock.patch.object(dns_publication.os, "geteuid", return_value=0),
             mock.patch.object(dns_publication.runtime, "load_config", return_value=config),

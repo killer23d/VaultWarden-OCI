@@ -1,6 +1,8 @@
 """Check actual documented public command routes without executing operations."""
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import argparse
 import collections
 import io
@@ -183,7 +185,7 @@ class AdministratorDocumentationTests(unittest.TestCase):
             self.assertIn(f"| `{setting.name}` | `{default}` | {allowed} |", manual)
         config = tomllib.loads(install.CONFIG_TEMPLATE)
         # Public fixture key only; no protected identity or real credentials.
-        config["secrets"]["offline_recovery_recipient"] = "age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y"
+        config["secrets"]["offline_recovery_recipient"] = FIXTURE_OFFLINE
         runtime.parse_config(config)
 
 

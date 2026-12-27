@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE, OPERATIONAL as FIXTURE_OPERATIONAL
+
 import json
 import tempfile
 import unittest
@@ -14,7 +16,7 @@ class FirstRunCredentialTemplateTests(unittest.TestCase):
         text = setup._config_text(
             "vault.example.com",
             "admin@example.com",
-            'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y',
+            FIXTURE_OFFLINE,
         )
         setup._validate_config_text(text)
         self.assertIn('host = "smtp.invalid"', text)
@@ -33,8 +35,8 @@ class FirstRunCredentialTemplateTests(unittest.TestCase):
         self.assertNotIn("# [notifications]", text)
 
     def test_initial_sops_plaintext_prepopulates_complete_external_field_map(self) -> None:
-        offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
-        operational = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
+        offline = FIXTURE_OFFLINE
+        operational = FIXTURE_OPERATIONAL
         captured: dict[str, str] = {}
 
         with tempfile.TemporaryDirectory() as directory:
@@ -52,6 +54,7 @@ class FirstRunCredentialTemplateTests(unittest.TestCase):
             with (
                 mock.patch.object(setup, "ENCRYPTED", encrypted),
                 mock.patch.object(setup, "_must", side_effect=fake_must),
+                mock.patch.object(setup.secret_owner, "validate_recipient_with_tool"),
                 mock.patch.object(setup, "_validate_existing_secrets"),
             ):
                 setup._ensure_secret_start(operational, offline)

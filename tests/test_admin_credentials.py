@@ -8,7 +8,8 @@ from pathlib import Path
 from unittest import mock
 
 from vaultwarden_oci import admin, secrets
-from hybrid_recipients import OFFLINE
+from hybrid_recipients import OFFLINE, OPERATIONAL
+from test_recovery import FakeRunner, sops_text
 
 
 PHC = "$argon2id$v=19$m=65540,t=3,p=4$c2FsdA$YWJjZA"
@@ -73,9 +74,10 @@ class AdminCredentialTests(unittest.TestCase):
             root = Path(directory)
             encrypted = root / "secrets.sops.yaml"
             age_key = root / "age-key.txt"
-            encrypted.write_text((f"value: stable-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"), encoding="utf-8")
+            encrypted.write_text(("value: stable-encrypted\n" + sops_text(OPERATIONAL, OFFLINE)), encoding="utf-8")
             encrypted.chmod(0o600)
-            age_key.write_text("AGE-SECRET-KEY-TEST", encoding="utf-8")
+            age_key.write_text("OPS", encoding="utf-8")
+            age_key.chmod(0o600)
             paths = secrets.SecretPaths(
                 encrypted=encrypted,
                 age_key=age_key,
@@ -85,7 +87,7 @@ class AdminCredentialTests(unittest.TestCase):
             )
 
             def editor(argv, check=False, env=None):
-                Path(argv[-1]).write_text((f"value: candidate-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"), encoding="utf-8")
+                Path(argv[-1]).write_text(("value: candidate-encrypted\n" + sops_text(OPERATIONAL, OFFLINE)), encoding="utf-8")
                 return mock.Mock(returncode=0)
 
             with (
@@ -99,11 +101,12 @@ class AdminCredentialTests(unittest.TestCase):
                     secrets.edit_encrypted(
                         OFFLINE,
                         paths=paths,
-                        editor=("sops",),
+                        editor=(str(secrets.SOPS_BINARY),),
+                        runner=FakeRunner(),
                         lock_path=root / "lock",
                     )
 
-            self.assertEqual(encrypted.read_text(encoding="utf-8"), (f"value: stable-encrypted\nsops:\n  age:\n    - recipient: {OFFLINE}\n"))
+            self.assertEqual(encrypted.read_text(encoding="utf-8"), ("value: stable-encrypted\n" + sops_text(OPERATIONAL, OFFLINE)))
 
     def test_vaultwarden_phc_uses_constrained_tty_without_secret_in_argv(self) -> None:
         password = "correct-horse-battery-staple"

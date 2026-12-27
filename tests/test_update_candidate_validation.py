@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,7 +42,7 @@ class CandidateCaddyValidationTests(unittest.TestCase):
             config = SimpleNamespace(
                 domain="vault.example.net",
                 acme_email="admin@example.net",
-                offline_recovery_recipient='age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y',
+                offline_recovery_recipient=FIXTURE_OFFLINE,
             )
             prerequisite_manifest: dict[str, object] = {}
             predecessor = "0.1.0-dev.16"
@@ -130,7 +132,7 @@ class CandidateCaddyValidationTests(unittest.TestCase):
             frozen = frozen_versions()
             config = SimpleNamespace(
                 domain="vault.example.net",
-                offline_recovery_recipient='age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y',
+                offline_recovery_recipient=FIXTURE_OFFLINE,
             )
             source_token = "retained-source-admin-password"
             source_values = {

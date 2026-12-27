@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import copy
 import json
 import tempfile
@@ -9,7 +11,7 @@ from unittest import mock
 
 from vaultwarden_oci import edge, runtime, secrets
 
-OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+OFFLINE = FIXTURE_OFFLINE
 
 
 def versions_text() -> str:

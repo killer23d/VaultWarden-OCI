@@ -40,7 +40,7 @@ class AcceptanceRunner:
 
 
 def recipient(identity: Path) -> str:
-    return subprocess.check_output(["age-keygen", "-y", str(identity)], text=True).strip()
+    return subprocess.check_output([str(secrets.AGE_KEYGEN_BINARY), "-y", str(identity)], text=True).strip()
 
 
 def config_text(offline: str) -> str:
@@ -66,39 +66,22 @@ def create_sops_document(plain: Path, encrypted: Path, operational: str, offline
     plain.write_text(json.dumps(VALUES), encoding="utf-8")
     os.chmod(plain, 0o600)
     try:
-        subprocess.run(
-            [
-                "sops",
-                "--encrypt",
-                "--age",
-                f"{operational},{offline}",
-                "--input-type",
-                "json",
-                "--output-type",
-                "yaml",
-                "--output",
-                str(encrypted),
-                str(plain),
-            ],
-            check=True,
-            text=True,
-            capture_output=True,
-        )
+        with secrets.sops_environment() as env:
+            subprocess.run([
+                str(secrets.SOPS_BINARY), "--encrypt", "--age", f"{operational},{offline}",
+                "--input-type", "json", "--output-type", "yaml", "--output", str(encrypted), str(plain),
+            ], check=True, text=True, capture_output=True, env=env)
     finally:
         plain.unlink(missing_ok=True)
     os.chmod(encrypted, 0o600)
 
 
 def decrypt_with(identity: Path, encrypted: Path) -> dict[str, object]:
-    env = os.environ.copy()
-    env["SOPS_AGE_KEY_FILE"] = str(identity)
-    completed = subprocess.run(
-        ["sops", "--decrypt", "--output-type", "json", str(encrypted)],
-        check=True,
-        text=True,
-        capture_output=True,
-        env=env,
-    )
+    with secrets.sops_environment(identity) as env:
+        completed = subprocess.run(
+            [str(secrets.SOPS_BINARY), "--decrypt", "--output-type", "json", str(encrypted)],
+            check=True, text=True, capture_output=True, env=env,
+        )
     return json.loads(completed.stdout)
 
 
@@ -121,8 +104,8 @@ def main() -> int:
         offline_key = offline_dir / "recovery.age"
         operational_key = host / "etc/age-key.txt"
         operational_key.parent.mkdir(parents=True)
-        subprocess.run(["age-keygen", "-o", str(offline_key)], check=True, capture_output=True, text=True)
-        subprocess.run(["age-keygen", "-o", str(operational_key)], check=True, capture_output=True, text=True)
+        subprocess.run([str(secrets.AGE_KEYGEN_BINARY), "-o", str(offline_key)], check=True, capture_output=True, text=True)
+        subprocess.run([str(secrets.AGE_KEYGEN_BINARY), "-o", str(operational_key)], check=True, capture_output=True, text=True)
         os.chmod(offline_key, 0o600)
         os.chmod(operational_key, 0o600)
         offline_recipient = recipient(offline_key)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import io
 import tarfile
 import tempfile
@@ -88,7 +90,7 @@ class SupportBundleRedactionRegressionTests(unittest.TestCase):
                 mock.patch("vaultwarden_oci.operations.os.geteuid", return_value=0),
                 mock.patch(
                     "vaultwarden_oci.operations.runtime.load_config",
-                    return_value=mock.Mock(offline_recovery_recipient='age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'),
+                    return_value=mock.Mock(offline_recovery_recipient=FIXTURE_OFFLINE),
                 ),
                 mock.patch("vaultwarden_oci.operations.secrets.load", return_value=loaded),
                 mock.patch("vaultwarden_oci.operations.status_payload", return_value=self.base_status()),

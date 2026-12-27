@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +15,7 @@ class RecoverySMTPAttachmentTests(unittest.TestCase):
         return runtime.RuntimeConfig(
             domain="vault.example.org",
             acme_email="acme@example.org",
-            offline_recovery_recipient='age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y',
+            offline_recovery_recipient=FIXTURE_OFFLINE,
             signups_allowed=False,
             smtp_host="smtp.example.org",
             smtp_port=587,

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import tomllib
 import unittest
 from pathlib import Path
@@ -64,9 +66,9 @@ class ReleaseSurfaceTests(unittest.TestCase):
     def test_fresh_install_template_matches_current_schema(self) -> None:
         data = tomllib.loads(install.CONFIG_TEMPLATE)
         # The scaffold is deliberately not usable for encryption until custody is supplied.
-        with self.assertRaisesRegex(runtime.RuntimeConfigError, "Age X25519"):
+        with self.assertRaisesRegex(runtime.RuntimeConfigError, "ML-KEM-768"):
             runtime.parse_config(data)
-        data["secrets"]["offline_recovery_recipient"] = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+        data["secrets"]["offline_recovery_recipient"] = FIXTURE_OFFLINE
         parsed = runtime.parse_config(data)
         self.assertEqual(parsed.domain, "vault.invalid")
         self.assertEqual(parsed.smtp_host, "smtp.invalid")

@@ -26,3 +26,57 @@
 No production or native hosts contacted; no protected refs, releases or tags changed.
 
 Next: implement trusted executable/custody corrections in existing owners; then recovery validation, fixtures, actual interoperability and exact CI qualification.
+
+## Corrective implementation checkpoint
+
+Audit checkpoint: `d44d8a1a9aa0aa2f859ed432826dd3a24bf9424a`.
+Its [CI run 52178932074](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52178932074)
+reproduced the same 1,149-test / 97-failure / 41-error baseline in
+both quality-unit and Ubuntu 26.04 compatibility. Ten other jobs reported
+success. This is not the corrective candidate's qualification.
+
+The corrective implementation groups the trusted executable, SOPS custody,
+recovery boundaries and mutually dependent fixture corrections in one
+coherent candidate checkpoint:
+
+- F01: all production recovery encryption/decryption uses the pinned absolute
+  Age path; a common inspector requires exactly one native hybrid stanza with
+  the recognized format before local publication, remote publication/readback,
+  download promotion and restore/verification. Failed downloads remove partials.
+- F02/F03: SOPS metadata is limited to the reviewed schema, refuses nonempty
+  alternative providers and groups, and checks each data-key ciphertext.
+  Subprocesses isolate SOPS environment, config, default SSH and Age identity
+  discovery. Restore preflight validates the archived custody pair before
+  decryption and rekey. Initial credentials are staged, inspected and decrypted
+  before atomic publication. Public metadata/inspection alone cannot establish
+  private possession; the independent off-host decryption gate remains.
+- F04: verify installed executable SHA-256, root ownership and mode 0755
+  before using real managed crypto tools. Review all archive members before
+  publishing any; each binary publication is atomic. A mixed interrupted suite
+  cannot pass the exact current pins. Setup refuses invalid existing custody
+  before provisioning and keeps pre-existing explicit recipient authority.
+- F05: replace obsolete positive classical fixtures with shared synthetic
+  public hybrid envelopes; leave deliberate classical refusal cases. Fake
+  inspection is derived from explicitly marked fixture bytes, never filenames
+  or call order. Add malformed/failed inspector, extra/provider, ambient-key,
+  incorrect ciphertext and publication failure tests.
+- F06: reconcile current administrator installation/recovery/security
+  guidance, configuration reference, release notes and current decision;
+  historical acceptance is unchanged.
+- F07: GitHub's official upstream release metadata independently matches
+  both existing Age archive pins and both SOPS binary pins. The existing
+  recovery-crypto CI matrix now carries an exact SHA-256-pinned SLSA verifier
+  v2.7.1 and official provenance-file digest, verifies source repo/tag and
+  runs actual hybrid tests on each architecture. Verification remains HOLD
+  until the exact candidate's results are observed.
+
+Focused local run: 109 tests PASS. Additional targeted run: 59 tests PASS,
+including new security regressions and administrator documentation. Full
+candidate regression and exact native CI are separate gates.
+
+Full local applicable regression: `PYTHONPATH=.:tests python3 -B -m unittest
+discover -s tests -q` — **PASS, 1,156 tests** (18.234 s; Debian 13 /
+Python 3.12.16, not native Ubuntu). Log SHA-256:
+`4b5298368469f2f6b148556e2ef741029dccafdf9fbc9c3fbd192ed3bc4d72cd`.
+Compileall, shell syntax, CI YAML parse and git diff whitespace checks PASS.
+PR #458 and #459 heads remain unchanged from the recorded PSM-01 baseline.

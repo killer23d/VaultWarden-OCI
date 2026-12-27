@@ -483,17 +483,14 @@ def _archive_candidate(staging: Path, archive: Path) -> None:
         _validate_manifest(extracted)
 
 
-def _verify_age_artifact(path: Path) -> None:
+def _verify_age_artifact(path: Path, *, runner: Runner = run_command) -> None:
     _ensure_regular(path, "encrypted recovery artifact", nonempty=True)
     if path.stat().st_size < 64:
         raise RecoveryError("encrypted recovery artifact is unexpectedly small")
     try:
-        with path.open("rb") as handle:
-            header = handle.read(64)
-    except OSError as exc:
-        raise RecoveryError(f"cannot inspect encrypted recovery artifact: {exc}") from exc
-    if not header.startswith(b"age-encryption.org/v1"):
-        raise RecoveryError("encrypted recovery artifact does not have an Age v1 header")
+        secrets.inspect_hybrid_ciphertext(path, runner=runner)
+    except secrets.SecretsError as exc:
+        raise RecoveryError(f"encrypted recovery artifact is not valid hybrid Age ciphertext: {exc}") from exc
 
 
 def _atomic_json(path: Path, payload: Mapping[str, object]) -> None:
@@ -695,22 +692,22 @@ def create_recovery(
             _validate_manifest(staging)
             tar_path = Path(directory) / "candidate.tar"
             _archive_candidate(staging, tar_path)
-            result = runner(
+            result = secrets.run_crypto(
                 [
-                    "age",
+                    str(secrets.AGE_BINARY),
                     "--encrypt",
                     "--recipient",
                     offline_recipient,
                     "--output",
                     str(partial),
                     str(tar_path),
-                ]
+                ], runner=runner
             )
             if not result.ok:
                 partial.unlink(missing_ok=True)
                 raise _safe_error("Age encryption", result)
             try:
-                _verify_age_artifact(partial)
+                _verify_age_artifact(partial, runner=runner)
                 os.replace(partial, final)
                 os.chmod(final, 0o600)
             except Exception:
@@ -825,7 +822,7 @@ def publish_offsite(
     paths: RecoveryPaths = RecoveryPaths(),
     runner: Runner = run_command,
 ) -> str:
-    _verify_age_artifact(verified.artifact)
+    _verify_age_artifact(verified.artifact, runner=runner)
     if verified.artifact.stat().st_size != verified.size or _sha256(verified.artifact) != verified.sha256:
         raise RecoveryError("local recovery artifact changed before offsite publication")
     # The backend's --immutable handling alone is insufficient as a safety
@@ -857,7 +854,7 @@ def publish_offsite(
         check = runner(["rclone", "copyto", destination, str(downloaded)])
         if not check.ok:
             raise _safe_error("rclone remote verification download", check)
-        _verify_age_artifact(downloaded)
+        _verify_age_artifact(downloaded, runner=runner)
         if downloaded.stat().st_size != verified.size or _sha256(downloaded) != verified.sha256:
             raise RecoveryError("rclone remote verification checksum mismatch")
     return destination
@@ -872,8 +869,12 @@ def download_remote(remote_object: str, destination: Path, *, runner: Runner = r
     if not result.ok:
         partial.unlink(missing_ok=True)
         raise _safe_error("rclone recovery download", result)
-    _verify_age_artifact(partial)
-    os.replace(partial, destination)
+    try:
+        _verify_age_artifact(partial, runner=runner)
+        os.replace(partial, destination)
+    except Exception:
+        partial.unlink(missing_ok=True)
+        raise
     return destination
 
 
@@ -886,18 +887,22 @@ def _decrypt_and_validate(
 ) -> dict[str, object]:
     _ensure_regular(artifact, "encrypted recovery artifact", nonempty=True)
     _ensure_regular(identity, "offline recovery identity", nonempty=True)
-    _verify_age_artifact(artifact)
+    _verify_age_artifact(artifact, runner=runner)
+    try:
+        secrets.derive_recipient(identity, runner=runner)
+    except secrets.SecretsError as exc:
+        raise RecoveryError("offline identity must be a single native hybrid Age identity") from exc
     tar_path = staging.parent / "decrypted.tar"
-    result = runner(
+    result = secrets.run_crypto(
         [
-            "age",
+            str(secrets.AGE_BINARY),
             "--decrypt",
             "--identity",
             str(identity),
             "--output",
             str(tar_path),
             str(artifact),
-        ]
+        ], runner=runner
     )
     if not result.ok:
         tar_path.unlink(missing_ok=True)
@@ -1057,8 +1062,13 @@ def _validate_offline_sops(
         offline = secrets.derive_recipient(identity, runner=runner)
         if offline != config.offline_recovery_recipient:
             raise RecoveryError("supplied offline identity does not match the recovery config recipient")
+        encrypted = payload / "etc/secrets.sops.yaml"
+        recipients = secrets.encrypted_recipients(encrypted)
+        if offline not in recipients or len(recipients) != 2:
+            raise RecoveryError("recovery SOPS document must carry exactly the offline and one operational hybrid recipient")
+        secrets.validate_hybrid_sops(encrypted, recipients, runner=runner)
         secrets.decrypt(
-            paths=_secret_paths(payload / "etc/secrets.sops.yaml", identity),
+            paths=_secret_paths(encrypted, identity),
             runner=runner,
         )
     except (runtime.RuntimeConfigError, secrets.SecretsError) as exc:
@@ -1081,7 +1091,7 @@ def _existing_operational_recipient(path: Path, *, runner: Runner) -> str | None
 def _new_operational_identity(target: Path, uid: int, gid: int, *, runner: Runner) -> tuple[Path, str]:
     target.parent.mkdir(parents=True, exist_ok=True)
     candidate = target.parent / f".{target.name}.restore-{uuid.uuid4().hex[:8]}"
-    result = runner([str(secrets.AGE_KEYGEN_BINARY), "-o", str(candidate)])
+    result = secrets.run_crypto([str(secrets.AGE_KEYGEN_BINARY), "-o", str(candidate)], runner=runner)
     if not result.ok:
         candidate.unlink(missing_ok=True)
         raise _safe_error("generating replacement operational Age identity", result)
@@ -1106,8 +1116,12 @@ def _rekey_staged_sops(
         current = secrets.encrypted_recipients(encrypted)
     except secrets.SecretsError as exc:
         raise RecoveryError(f"cannot inspect restored SOPS recipients: {exc}") from exc
-    if offline_recipient not in current:
-        raise RecoveryError("restored SOPS document is not addressed to the supplied offline identity")
+    if offline_recipient not in current or len(current) != 2:
+        raise RecoveryError("restored SOPS document lacks exactly the intended hybrid custody pair")
+    try:
+        secrets.validate_hybrid_sops(encrypted, current, runner=runner)
+    except secrets.SecretsError as exc:
+        raise RecoveryError("restored SOPS ciphertext failed hybrid custody inspection") from exc
     desired = {offline_recipient, operational_recipient}
     add = operational_recipient not in current
     remove = sorted(current - desired)
@@ -1118,9 +1132,8 @@ def _rekey_staged_sops(
         if remove:
             argv.extend(["--rm-age", ",".join(remove)])
         argv.append(str(encrypted))
-        env = os.environ.copy()
-        env["SOPS_AGE_KEY_FILE"] = str(offline_identity)
-        result = runner(argv, env=env)
+        with secrets.sops_environment(offline_identity) as env:
+            result = secrets.run_crypto(argv, runner=runner, env=env)
         if not result.ok:
             raise _safe_error("rekeying restored SOPS document", result)
     try:

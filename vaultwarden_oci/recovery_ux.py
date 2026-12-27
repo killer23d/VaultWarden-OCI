@@ -968,12 +968,11 @@ def _decrypt_all_sops(
     *,
     runner: recovery.Runner = recovery.run_command,
 ) -> dict[str, str]:
-    env = os.environ.copy()
-    env["SOPS_AGE_KEY_FILE"] = str(identity)
-    result = runner(
-        [str(secrets.SOPS_BINARY), "--decrypt", "--output-type", "json", str(encrypted)],
-        env=env,
-    )
+    with secrets.sops_environment(identity) as env:
+        result = secrets.run_crypto(
+            [str(secrets.SOPS_BINARY), "--decrypt", "--output-type", "json", str(encrypted)],
+            runner=runner, env=env,
+        )
     if not result.ok:
         raise RecoveryUXError("SOPS credential decryption failed")
     try:

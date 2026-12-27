@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import base64
 import http.client
 import http.server
@@ -20,7 +22,7 @@ if str(ROOT) not in sys.path:
 
 from vaultwarden_oci import edge, runtime, update_candidate, update_versions
 
-OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+OFFLINE = FIXTURE_OFFLINE
 
 
 def run(argv: list[str]) -> None:

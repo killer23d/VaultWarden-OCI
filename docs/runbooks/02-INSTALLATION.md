@@ -57,7 +57,7 @@ sudo ./setup.sh install
 4. In the secrets editor fill `cloudflare_dns_token`, `cloudflare_remediation_token`, `smtp_username` and `smtp_password`. Keep the generated admin credentials. See [configuration editing](../reference/CONFIGURATION.md#editing-and-applying-changes).
 5. If using setup-generated offline custody, choose and confirm the independent recovery-kit passphrase. Save the verified AES-256 ZIP off the host; store the passphrase separately. Check you can access the saved kit, then type `SAVED`. SMTP acceptance alone does not prove receipt. If handoff fails, secure the retained exact identity before reboot; never generate a new one for already-encrypted data.
 
-Setup can finish with the vault stopped. Docker, SOPS, Age and other dependencies are managed by setup. Setup installs a verified, project-pinned 7-Zip for recovery kits; no separate download or Ubuntu Pro subscription is required.
+Setup can finish with the vault stopped. Docker, SOPS, Age and other dependencies are managed by setup. Setup uses reviewed Age 1.4.0 hybrid recovery tooling; a supplied offline public recipient must begin with `age1pq1`. Keep its matching private identity off-host. Classical Age recipients are refused before storage provisioning. Setup installs a verified, project-pinned 7-Zip for recovery kits; no separate download or Ubuntu Pro subscription is required.
 
 ## 4. Continue guided first start
 

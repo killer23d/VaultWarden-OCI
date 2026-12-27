@@ -333,7 +333,7 @@ jobs:
       - name: Verify supported package and Docker repository availability
         run: |
           sudo apt-get update
-          for package in ca-certificates curl gnupg age nano rclone util-linux; do
+          for package in ca-certificates curl gnupg nano rclone util-linux; do
             apt-cache show "$package" >/dev/null
           done
           docker_release="$(curl -fsSL https://download.docker.com/linux/ubuntu/dists/resolute/Release)"
@@ -455,9 +455,11 @@ jobs:
           - runner: ubuntu-26.04
             arch: amd64
             sops_sha256: e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+            verifier_sha256: 946dbec729094195e88ef78e1734324a27869f03e2c6bd2f61cbc06bd5350339
           - runner: ubuntu-26.04-arm
             arch: arm64
             sops_sha256: 53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77
+            verifier_sha256: 5d3b2349ede7bfec19e7a21569f18b9f7410145ad12e9584b175370669e14061
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
@@ -476,6 +478,17 @@ jobs:
           curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.${{ matrix.arch }} -o /tmp/sops
           echo "${{ matrix.sops_sha256 }}  /tmp/sops" | sha256sum --check --status
           sudo install -m 755 /tmp/sops /usr/local/bin/sops
+      - name: Verify official SOPS SLSA provenance
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          curl -fsSL https://github.com/slsa-framework/slsa-verifier/releases/download/v2.7.1/slsa-verifier-linux-${{ matrix.arch }} -o "$work/slsa-verifier"
+          echo "${{ matrix.verifier_sha256 }}  $work/slsa-verifier" | sha256sum --check --status
+          chmod 755 "$work/slsa-verifier"
+          curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.intoto.jsonl -o "$work/provenance.jsonl"
+          echo "d8756a37a9b0f37e8cbe473535e97e154f899bf8202d5e46ee4610455a47ac9b  $work/provenance.jsonl" | sha256sum --check --status
+          "$work/slsa-verifier" verify-artifact /usr/local/bin/sops --provenance-path "$work/provenance.jsonl" --source-uri github.com/getsops/sops --source-tag v3.13.3
       - name: Actual native Age and pinned SOPS recipient boundary
         run: python3 tests/acceptance_age_recipient_crypto.py
       - name: Real Age SOPS rclone recovery path

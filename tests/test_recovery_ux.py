@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import NEW_OPERATIONAL as FIXTURE_NEW_OPERATIONAL, OFFLINE as FIXTURE_OFFLINE, OPERATIONAL as FIXTURE_OPERATIONAL
+
 import contextlib
 import io
 import json
@@ -16,8 +18,8 @@ from fixture_recovery_state import new_custody_paths
 from vaultwarden_oci import recovery, recovery_ux, sevenzip_secure, setup_frontend
 from vaultwarden_oci.cli import CommandResult
 
-OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
-OPERATIONAL = 'age1rt8hsrgpndt5ju9frdrqf2quqxsjf3uvsdd6488h7806q08auvlsjnhq7y'
+OFFLINE = FIXTURE_OFFLINE
+OPERATIONAL = FIXTURE_OPERATIONAL
 
 
 def command_result(argv, stdout="", code=0):
@@ -289,7 +291,7 @@ class RecoveryInventoryTests(unittest.TestCase):
 
 class OfflineIdentityAcquisitionTests(unittest.TestCase):
     def test_default_secure_paste_is_hidden_validated_0600_and_removed(self) -> None:
-        secret = "AGE-SECRET-KEY-1TEST-PASTE"
+        secret = "AGE-SECRET-KEY-PQ-1TEST-PASTE"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             sensitive = root / "run"
@@ -328,7 +330,7 @@ class OfflineIdentityAcquisitionTests(unittest.TestCase):
                 mock.patch.object(
                     recovery_ux.getpass,
                     "getpass",
-                    return_value="AGE-SECRET-KEY-1INTERRUPT",
+                    return_value="AGE-SECRET-KEY-PQ-1INTERRUPT",
                 ),
                 mock.patch.object(recovery_ux, "_interactive_tty", return_value=True),
                 mock.patch.object(recovery_ux.secrets, "derive_recipient", return_value=OFFLINE),
@@ -355,10 +357,10 @@ class OfflineIdentityAcquisitionTests(unittest.TestCase):
             sensitive = root / "run"
             with (
                 mock.patch("builtins.input", return_value=""),
-                mock.patch.object(recovery_ux.getpass, "getpass", return_value="AGE-SECRET-KEY-1WRONG"),
+                mock.patch.object(recovery_ux.getpass, "getpass", return_value="AGE-SECRET-KEY-PQ-1WRONG"),
                 mock.patch("sys.stdin.isatty", return_value=True),
                 mock.patch("sys.stdout.isatty", return_value=True),
-                mock.patch.object(recovery_ux.secrets, "derive_recipient", return_value='age14mj7gp8ngpcvd3h84rlvqzylyrdl3c7kawe5v9q6g4n5ct0kjvyqnt5zrs'),
+                mock.patch.object(recovery_ux.secrets, "derive_recipient", return_value=FIXTURE_NEW_OPERATIONAL),
                 self.assertRaisesRegex(recovery_ux.RecoveryUXError, "does not match"),
             ):
                 with recovery_ux.acquire_offline_identity(
@@ -421,7 +423,7 @@ class OfflineIdentityAcquisitionTests(unittest.TestCase):
                 mock.patch("builtins.input", side_effect=lambda _="": next(answers)),
                 mock.patch("sys.stdin.isatty", return_value=True),
                 mock.patch("sys.stdout.isatty", return_value=True),
-                mock.patch.object(recovery_ux.secrets, "derive_recipient", return_value='age14mj7gp8ngpcvd3h84rlvqzylyrdl3c7kawe5v9q6g4n5ct0kjvyqnt5zrs'),
+                mock.patch.object(recovery_ux.secrets, "derive_recipient", return_value=FIXTURE_NEW_OPERATIONAL),
                 self.assertRaisesRegex(recovery_ux.RecoveryUXError, "does not match"),
             ):
                 with recovery_ux.acquire_offline_identity(
@@ -466,7 +468,7 @@ class OfflineIdentityAcquisitionTests(unittest.TestCase):
                 self.assertEqual(events, ["verified"])
                 output_dir = Path(next(arg[2:] for arg in argv if arg.startswith("-o")))
                 (output_dir / recovery_ux.OFFLINE_IDENTITY_MEMBER).write_text(
-                    "AGE-SECRET-KEY-1FROMKIT\n",
+                    "AGE-SECRET-KEY-PQ-1FROMKIT\n",
                     encoding="utf-8",
                 )
                 events.append("extracted")
@@ -928,7 +930,7 @@ class RecoveryKitTests(unittest.TestCase):
         paths.config.parent.mkdir(parents=True)
         paths.config.write_text(config_text(), encoding="utf-8")
         paths.encrypted_secrets.write_text(
-            f"sops:\n  age:\n    - recipient: {OPERATIONAL}\n    - recipient: {OFFLINE}\n",
+            f"sops:\n  age:\n    - recipient: {OPERATIONAL}\n      enc: fixture-hybrid-data-key\n    - recipient: {OFFLINE}\n      enc: fixture-hybrid-data-key\n",
             encoding="utf-8",
         )
         paths.operational_age_key.write_text("OPS-PRIVATE", encoding="utf-8")
@@ -953,9 +955,12 @@ class RecoveryKitTests(unittest.TestCase):
             calls: list[str] = []
 
             def fake_runner(argv, *, env=None, cwd=None):
-                if tuple(argv[:2]) == ("age-keygen", "-y"):
+                if tuple(argv[:2]) == (str(recovery_ux.secrets.AGE_KEYGEN_BINARY), "-y"):
                     return command_result(argv, (OPERATIONAL if Path(argv[2]) == paths.operational_age_key else OFFLINE) + "\n")
-                if tuple(argv[:3]) == ("sops", "--decrypt", "--output-type"):
+                if tuple(argv[:2]) == (str(recovery_ux.secrets.AGE_INSPECT_BINARY), "--json"):
+                    self.assertEqual(Path(argv[-1]).read_text(), "fixture-hybrid-data-key")
+                    return command_result(argv, json.dumps({"version": "age-encryption.org/v1", "postquantum": "yes", "stanza_types": ["mlkem768x25519"]}))
+                if tuple(argv[:3]) == (str(recovery_ux.secrets.SOPS_BINARY), "--decrypt", "--output-type"):
                     return command_result(argv, json.dumps(values))
                 raise AssertionError(argv)
 
@@ -1012,7 +1017,10 @@ class RecoveryKitTests(unittest.TestCase):
 
             def fake_runner(argv, *, env=None, cwd=None):
                 del env, cwd
-                if tuple(argv[:3]) == ("sops", "--decrypt", "--output-type"):
+                if tuple(argv[:2]) == (str(recovery_ux.secrets.AGE_INSPECT_BINARY), "--json"):
+                    self.assertEqual(Path(argv[-1]).read_text(), "fixture-hybrid-data-key")
+                    return command_result(argv, json.dumps({"version": "age-encryption.org/v1", "postquantum": "yes", "stanza_types": ["mlkem768x25519"]}))
+                if tuple(argv[:3]) == (str(recovery_ux.secrets.SOPS_BINARY), "--decrypt", "--output-type"):
                     return command_result(argv, json.dumps(values))
                 raise AssertionError(argv)
 
@@ -1039,7 +1047,7 @@ class RecoveryKitTests(unittest.TestCase):
             offline = root / "wrong.age"
             offline.write_text("WRONG", encoding="utf-8")
             with (
-                mock.patch.object(recovery_ux.secrets, "derive_recipient", side_effect=[OPERATIONAL, 'age14mj7gp8ngpcvd3h84rlvqzylyrdl3c7kawe5v9q6g4n5ct0kjvyqnt5zrs']),
+                mock.patch.object(recovery_ux.secrets, "derive_recipient", side_effect=[OPERATIONAL, FIXTURE_NEW_OPERATIONAL]),
                 mock.patch.object(recovery_ux, "_seven") as seven,
                 self.assertRaisesRegex(recovery_ux.RecoveryUXError, "does not match"),
             ):

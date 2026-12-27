@@ -346,15 +346,19 @@ def main() -> int:
     r.add('PASS' if good else 'BLOCKED', 'Protected custody', 'root-owned, private nonempty config/SOPS/operational Age/storage markers' if good else 'missing, non-private or nonregular protected file')
     crypto_ok = False
     if good:
-        sops = Path('/usr/local/bin/sops')
-        if not sops.is_file():
-            r.add('BLOCKED', 'SOPS', 'installed SOPS binary missing')
-        else:
-            env = dict(os.environ)
-            env['SOPS_AGE_KEY_FILE'] = str(ETC / 'age-key.txt')
-            rc, _ = command([str(sops), '--decrypt', '--output', '/dev/null', str(ETC / 'secrets.sops.yaml')], timeout=50, env=env)
-            crypto_ok = rc == 0
-            r.add('PASS' if crypto_ok else 'BLOCKED', 'SOPS', 'operational key decrypts ciphertext (cryptography only)' if crypto_ok else 'non-disclosing cryptographic check failed')
+        try:
+            from vaultwarden_oci import runtime, secrets
+            config = runtime.load_config(ETC / 'config.toml')
+            secrets.validate_custody(config.offline_recovery_recipient)
+            with secrets.sops_environment(ETC / 'age-key.txt') as env:
+                check = secrets.run_crypto([str(secrets.SOPS_BINARY), '--decrypt', '--output',
+                                            '/dev/null', str(ETC / 'secrets.sops.yaml')], env=env)
+            crypto_ok = check.ok
+        except (secrets.SecretsError, runtime.RuntimeConfigError, OSError):
+            crypto_ok = False
+        r.add('PASS' if crypto_ok else 'BLOCKED', 'SOPS',
+              'intended hybrid custody and operational cryptographic decryption verified' if crypto_ok
+              else 'non-disclosing custody or cryptographic check failed')
     else:
         r.add('NOT RUN', 'SOPS', 'protected custody did not pass')
 

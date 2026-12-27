@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -101,6 +104,38 @@ def main() -> int:
             assert json.loads(
                 run([str(sops), "--decrypt", "--output-type", "json", str(doc)], env_override=local)
             ) == json.loads(payload)
+        classical_key = root / "classical.key"
+        run([str(secrets.AGE_KEYGEN_BINARY), "-pq=false", "-o", str(classical_key)])
+        classical = run([str(secrets.AGE_KEYGEN_BINARY), "-y", str(classical_key)]).decode().strip()
+        classical_file = root / "classical.age"
+        classical_file.write_bytes(run([str(secrets.AGE_BINARY), "-r", classical], payload=payload))
+        try:
+            secrets.inspect_hybrid_ciphertext(classical_file)
+        except secrets.SecretsError:
+            pass
+        else:
+            raise AssertionError("actual classical recovery ciphertext accepted")
+        mixed = yaml.safe_load(run([str(sops), "--encrypt", "--age", f"{classical},{offline}",
+                                   "--input-type", "json", "--output-type", "yaml", "/dev/stdin"],
+                                   payload=payload))
+        for entry in mixed["sops"]["age"]:
+            if entry["recipient"] == classical:
+                entry["recipient"] = operational
+        mixed_path = root / "relabeled.sops.yaml"
+        mixed_path.write_text(yaml.safe_dump(mixed), encoding="utf-8")
+        try:
+            secrets.validate_hybrid_sops(mixed_path, {operational, offline})
+        except secrets.SecretsError:
+            pass
+        else:
+            raise AssertionError("classical encrypted SOPS data key accepted under hybrid metadata")
+        # A wrong explicitly selected identity cannot use ambient key-file/key-command sources.
+        with mock.patch.dict(os.environ, {"SOPS_AGE_KEY_FILE": str(offline_key),
+                                         "SOPS_AGE_KEY_CMD": "false"}, clear=False):
+            with secrets.sops_environment(wrong_key) as isolated:
+                wrong = secrets.run_crypto([str(sops), "--decrypt", "--output-type", "json", str(doc)],
+                                           env=isolated)
+                assert not wrong.ok, "ambient identity satisfied explicit wrong-key custody"
         wrong_env = dict(env)
         wrong_env["SOPS_AGE_KEY_FILE"] = str(wrong_key)
         run([str(sops), "--decrypt", "--output-type", "json", str(doc)],

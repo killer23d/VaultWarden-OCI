@@ -15,7 +15,7 @@ Use the validated editor, not an ordinary text editor on the protected live file
 | schema_version | integer 1 | 1 |
 | site.domain | fully qualified hostname, no scheme/path/port | supplied during setup |
 | site.acme_email | single-line email | supplied during setup |
-| secrets.offline_recovery_recipient | canonical native Age X25519 public recipient | supplied or generated public value during setup; never change casually |
+| secrets.offline_recovery_recipient | canonical native hybrid Age ML-KEM-768 + X25519 public recipient | supplied or generated public value during setup; never change casually |
 | smtp.host | hostname | smtp.invalid until entered |
 | smtp.port | integer 1–65535 | 587 |
 | smtp.security | starttls or force_tls | starttls |

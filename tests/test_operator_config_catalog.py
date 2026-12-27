@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import builtins
 import json
 import tempfile
@@ -13,7 +15,7 @@ from unittest import mock
 from vaultwarden_oci import restore_transaction
 from vaultwarden_oci import operator_entrypoint, operator_settings, runtime, setup
 
-OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+OFFLINE = FIXTURE_OFFLINE
 
 # Verified against the exact pinned Vaultwarden 1.37.1 configuration surface.
 # Curated additions must exist in that binary before they are exposed as an

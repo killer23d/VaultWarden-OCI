@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import json
 import tempfile
 import unittest
@@ -324,7 +326,7 @@ class BackupHealthSettleTests(unittest.TestCase):
             paths.lock.parent.mkdir(parents=True)
 
             def runner(argv, **_):
-                if argv[:2] == ["age", "--encrypt"]:
+                if argv[:2] == [str(recovery.secrets.AGE_BINARY), "--encrypt"]:
                     output = Path(argv[argv.index("--output") + 1])
                     output.write_bytes(b"age-encryption.org/v1\n" + b"x" * 80)
                     return result(argv)
@@ -357,7 +359,7 @@ class BackupHealthSettleTests(unittest.TestCase):
                     recovery.RecoveryError,
                     "verified recovery artifact .* was created",
                 ):
-                    recovery.create_recovery('age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y', paths=paths, runner=runner)
+                    recovery.create_recovery(FIXTURE_OFFLINE, paths=paths, runner=runner)
 
             artifacts = list(paths.backups.glob("*.vwrec"))
             self.assertEqual(len(artifacts), 1)

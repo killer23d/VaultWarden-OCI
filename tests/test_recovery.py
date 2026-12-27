@@ -17,7 +17,8 @@ from vaultwarden_oci import recovery, secrets
 from vaultwarden_oci.cli import CommandResult
 from hybrid_recipients import NEW_OPERATIONAL, OFFLINE, OPERATIONAL
 
-AGE_HEADER = b"age-encryption.org/v1\n"
+AGE_HEADER = b"age-encryption.org/v1\n-> fixture-mlkem768x25519\n"
+HYBRID_DATA_KEY = "fixture-hybrid-data-key"
 VALUES = {
     "cloudflare_dns_token": "A" * 40,
     "smtp_username": "mailer@example.net",
@@ -51,7 +52,7 @@ timeout_seconds = 15
 
 
 def sops_text(*recipients: str) -> str:
-    return "sops:\n  age:\n" + "".join(f"    - recipient: {recipient}\n" for recipient in recipients)
+    return "sops:\n  age:\n" + "".join(f"    - recipient: {recipient}\n      enc: {HYBRID_DATA_KEY}\n" for recipient in recipients)
 
 
 def make_paths(root: Path) -> recovery.RecoveryPaths:
@@ -139,6 +140,7 @@ class FakeRunner:
             "GOOD": OFFLINE,
             "OPS": OPERATIONAL,
             "NEW-OPS": NEW_OPERATIONAL,
+            "WRONG": NEW_OPERATIONAL,
         }.get(value)
 
     @staticmethod
@@ -148,22 +150,28 @@ class FakeRunner:
     def __call__(self, argv, *, env=None, cwd=None):
         call = tuple(argv)
         self.calls.append(call)
-        if call[:2] == ("age-keygen", "-y"):
+        if call[:2] == (str(secrets.AGE_INSPECT_BINARY), "--json"):
+            payload = Path(call[-1]).read_bytes()
+            if payload.startswith(AGE_HEADER) or payload == HYBRID_DATA_KEY.encode():
+                return result(argv, json.dumps({"version": "age-encryption.org/v1",
+                    "postquantum": "yes", "stanza_types": ["mlkem768x25519"]}))
+            return result(argv, stderr="fixture is not hybrid ciphertext", code=1)
+        if call[:2] == (str(secrets.AGE_KEYGEN_BINARY), "-y"):
             recipient = self._recipient_for_identity(Path(call[2]))
             return result(argv, recipient + "\n") if recipient else result(argv, stderr="bad identity", code=1)
-        if call[:2] == ("age-keygen", "-o"):
+        if call[:2] == (str(secrets.AGE_KEYGEN_BINARY), "-o"):
             output = Path(call[2])
             output.write_text("NEW-OPS", encoding="utf-8")
             os.chmod(output, 0o600)
             return result(argv)
-        if call[:2] == ("age", "--encrypt"):
+        if call[:2] == (str(secrets.AGE_BINARY), "--encrypt"):
             if self.age_encrypt_fails:
                 return result(argv, stderr="encryption failed", code=1)
             output = Path(call[call.index("--output") + 1])
             source = Path(call[-1])
             output.write_bytes(AGE_HEADER + source.read_bytes())
             return result(argv)
-        if call[:2] == ("age", "--decrypt"):
+        if call[:2] == (str(secrets.AGE_BINARY), "--decrypt"):
             identity = Path(call[call.index("--identity") + 1])
             if identity.read_text(encoding="utf-8") != self.good_identity:
                 return result(argv, stderr="wrong identity", code=1)
@@ -173,14 +181,14 @@ class FakeRunner:
                 return result(argv, stderr="corrupt", code=1)
             output.write_bytes(payload[len(AGE_HEADER):])
             return result(argv)
-        if call[:2] == ("sops", "--decrypt"):
+        if call[:2] == (str(secrets.SOPS_BINARY), "--decrypt"):
             encrypted = Path(call[-1])
             identity = Path((env or {}).get("SOPS_AGE_KEY_FILE", ""))
             recipient = self._recipient_for_identity(identity)
             if recipient is None or recipient not in self._recipients(encrypted):
                 return result(argv, stderr="cannot decrypt", code=1)
             return result(argv, json.dumps(VALUES))
-        if call[:3] == ("sops", "rotate", "--in-place"):
+        if call[:3] == (str(secrets.SOPS_BINARY), "rotate", "--in-place"):
             encrypted = Path(call[-1])
             current = self._recipients(encrypted)
             if "--add-age" in call:
@@ -364,7 +372,7 @@ class RecoveryIntegrationTests(unittest.TestCase):
             with self.assertRaisesRegex(recovery.RecoveryError, "offline recovery recipient"):
                 recovery.create_recovery(OFFLINE, paths=paths, runner=runner)
             self.assertFalse(any(path.suffix == ".vwrec" for path in paths.backups.iterdir()))
-            self.assertFalse(any(call[:2] == ("age", "--encrypt") for call in runner.calls))
+            self.assertFalse(any(call[:2] == (str(secrets.AGE_BINARY), "--encrypt") for call in runner.calls))
 
     def test_fresh_host_restore_rekeys_sops_to_new_operational_identity(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -385,7 +393,7 @@ class RecoveryIntegrationTests(unittest.TestCase):
                 {OFFLINE, NEW_OPERATIONAL},
             )
             self.assertNotIn(OPERATIONAL, secrets.encrypted_recipients(paths.encrypted_secrets))
-            rotate_calls = [call for call in runner.calls if call[:3] == ("sops", "rotate", "--in-place")]
+            rotate_calls = [call for call in runner.calls if call[:3] == (str(secrets.SOPS_BINARY), "rotate", "--in-place")]
             self.assertEqual(len(rotate_calls), 1)
             self.assertIn("--add-age", rotate_calls[0])
             self.assertIn("--rm-age", rotate_calls[0])

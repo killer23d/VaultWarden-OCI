@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
@@ -66,6 +67,35 @@ class SecretPaths:
 Runner = Callable[..., CommandResult]
 
 
+def require_crypto_tool(path: Path) -> None:
+    """Fail closed on an unreviewed installed crypto executable."""
+    from . import setup, update_versions
+    try:
+        arch = update_versions.architecture_name()
+        expected = {
+            AGE_BINARY: setup.AGE_ASSETS[arch]["age"],
+            AGE_KEYGEN_BINARY: setup.AGE_ASSETS[arch]["age-keygen"],
+            AGE_INSPECT_BINARY: setup.AGE_ASSETS[arch]["age-inspect"],
+            SOPS_BINARY: setup.SOPS_SHA256[arch],
+        }[path]
+    except (KeyError, update_versions.UpdateError) as exc:
+        raise SecretsError("unsupported recovery crypto executable or architecture") from exc
+    if not setup._verified_binary(path, expected):
+        raise SecretsError("reviewed recovery crypto executable is missing or its hash/ownership/mode differs")
+
+
+def run_crypto(argv: Sequence[str], *, runner: Runner = run_command, env=None) -> CommandResult:
+    """Use the installed tool authority; injected fixture runners execute no host binary."""
+    if runner is run_command:
+        try:
+            require_crypto_tool(Path(argv[0]))
+        except SecretsError:
+            return CommandResult(tuple(argv), "unverified_crypto_tool", None, "", "")
+        if env is None:
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("SOPS_", "AGE_"))}
+    return runner(argv, **({"env": env} if env is not None else {}))
+
+
 def validate_recipient(value: str) -> str:
     """Validate the canonical hybrid ML-KEM-768 + X25519 public recipient.
 
@@ -118,7 +148,7 @@ def validate_recipient_with_tool(
         source, encrypted = Path(directory) / "fixture", Path(directory) / "fixture.age"
         source.write_bytes(b"hybrid-recipient-validation\n")
         os.chmod(source, 0o600)
-        result = runner([
+        result = run_crypto([
             str(AGE_BINARY),
             "--encrypt",
             "--recipient",
@@ -126,12 +156,13 @@ def validate_recipient_with_tool(
             "--output",
             str(encrypted),
             str(source),
-        ])
+        ], runner=runner)
         if not result.ok or not encrypted.is_file() or encrypted.stat().st_size == 0:
             raise SecretsError(
                 "upstream Age rejected the hybrid recovery recipient; "
                 "recheck the exact public recipient"
             )
+        inspect_hybrid_ciphertext(encrypted, runner=runner)
     return value
 
 
@@ -245,13 +276,25 @@ def _age_metadata(path: Path) -> list[dict[str, object]]:
         raise SecretsError("encrypted document has no supported SOPS metadata")
     if _LEGACY_DNS_KEY in payload and "cloudflare_dns_token" in payload:
         raise SecretsError("ambiguous Cloudflare DNS secret keys; retain only cloudflare_dns_token")
-    age = payload["sops"].get("age")
+    metadata = payload["sops"]
+    ordinary = {"age", "lastmodified", "mac", "version", "unencrypted_suffix",
+                "encrypted_suffix", "unencrypted_regex", "encrypted_regex",
+                "unencrypted_comment_regex", "encrypted_comment_regex", "mac_only_encrypted"}
+    alternate = {"kms", "gcp_kms", "hckms", "azure_kv", "hc_vault", "pgp", "key_groups",
+                 "shamir_threshold"}
+    if set(metadata) - ordinary - alternate:
+        raise SecretsError("unsupported SOPS metadata field")
+    for name in alternate:
+        if name in metadata and metadata[name] not in (None, [], 0):
+            raise SecretsError("alternative SOPS key providers or groups are not permitted")
+    age = metadata.get("age")
     if not isinstance(age, list) or not age:
         raise SecretsError("encrypted document has no supported SOPS Age recipient list")
     found: list[dict[str, object]] = []
     recipients: set[str] = set()
     for item in age:
-        if not isinstance(item, dict) or not isinstance(item.get("recipient"), str):
+        if (not isinstance(item, dict) or set(item) - {"recipient", "enc"}
+                or not isinstance(item.get("recipient"), str)):
             raise SecretsError("invalid SOPS Age recipient metadata")
         recipient = validate_recipient(item["recipient"])
         if recipient in recipients:
@@ -285,7 +328,7 @@ def validate_hybrid_sops(
     if actual != expected or len(entries) != 2:
         raise SecretsError(
             "encrypted document must have exactly the distinct operational "
-            "and offline hybrid Age recipients"
+            "and offline recovery recipient (both native hybrid Age)"
         )
     with tempfile.TemporaryDirectory(prefix="vwoci-sops-age-") as directory:
         for index, item in enumerate(entries):
@@ -295,21 +338,51 @@ def validate_hybrid_sops(
             armored = Path(directory) / f"recipient-{index}.age"
             armored.write_text(ciphertext, encoding="utf-8")
             os.chmod(armored, 0o600)
-            result = runner([str(AGE_INSPECT_BINARY), "--json", str(armored)])
-            if not result.ok:
-                raise _failure("inspecting SOPS hybrid ciphertext", result)
-            try:
-                observed = json.loads(result.stdout)
-            except (json.JSONDecodeError, TypeError):
-                raise SecretsError("Age inspector returned invalid SOPS ciphertext evidence") from None
-            if (
-                not isinstance(observed, dict)
-                or observed.get("postquantum") != "yes"
-                or observed.get("stanza_types") != ["mlkem768x25519"]
-                or observed.get("version") != "age-encryption.org/v1"
-            ):
-                raise SecretsError("SOPS encrypted data key is not native hybrid Age ciphertext")
+            inspect_hybrid_ciphertext(armored, runner=runner)
     return actual
+
+
+def inspect_hybrid_ciphertext(path: Path, *, runner: Runner = run_command) -> None:
+    """Require the pinned inspector to report exactly one native hybrid stanza."""
+    result = run_crypto([str(AGE_INSPECT_BINARY), "--json", str(path)], runner=runner)
+    if not result.ok:
+        raise _failure("inspecting Age hybrid ciphertext", result)
+    try:
+        observed = json.loads(result.stdout)
+    except (json.JSONDecodeError, TypeError):
+        raise SecretsError("Age inspector returned invalid ciphertext evidence") from None
+    if (
+        not isinstance(observed, dict)
+        or observed.get("postquantum") != "yes"
+        or observed.get("stanza_types") != ["mlkem768x25519"]
+        or observed.get("version") != "age-encryption.org/v1"
+    ):
+        raise SecretsError("encrypted data is not single-recipient native hybrid Age ciphertext")
+
+
+@contextmanager
+def sops_environment(identity: Path | None = None, *, editor: bool = False):
+    """Disable ambient Age/SOPS configuration and default identity discovery.
+
+    Upstream SOPS loads *all* configured identity sources, including HOME SSH
+    keys and the default XDG Age identity file, even with SOPS_AGE_KEY_FILE.
+    The private empty directory also prevents ambient .sops.yaml discovery.
+    """
+    original = os.environ.copy()
+    with tempfile.TemporaryDirectory(prefix="vwoci-sops-env-") as directory:
+        config = Path(directory) / "config.yaml"
+        config.write_text("{}\n", encoding="utf-8")
+        env = {key: value for key, value in original.items()
+               if not key.startswith(("SOPS_", "AGE_"))}
+        env.update(HOME=directory, XDG_CONFIG_HOME=directory, TMPDIR=directory, SOPS_CONFIG=str(config))
+        if identity is not None:
+            env["SOPS_AGE_KEY_FILE"] = str(identity)
+        if editor:
+            for name in ("SOPS_EDITOR", "VISUAL", "EDITOR"):
+                if name in original:
+                    env[name] = original[name]
+            env = _sops_editor_environment(env)
+        yield env
 
 
 def _failure(label: str, result: CommandResult) -> SecretsError:
@@ -319,7 +392,7 @@ def _failure(label: str, result: CommandResult) -> SecretsError:
 
 def derive_recipient(identity: Path, *, runner: Runner = run_command) -> str:
     """Derive and validate the public Age recipient for an identity file."""
-    result = runner([str(AGE_KEYGEN_BINARY), "-y", str(identity)])
+    result = run_crypto([str(AGE_KEYGEN_BINARY), "-y", str(identity)], runner=runner)
     if not result.ok:
         raise _failure("deriving Age recipient", result)
     recipient = result.stdout.strip()
@@ -352,9 +425,8 @@ def _value(key: str, value: object) -> str:
 
 
 def decrypt(*, paths: SecretPaths = SecretPaths(), runner: Runner = run_command) -> dict[str, str]:
-    env = os.environ.copy()
-    env["SOPS_AGE_KEY_FILE"] = str(paths.age_key)
-    result = runner([str(SOPS_BINARY), "--decrypt", "--output-type", "json", str(paths.encrypted)], env=env)
+    with sops_environment(paths.age_key) as env:
+        result = run_crypto([str(SOPS_BINARY), "--decrypt", "--output-type", "json", str(paths.encrypted)], runner=runner, env=env)
     if not result.ok:
         raise _failure("SOPS decryption", result)
     def unique_pairs(pairs):
@@ -494,6 +566,7 @@ def edit_encrypted(
     paths: SecretPaths = SecretPaths(),
     editor: Sequence[str] = (str(SOPS_BINARY),),
     lock_path: Path = GLOBAL_LOCK_PATH,
+    runner: Runner = run_command,
 ) -> None:
     """Edit the encrypted SOPS authority and commit only a fully validated candidate."""
     if paths == SecretPaths() and os.geteuid() != 0:
@@ -509,6 +582,7 @@ def edit_encrypted(
             raise SecretsError(f"encrypted secrets are not a regular file: {original}")
         _secure_file(original, os.geteuid())
         original_recipients = encrypted_recipients(original)
+        validate_custody(offline, paths=paths, uid=os.geteuid(), runner=runner)
         descriptor, name = tempfile.mkstemp(
             prefix=".secrets-edit-",
             suffix=".sops.yaml",
@@ -526,19 +600,18 @@ def edit_encrypted(
         try:
             candidate.write_bytes(original.read_bytes())
             os.chmod(candidate, 0o600)
-            env = os.environ.copy()
-            env["SOPS_AGE_KEY_FILE"] = str(paths.age_key)
-            env = _sops_editor_environment(env)
-            if paths == SecretPaths():
-                # Supported Ubuntu hosts provide volatile /run; SOPS creates
-                # its own private temporary directory and mode-0600 edit file.
-                env["TMPDIR"] = "/run"
-            completed = subprocess.run([*editor, str(candidate)], check=False, env=env)
+            if runner is run_command:
+                require_crypto_tool(SOPS_BINARY)
+            with sops_environment(paths.age_key, editor=True) as env:
+                if paths == SecretPaths():
+                    # SOPS creates a private mode-0600 edit file in volatile storage.
+                    env["TMPDIR"] = "/run"
+                completed = subprocess.run([*editor, str(candidate)], check=False, env=env)
             if completed.returncode != 0:
                 raise SecretsError(
                     f"SOPS editor exited with status {completed.returncode}; original secrets were not changed"
                 )
-            validate_encrypted(offline, paths=candidate_paths, uid=os.geteuid())
+            validate_encrypted(offline, paths=candidate_paths, uid=os.geteuid(), runner=runner)
             if encrypted_recipients(candidate) != original_recipients:
                 raise SecretsError("SOPS edit changed recovery recipients; original secrets were not changed")
             durability.fsync_file(candidate)

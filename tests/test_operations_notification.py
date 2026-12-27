@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import NEW_OPERATIONAL as FIXTURE_NEW_OPERATIONAL
+
 import io
 import fcntl
 import os
@@ -32,7 +34,7 @@ class NotificationOperationsBoundaryTests(unittest.TestCase):
         return runtime.RuntimeConfig(
             domain="vault.example.invalid",
             acme_email="acme@example.invalid",
-            offline_recovery_recipient='age1cvuerfkzy4h737zszd4038zm4arn3gaenvw7lhypjx68v0paw50qv5z4y8',
+            offline_recovery_recipient=FIXTURE_NEW_OPERATIONAL,
             signups_allowed=False,
             smtp_host="smtp.example.invalid",
             smtp_port=587,

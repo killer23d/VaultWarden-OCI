@@ -1,6 +1,8 @@
 """Acceptance regression: import an existing encrypted recovery kit by an explicit path."""
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import contextlib
 import io
 import os
@@ -12,7 +14,7 @@ from unittest import mock
 
 from vaultwarden_oci import recovery_ux
 
-RECIPIENT = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+RECIPIENT = FIXTURE_OFFLINE
 
 
 class ExplicitRecoveryKitIdentityTests(unittest.TestCase):
@@ -43,7 +45,7 @@ class ExplicitRecoveryKitIdentityTests(unittest.TestCase):
                 self.assertNotIn(secret_passphrase, " ".join(argv))
                 workspace = Path(next(x[2:] for x in argv if x.startswith("-o")))
                 (workspace / recovery_ux.OFFLINE_IDENTITY_MEMBER).write_text(
-                    "AGE-SECRET-KEY-1EXPLICIT\n", encoding="utf-8",
+                    "AGE-SECRET-KEY-PQ-1EXPLICIT\n", encoding="utf-8",
                 )
                 return mock.Mock(returncode=0, stdout="", stderr="")
 

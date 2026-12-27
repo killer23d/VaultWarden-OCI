@@ -1,6 +1,8 @@
 """Read-only managed path display: authoritative paths, no content disclosure."""
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import io
 import tempfile
 import unittest
@@ -18,7 +20,7 @@ class ManagedLocationsTests(unittest.TestCase):
             config_file = root / "config.toml"
             config_file.write_text(setup._config_text(
                 "vault.example.net", "admin@example.net",
-                "age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y",
+                FIXTURE_OFFLINE,
             ).replace('remote = ""', 'remote = "offsite:Vault/Backups"'))
             paths = runtime.Paths(config=config_file, data=root / "data",
                                   caddy_data=root / "caddy/data", caddy_log=root / "logs/caddy",
@@ -42,7 +44,7 @@ class ManagedLocationsTests(unittest.TestCase):
                 "administrator off-host custody required", "existence and health not verified",
             ):
                 self.assertIn(expected, rendered)
-            self.assertNotIn("age1nkmah", rendered)
+            self.assertNotIn(FIXTURE_OFFLINE[:24], rendered)
             self.assertEqual(config_file.read_bytes(), before)
             self.assertEqual(set(root.iterdir()), {config_file})
 

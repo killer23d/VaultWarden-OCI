@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import io
 import json
 import os
@@ -252,7 +254,7 @@ class VwctlUnitTests(unittest.TestCase):
     def _notification_doctor_checks(self, notifications_toml: str) -> dict[str, cli.DoctorCheck]:
         from vaultwarden_oci import edge, recovery, runtime
 
-        recipient = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+        recipient = FIXTURE_OFFLINE
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config = root / "config.toml"
@@ -378,7 +380,7 @@ class VwctlIntegrationTests(unittest.TestCase):
                 self.assertIn("--use-latest", result.stdout)
 
     def test_config_validate_rejects_plaintext_secret_fields(self) -> None:
-        recipient = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+        recipient = FIXTURE_OFFLINE
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "config.toml"
             config.write_text(

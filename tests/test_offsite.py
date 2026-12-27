@@ -1,6 +1,8 @@
 """Focused tests for opt-in scheduled offsite backup and operator controls."""
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import io
 import os
 import tempfile
@@ -13,7 +15,7 @@ from unittest import mock
 
 from vaultwarden_oci import offsite, recovery, runtime
 
-OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+OFFLINE = FIXTURE_OFFLINE
 
 
 def sample_config() -> str:

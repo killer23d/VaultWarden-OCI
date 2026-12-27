@@ -8,6 +8,7 @@ import os
 import re
 import secrets as pysecrets
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -17,7 +18,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from . import cli, host_packages, install, operator_settings, secrets as secret_owner, sevenzip_secure, storage
+from . import cli, durability, host_packages, install, operator_settings, secrets as secret_owner, sevenzip_secure, storage
 from .update_versions import RESOLVED_STATE, UpdateError, frozen_versions_toml, record_frozen, resolve_latest, resolve_pinned
 
 SOPS_VERSION = "3.13.3"
@@ -88,6 +89,10 @@ def _must(
 ) -> subprocess.CompletedProcess[str]:
     result = _run(argv, input_text=input_text, env=env)
     if result.returncode != 0:
+        # Crypto subprocess output can contain credential or identity material.
+        if str(argv[0]) in {str(secret_owner.AGE_BINARY), str(secret_owner.AGE_KEYGEN_BINARY),
+                           str(secret_owner.AGE_INSPECT_BINARY), str(secret_owner.SOPS_BINARY)}:
+            raise SetupError(f"{label} failed (exit {result.returncode})")
         detail = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
         raise SetupError(f"{label} failed: {detail}")
     return result
@@ -122,6 +127,15 @@ def _warn_host_maintenance(ui: UI) -> None:
     ui.info("Preview uses existing apt indexes only; security coverage and held updates require review. Setup does not upgrade or reboot Ubuntu.")
 
 
+def _verified_binary(path: Path, expected_sha256: str) -> bool:
+    try:
+        info = path.lstat()
+        return (stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_gid == 0
+                and stat.S_IMODE(info.st_mode) == 0o755 and _sha256(path) == expected_sha256)
+    except OSError:
+        return False
+
+
 def ensure_recovery_custody_tooling(architecture: str) -> None:
     """Ensure the reviewed Age suite is present before custody generation."""
     expected = AGE_ASSETS.get(architecture)
@@ -133,15 +147,20 @@ def ensure_recovery_custody_tooling(architecture: str) -> None:
         "age-inspect": secret_owner.AGE_INSPECT_BINARY,
     }
     if any(
-        not destination.is_file() or destination.is_symlink()
-        or _sha256(destination) != expected[name]
+        not _verified_binary(destination, expected[name])
         for name, destination in binaries.items()
     ):
         if os.geteuid() != 0:
             raise SetupError(
                 "the reviewed Age recovery tooling is not installed; run setup as root"
             )
+        # A minimal cloud image may not provide the verified-download prerequisites.
+        if shutil.which("curl") is None:
+            _must(["apt-get", "update"], "Age download prerequisite index refresh")
+            _must(["apt-get", "install", "-y", "ca-certificates", "curl"], "Age download prerequisites")
         _install_age(architecture)
+    if any(not _verified_binary(destination, expected[name]) for name, destination in binaries.items()):
+        raise SetupError("installed Age suite does not match reviewed hashes, ownership or mode")
     for destination in binaries.values():
         _must([str(destination), "--version" if destination.name != "age-inspect" else "--help"],
               "Age tooling verification")
@@ -353,7 +372,11 @@ def _publish_verified_binary(candidate: Path, expected_sha256: str, destination:
         if _sha256(staged) != expected_sha256:
             raise SetupError(f"{label} SHA-256 verification failed after staging")
         os.chmod(staged, 0o755)
+        if os.geteuid() == 0:
+            os.chown(staged, 0, 0)
         os.replace(staged, destination)
+        if os.geteuid() == 0 and not _verified_binary(destination, expected_sha256):
+            raise SetupError(f"{label} installed checksum, ownership or mode verification failed")
 
 
 def _install_age(architecture: str) -> None:
@@ -368,13 +391,17 @@ def _install_age(architecture: str) -> None:
         if _sha256(archive) != expected["archive"]:
             raise SetupError(f"Age {AGE_VERSION} archive SHA-256 verification failed")
         try:
+            candidates = []
             with tarfile.open(archive, "r:gz") as package:
                 for name, destination in (
                     ("age", secret_owner.AGE_BINARY),
                     ("age-keygen", secret_owner.AGE_KEYGEN_BINARY),
                     ("age-inspect", secret_owner.AGE_INSPECT_BINARY),
                 ):
-                    member = package.getmember(f"age/{name}")
+                    members = [member for member in package.getmembers() if member.name == f"age/{name}"]
+                    if len(members) != 1:
+                        raise SetupError(f"Age {AGE_VERSION} archive lacks exactly one {name} member")
+                    member = members[0]
                     if not member.isfile() or member.size <= 0 or member.size > 32 * 1024 * 1024:
                         raise SetupError(f"Age {AGE_VERSION} archive has an unsafe {name} member")
                     source = package.extractfile(member)
@@ -385,9 +412,9 @@ def _install_age(architecture: str) -> None:
                         shutil.copyfileobj(source, target)
                     if _sha256(candidate) != expected[name]:
                         raise SetupError(f"Age {AGE_VERSION} {name} SHA-256 verification failed")
-                    _publish_verified_binary(
-                        candidate, expected[name], destination, f"Age {AGE_VERSION} {name}"
-                    )
+                    candidates.append((candidate, expected[name], destination, f"Age {AGE_VERSION} {name}"))
+            for candidate, digest, destination, label in candidates:
+                _publish_verified_binary(candidate, digest, destination, label)
         except (tarfile.TarError, KeyError, OSError, EOFError) as exc:
             raise SetupError(f"verified Age {AGE_VERSION} archive extraction failed") from exc
 
@@ -469,10 +496,10 @@ def _ensure_age_identity() -> str:
         if AGE_KEY.is_symlink() or not AGE_KEY.is_file(): raise SetupError(f"operational Age identity path is unsafe: {AGE_KEY}")
         if AGE_KEY.stat().st_size:
             os.chmod(AGE_KEY, 0o600)
-            return _must([str(secret_owner.AGE_KEYGEN_BINARY), "-y", str(AGE_KEY)], "operational Age recipient derivation").stdout.strip()
+            return secret_owner.validate_recipient(_must([str(secret_owner.AGE_KEYGEN_BINARY), "-y", str(AGE_KEY)], "operational Age recipient derivation").stdout.strip())
         AGE_KEY.unlink()
     _must([str(secret_owner.AGE_KEYGEN_BINARY), "-o", str(AGE_KEY)], "operational Age identity generation"); os.chmod(AGE_KEY, 0o600)
-    return _must([str(secret_owner.AGE_KEYGEN_BINARY), "-y", str(AGE_KEY)], "operational Age recipient derivation").stdout.strip()
+    return secret_owner.validate_recipient(_must([str(secret_owner.AGE_KEYGEN_BINARY), "-y", str(AGE_KEY)], "operational Age recipient derivation").stdout.strip())
 
 
 def _ensure_config(host: str, email: str, offline: str) -> None:
@@ -488,10 +515,11 @@ def _ensure_config(host: str, email: str, offline: str) -> None:
     _write_atomic(CONFIG, desired); cli.validate_config(CONFIG)
 
 
-def _validate_existing_secrets(operational: str, offline: str) -> None:
-    secret_owner.validate_hybrid_sops(ENCRYPTED, {operational, offline})
-    env = os.environ.copy(); env["SOPS_AGE_KEY_FILE"] = str(AGE_KEY)
-    _must([str(secret_owner.SOPS_BINARY), "--decrypt", "--output", "/dev/null", str(ENCRYPTED)], "existing encrypted secrets validation", env=env)
+def _validate_existing_secrets(operational: str, offline: str, *, encrypted: Path | None = None) -> None:
+    path = ENCRYPTED if encrypted is None else encrypted
+    secret_owner.validate_hybrid_sops(path, {operational, offline})
+    with secret_owner.sops_environment(AGE_KEY) as env:
+        _must([str(secret_owner.SOPS_BINARY), "--decrypt", "--output", "/dev/null", str(path)], "existing encrypted secrets validation", env=env)
 
 
 def _ensure_secret_start(operational: str, offline: str) -> None:
@@ -511,8 +539,16 @@ def _ensure_secret_start(operational: str, offline: str) -> None:
         "vaultwarden_admin_token": admin_token,
         "admin_basic_auth_password": admin_basic_auth_password,
     }) + "\n"
-    result = _must([str(secret_owner.SOPS_BINARY), "--encrypt", "--age", f"{operational},{offline}", "--input-type", "json", "--output-type", "yaml", "/dev/stdin"], "initial encrypted secrets creation", input_text=plaintext)
-    _write_atomic(ENCRYPTED, result.stdout); _validate_existing_secrets(operational, offline)
+    with secret_owner.sops_environment() as env:
+        result = _must([str(secret_owner.SOPS_BINARY), "--encrypt", "--age", f"{operational},{offline}", "--input-type", "json", "--output-type", "yaml", "/dev/stdin"], "initial encrypted secrets creation", input_text=plaintext, env=env)
+    # Verify both declared stanzas and operational decryption before publication.
+    ENCRYPTED.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".vwoci-secrets-", dir=str(ENCRYPTED.parent)) as directory:
+        candidate = Path(directory) / "secrets.sops.yaml"
+        _write_atomic(candidate, result.stdout)
+        _validate_existing_secrets(operational, offline, encrypted=candidate)
+        durability.replace(candidate, ENCRYPTED)
+        durability.fsync_file_and_parent(ENCRYPTED)
 
 
 def _parser(*, collect_site: bool = False) -> argparse.ArgumentParser:
@@ -538,17 +574,31 @@ def main(
         ui.header("Host and dedicated storage preflight"); ui.ok(f"Ubuntu {host.version} {host.codename.title()} {host.architecture}; canonical URL {normalized_url}")
         selected = _select_storage(args, ui); ui.info(f"selected dedicated storage: {selected} -> {storage.STATE_ROOT}")
         offline = args.offline_recipient
+        tooling_verified = False
         if offline is None and offline_recipient_factory is not None and not args.dry_run:
             ui.header("Offline recovery custody")
             ui.info("ensuring Age recovery tooling is available before generating custody material")
             ensure_recovery_custody_tooling(host.architecture)
+            tooling_verified = True
             offline = offline_recipient_factory()
         if offline is None and not args.auto and sys.stdin.isatty(): offline = input("Offline recovery Age recipient (public age1pq1... value; keep its private key off-host): ").strip()
         if offline is None: raise SetupError("an offline recovery public recipient is required; --auto cannot invent custody for an off-host private key")
         secret_owner.validate_recipient(offline)
         if not args.dry_run:
-            ensure_recovery_custody_tooling(host.architecture)
+            if not tooling_verified:
+                ensure_recovery_custody_tooling(host.architecture)
             secret_owner.validate_recipient_with_tool(offline)
+            if AGE_KEY.exists() or AGE_KEY.is_symlink():
+                secret_owner._secure_file(AGE_KEY, 0)
+                existing = secret_owner.derive_recipient(AGE_KEY)
+                if existing == offline:
+                    raise SetupError("operational and offline recovery Age identities must differ")
+                if ENCRYPTED.exists() or ENCRYPTED.is_symlink():
+                    secret_owner._secure_file(ENCRYPTED, 0)
+                    secret_owner.require_crypto_tool(secret_owner.SOPS_BINARY)
+                    _validate_existing_secrets(existing, offline)
+            elif ENCRYPTED.exists() or ENCRYPTED.is_symlink():
+                raise SetupError("encrypted secrets exist without the operational identity; refusing storage mutation")
         if args.dry_run:
             ui.warn("dry run: no filesystem, package, config, secret, or systemd changes were made"); ui.action("re-run without --dry-run after verifying the selected dedicated device"); return 0
         _warn_host_maintenance(ui)

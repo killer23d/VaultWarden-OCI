@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import json
 import os
 import tempfile
@@ -12,7 +14,7 @@ from vaultwarden_oci.cli import CommandResult
 
 V4 = "173.245.48.0/20\n103.21.244.0/22"
 V6 = "2400:cb00::/32"
-OFFLINE = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
+OFFLINE = FIXTURE_OFFLINE
 TOKEN = "A" * 40
 
 

@@ -2,6 +2,8 @@
 """Prove the actual direct predecessor can complete a successful forward update."""
 from __future__ import annotations
 
+from hybrid_recipients import OFFLINE as FIXTURE_OFFLINE
+
 import argparse
 import hashlib
 from pathlib import Path
@@ -58,7 +60,7 @@ def main(candidate_source: Path, host: Path) -> int:
     calls: list[tuple[str, ...]] = []
     marker = host / "var/lib/vaultwarden-oci/state/acceptance-success-data.txt"
     artifact = host / "var/lib/vaultwarden-oci/backups/acceptance-success-pre-update.vwrec"
-    config = SimpleNamespace(offline_recovery_recipient="age1acceptance")
+    config = SimpleNamespace(offline_recovery_recipient=FIXTURE_OFFLINE)
 
     def command(argv, *, stdout: str = ""):
         return cli.CommandResult(
