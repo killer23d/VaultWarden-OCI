@@ -10,7 +10,7 @@ Use these on the installed Ubuntu server with sudo. The installed `vwctl --help`
 | `sudo vwctl guide` | Select guided workflow |
 | `sudo vwctl status` | Runtime and locally recorded status; optional --json |
 | `sudo vwctl doctor` | Checks with PASS/WARN/FAIL/SKIP; optional --json |
-| `sudo vwctl diagnose` | Interactive Quick/Complete/subsystem diagnostics; local-only Quick mode |
+| `sudo vwctl diagnose` | Interactive diagnostics menu; defaults to Quick without an interactive terminal |
 | `sudo vwctl diagnose --mode quick` | Fast, read-only local diagnostics; no external probes |
 | `sudo vwctl diagnose --mode complete` | Quick checks plus bounded appliance-origin DNS, HTTPS and supported offsite observations |
 | `sudo vwctl diagnose --subsystem backup` | One subsystem; choices are website, application, storage, backup, email, automation and update |
@@ -97,10 +97,20 @@ call or guess its operands.
 
 `sudo /opt/vaultwarden-oci/current/diagnostics.sh` is the installed convenience
 launcher for the same supported command. It accepts the same diagnostic options.
-Machine-readable diagnostics use `--json`; JSON output is not a human report.
-Exit 0 means PASS or WARN, exit 1 means FAIL, and exit 2 means unavailable or
-invalid evidence/input. A report with UNKNOWN results does not establish
-readiness.
+For machine-readable output:
+
+```bash
+sudo vwctl diagnose --mode quick --json
+```
+
+The overall result determines the diagnostic exit code: 0 for PASS or WARN,
+1 for FAIL, and 2 for UNKNOWN. Invalid input can also return 2; an export
+failure returns 1. FAIL takes precedence over UNKNOWN. Exit 0 is not proof
+of readiness. Do not combine `--support-bundle` with `--json`.
+
+Terminal, JSON and text export use the same collection timestamp for one
+report. Text export uses mode 0600 and refuses existing paths. Review exports
+before sharing. See [operations](../runbooks/03-OPERATIONS.md#operator-diagnostics).
 
 The installer accepts --data-mount only for the canonical production mount
 `/var/lib/vaultwarden-oci`; this is not an alternate storage path.

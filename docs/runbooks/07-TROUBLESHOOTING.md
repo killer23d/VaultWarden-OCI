@@ -4,22 +4,44 @@ Use this when the dashboard, a user or a scheduled job reports trouble. Start wi
 
 ## First safe checks
 
-On the Ubuntu server, open:
+On the Ubuntu server, run:
 
 ```bash
 sudo vwctl diagnose --mode quick
-sudo vwctl guide troubleshoot
-sudo vwctl doctor
-sudo vwctl status
-sudo vwctl handover
 ```
 
-Review the exact failed check and suggested next action. Start with Quick for a
-local-only assessment. Choose Complete only when bounded DNS, appliance-origin
-HTTPS or configured offsite-provider observations are useful. A timeout or
-malformed provider response remains UNKNOWN and does not change unrelated local
-results. Avoid destructive actions and do not expose credentials, real
-addresses, log contents or private keys.
+Read the failed or unknown check, its reason and suggested next step.
+If you know which area is affected, choose it in the diagnostics menu or
+run a focused check. For example, for a website problem:
+
+```bash
+sudo vwctl diagnose --mode quick --subsystem website
+```
+
+For a backup problem:
+
+```bash
+sudo vwctl diagnose --mode quick --subsystem backup
+```
+
+Choose Complete for a focused website or backup check only when you need
+external observations from the server. For example:
+
+```bash
+sudo vwctl diagnose --mode complete --subsystem website
+```
+
+A focused check still reads shared local safety and status evidence.
+It avoids unrelated additional collectors and external probes.
+A timeout or unavailable response remains UNKNOWN; do not treat it as PASS.
+
+Use the guided troubleshooting workflow for the next step:
+
+```bash
+sudo vwctl guide troubleshoot
+```
+
+See [operations](03-OPERATIONS.md#operator-diagnostics) for result meanings.
 
 | Symptom | First action | Next step and stop point |
 | --- | --- | --- |
@@ -53,16 +75,26 @@ If another mutation owns the lock, wait for it to finish, review state and retry
 
 ## Ask for help
 
+Save a protected text report first:
+
 ```bash
-sudo vwctl diagnose --mode complete --output /root/vw-diagnostics.txt
-sudo vwctl support-bundle
+sudo vwctl diagnose --mode quick --output /root/vw-diagnostics.txt
 ```
 
-The text report, support bundle and handover are bounded sanitized diagnostics,
-not complete recovery or provider proof. Review them before sharing; do not
-attach secrets, private identities, passphrases, provider credentials or
-sensitive logs. Record the symptom, exact observed result, whether any operation
-was interrupted, and the selected version. A report can contain an evidence
-limitation: it cannot turn an UNKNOWN into confirmed health.
+The file must not already exist. Choose a new filename for another report.
+The parent directory must exist and must not be a symbolic link.
+Use Complete instead of Quick only if external observations are needed.
+
+If more evidence is requested, create a support bundle:
+
+```bash
+sudo vwctl diagnose --support-bundle
+```
+
+Review the report or archive before sharing. Sanitized output is not a
+guarantee that every sensitive detail has been removed. Never share secrets,
+private identities, passphrases, provider credentials or sensitive logs.
+Record the symptom, exact result, selected version and whether an operation
+was interrupted. A report is not proof of recoverability.
 
 **Completion:** recheck the original symptom and actual status after supported correction; if the cause remains unknown or involves a guard, minimize further changes and escalate. Return to [operations](03-OPERATIONS.md).

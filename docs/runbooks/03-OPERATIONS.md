@@ -29,87 +29,66 @@ Check running/healthy application services, Doctor FAIL or WARN, backup freshnes
 
 ## Operator diagnostics
 
-For the junior-administrator workflow, start here:
+Start with Quick diagnostics when the dashboard shows a warning or a user
+reports a problem. It checks local evidence without contacting external
+providers. It does not repair anything.
+
+1. Open the dashboard with `sudo vwctl menu`.
+2. Choose Diagnostics, then Quick diagnostics.
+3. Read the result and suggested next step. Investigate unexpected warnings
+   and failures before making changes.
+
+You can also open the diagnostics menu directly:
 
 ```bash
 sudo vwctl diagnose
 ```
 
-On a terminal this opens an interactive menu. On scripts, automation or a
-noninteractive terminal it performs Quick diagnostics without waiting for
-input. You can choose the mode explicitly:
+Choose Quick, Complete or the area you want to check. Press q to quit.
+Without an interactive terminal, the command runs Quick without asking for input.
+
+### Choose the right check
+
+| If you need to… | Choose |
+| --- | --- |
+| Review overall health without external requests | Quick |
+| Investigate one area | Website, application, storage, backup, email, automation or update |
+| Check configured DNS, HTTPS or offsite access from the server | Complete |
+
+For a direct Quick check:
 
 ```bash
 sudo vwctl diagnose --mode quick
+```
+
+For Complete diagnostics, which can take longer while waiting for providers:
+
+```bash
 sudo vwctl diagnose --mode complete
 ```
 
-Quick diagnostics is fast and local-only. It reuses installed release, Doctor,
-container, storage, backup receipt, notification, timer, recovery-guard and
-update evidence. It does not contact DNS, the website, provider APIs or an
-offsite backend.
+Complete adds limited observations of configured Cloudflare DNS, HTTPS from
+this server and configured offsite access. A provider timeout does not stop
+independent local checks. These checks do not prove public access from another
+network, mailbox receipt, independent recovery-key custody or offline decryption.
 
-Complete diagnostics performs the Quick checks first, then bounded supported
-observations of the configured Cloudflare DNS state, HTTPS from this appliance,
-and a configured offsite destination. Provider timeouts do not stop independent
-local checks. These observations describe the appliance's view; they do not
-independently prove public ingress, mailbox receipt, off-host custody or
-offline decryption.
+### Understand the result
 
-To inspect one subsystem without running unrelated external observations:
-
-```bash
-sudo vwctl diagnose --mode quick --subsystem website
-sudo vwctl diagnose --mode quick --subsystem backup
-```
-
-Subsystems are `website`, `application`, `storage`, `backup`, `email`,
-`automation` and `update`. Selection prevents unrelated additional local
-collectors and external probes. The authoritative shared local status snapshot
-is still collected because storage, release, recovery and update-guard evidence
-is required to keep the selected observation safe and truthful.
-
-For automation, JSON and explicit exit behavior:
-
-```bash
-sudo vwctl diagnose --mode complete --json
-```
-
-Exit 0 means no FAIL was established (PASS or WARN). Exit 1 means at least one
-FAIL. Exit 2 means unavailable or invalid evidence needs review. UNKNOWN is
-never converted to PASS.
-
-| Result | Meaning |
+| Result | What to do |
 | --- | --- |
-| `PASS` | The applicable observation succeeded. |
-| `WARN` | Attention is recommended; no mandatory failure was established. |
-| `FAIL` | An applicable operational requirement failed. |
-| `SKIP` | The observation is not applicable, such as intentionally local-only offsite policy. |
-| `UNKNOWN` | Evidence was missing, unavailable, malformed or timed out. |
+| `PASS` | The check succeeded. Continue reviewing other results. |
+| `WARN` | Review the reason; an optional feature or stale check may need attention. |
+| `FAIL` | Investigate the reported requirement before proceeding. |
+| `SKIP` | The check does not apply, for example when offsite backup is disabled. |
+| `UNKNOWN` | Evidence is missing or unavailable. Do not assume the service is healthy. |
 
-The result explains what was observed, why it matters and a next step. Follow a
-named existing guide separately; entering a guide does not authorize its
-mutating operation. Diagnostics never starts, stops, restores, updates, sends
-email, changes DNS or changes timers.
+Diagnostics does not start or stop services, create backups, restore data,
+apply updates, send test email, change DNS or change timers. Follow the
+suggested guide separately and review any consent prompts.
 
-To create one protected sanitized text report:
-
-```bash
-sudo vwctl diagnose --mode quick --output /root/vw-diagnostics.txt
-```
-
-The path must not already exist and the parent must already be a real directory.
-Terminal, JSON and exported text reports use the same timezone-aware collection
-timestamp. Review the report before sharing. For the existing broader evidence
-archive, use:
-
-```bash
-sudo vwctl diagnose --support-bundle
-```
-
-Never attach decrypted secrets, private identities, recovery credentials or
-unsanitized provider configuration. The installed
-`/opt/vaultwarden-oci/current/diagnostics.sh` launcher accepts the same options.
+For focused checks and help with a problem, see
+[troubleshooting](07-TROUBLESHOOTING.md). For JSON output, exit codes and
+the installed launcher, see [commands](../reference/COMMANDS.md).
 
 ## Weekly checklist
 
