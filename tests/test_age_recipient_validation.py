@@ -41,7 +41,7 @@ class RecipientTests(unittest.TestCase):
         with (
             mock.patch.object(setup.os, "geteuid", return_value=0),
             mock.patch.object(setup.install, "validate_host", return_value=host),
-            mock.patch.object(setup, "_select_storage", return_value="/dev/fixture"),
+            mock.patch.object(setup, "_select_storage", return_value=setup.storage.StorageSelection("/dev/fixture", "/dev/fixture", "local", None, 123)),
             mock.patch.object(setup.storage, "provision") as provision,
             mock.patch.object(setup, "_install_dependencies") as dependencies,
             mock.patch.object(setup, "_install_release") as install,

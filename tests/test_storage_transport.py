@@ -108,7 +108,7 @@ class KernelEvidenceTests(unittest.TestCase):
         (disk / "diskseq").write_text("124")
         self.assertEqual(storage._disk_sequence(DEVICE), 124)
         (disk / "diskseq").unlink()
-        with self.assertRaisesRegex(storage.StorageError, "cannot safely confirm formatting"):
+        with self.assertRaisesRegex(storage.StorageError, "cannot safely bind the selected device"):
             storage._disk_sequence(DEVICE)
 
     def test_no_kernel_lineage_is_not_local(self):
@@ -122,8 +122,9 @@ class DeviceAdmissionTests(unittest.TestCase):
         with (mock.patch.object(storage, "_real_device", return_value=DEVICE),
               mock.patch.object(storage, "reject_boot_related"),
               mock.patch.object(storage, "_transport", return_value=("local", None)),
+              mock.patch.object(storage, "_disk_sequence", return_value=123),
               mock.patch.object(storage, "_require_persistent_iscsi") as persistent):
-            self.assertEqual(storage.preflight(ALIAS, runner=lambda a: result(a, json.dumps({"blockdevices":[row]}))), "local")
+            self.assertEqual(storage.preflight(ALIAS, runner=lambda a: result(a, json.dumps({"blockdevices":[row]}))), storage.StorageSelection(ALIAS, DEVICE, "local", None, 123))
         persistent.assert_not_called()
 
     def test_unsafe_selected_device_shapes_fail_before_transport(self):
@@ -239,7 +240,8 @@ class ProvisioningTests(unittest.TestCase):
         self.mounted = True
 
     def test_acknowledged_existing_iscsi_and_rerun_keep_data(self):
-        first = self.provision(acknowledge_existing=True)
+        selection = storage.preflight(ALIAS, runner=self.run_command)
+        first = self.provision(selection=selection, acknowledge_existing=True)
         before = self.fstab.read_bytes(), self.marker_path.read_bytes(), self.expected_path.read_bytes()
         self.assertEqual(first, self.provision(acknowledge_format=True))
         self.assertEqual(before, (self.fstab.read_bytes(), self.marker_path.read_bytes(), self.expected_path.read_bytes()))
@@ -281,9 +283,21 @@ class ProvisioningTests(unittest.TestCase):
                 self.provision(acknowledge_format=True)
         self.assertEqual(self.calls, [])
 
+    def test_custody_interval_disk_replacement_never_formats(self):
+        self.fs = ""
+        selection = storage.preflight(ALIAS, runner=self.run_command)
+        for changed in ((DEVICE, "iscsi", "42"), ("/dev/sdy", "iscsi", "43")):
+            with (self.subTest(changed=changed),
+                  mock.patch.object(storage, "_selected_device", return_value=changed),
+                  mock.patch.object(storage, "_disk_sequence", return_value=124)):
+                with self.assertRaisesRegex(storage.StorageError, "changed after setup preflight"):
+                    self.provision(selection=selection, acknowledge_format=True)
+        self.assertEqual(self.calls, [])
+
     def test_first_blank_explicit_format_only_once(self):
         self.fs = ""
-        self.provision(acknowledge_format=True)
+        selection = storage.preflight(ALIAS, runner=self.run_command)
+        self.provision(selection=selection, acknowledge_format=True)
         self.provision(acknowledge_format=True)
         self.assertEqual(sum(c[0]=="mkfs.ext4" for c in self.calls), 1)
 
@@ -305,6 +319,11 @@ class LifecycleStorageTests(unittest.TestCase):
         with (mock.patch.object(storage, "_identity_from_mount", return_value=storage.StorageIdentity(UUID, "ext4", DEVICE)),
               mock.patch.object(storage, "load_identity", return_value=expected)):
             with self.assertRaisesRegex(storage.StorageError, "transport differs"):
+                storage.verify()
+
+    def test_device_disappearance_during_mount_probe_is_actionable(self):
+        with mock.patch.object(storage, "_identity_from_mount", side_effect=OSError("device disappeared")):
+            with self.assertRaisesRegex(storage.StorageError, "reconnect the expected data volume"):
                 storage.verify()
 
     def test_recovery_and_runtime_refuse_session_loss_before_mutation(self):

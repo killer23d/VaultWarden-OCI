@@ -112,7 +112,7 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
             mock.patch.object(setup_frontend, "_generate_offline_identity") as generate,
             mock.patch.object(setup.os, "geteuid", return_value=0),
             mock.patch.object(setup.install, "validate_host", return_value=host),
-            mock.patch.object(setup, "_select_storage", return_value="/dev/vdb"),
+            mock.patch.object(setup, "_select_storage", return_value=setup.storage.StorageSelection("/dev/vdb", "/dev/vdb", "local", None, 123)),
             mock.patch.object(setup.storage, "provision") as provision,
         ):
             self.assertEqual(setup_frontend.main(install_args()), 1)
@@ -148,7 +148,7 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
                 mock.patch.object(setup_frontend.sys.stdin, "isatty", return_value=True),
                 mock.patch.object(setup.os, "geteuid", return_value=0),
                 mock.patch.object(setup.install, "validate_host", return_value=host),
-                mock.patch.object(setup, "_select_storage", return_value="/dev/vdb"),
+                mock.patch.object(setup, "_select_storage", return_value=setup.storage.StorageSelection("/dev/vdb", "/dev/vdb", "local", None, 123)),
                 mock.patch.object(setup, "ensure_recovery_custody_tooling"),
                 mock.patch.object(
                     setup_frontend,
@@ -187,7 +187,7 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
 
             def fake_select(_args, _ui):
                 events.append("preflight")
-                return "/dev/vdb"
+                return setup.storage.StorageSelection("/dev/vdb", "/dev/vdb", "local", None, 123)
 
             def fake_must(argv, label, *, input_text=None, env=None):
                 del label, input_text, env
@@ -198,7 +198,9 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
                 events.append("generate")
                 return workspace, identity, OFFLINE
 
-            def stop_at_provision(*_args, **_kwargs):
+            def stop_at_provision(device, **kwargs):
+                self.assertEqual(device, "/dev/vdb")
+                self.assertEqual(kwargs["selection"], setup.storage.StorageSelection("/dev/vdb", "/dev/vdb", "local", None, 123))
                 events.append("provision")
                 raise setup.storage.StorageError("stop after ordering proof")
 
@@ -241,7 +243,7 @@ class AutoOfflineRecoverySetupTests(unittest.TestCase):
             mock.patch.object(setup_frontend.sys.stdin, "isatty", return_value=True),
             mock.patch.object(setup.os, "geteuid", return_value=0),
             mock.patch.object(setup.install, "validate_host", return_value=host),
-            mock.patch.object(setup, "_select_storage", return_value="/dev/vdb") as select_storage,
+            mock.patch.object(setup, "_select_storage", return_value=setup.storage.StorageSelection("/dev/vdb", "/dev/vdb", "local", None, 123)) as select_storage,
             mock.patch.object(
                 setup,
                 "ensure_recovery_custody_tooling",

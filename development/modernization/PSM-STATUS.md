@@ -233,7 +233,8 @@ remain at the above baseline. No prior acceptance was broadened.
   per-session automatic login plus enabled/active Ubuntu service during setup,
   UUID uniqueness, filesystem signature and mount checks, host identity,
   volume marker, bounded format/adopt confirmation and recheck. The kernel disk
-  sequence guards blank-media confirmation against reused device names.
+  sequence binds the exact preflight-selected device across custody preparation
+  and blank-media confirmation against reused device names.
   Filesystem identity does not depend on the kernel name. A host with existing
   identity refuses blank/replacement media before formatting. An unmounted
   nonempty state path or conflicting fstab entry is not silently hidden.
@@ -284,8 +285,33 @@ systemd-analyze verification, without mounting devices or editing host
 fstab, dropping safety dependencies, or weakening assertions. It also adds
 storage transport/generator and lifecycle contract coverage to the native
 ARM64 compatibility job and checks open-iscsi package availability.
-Exact corrective CI is pending. The local environment lacks actual block
-sysfs devices and is not native Ubuntu.
+Corrective checkpoint `d430661d2aeaa9eb862925adbc7c1cd7d777b5fe`
+(tree `4a04e8027d6900ce46d9409b18351ae9b7c9b7ac`):
+[exact CI run 52183841534](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52183841534)
+**12/12 jobs succeeded**. Quality-unit ran 1,187 tests (24.557 seconds),
+Ubuntu 26.04 amd64 compatibility ran 1,187 tests (24.929 seconds)
+and verified the generated mount/systemd dependencies. Native Ubuntu 26.04
+ARM64 passed 29 transport, 7 systemd contract and 27 setup/storage tests
+along with all other selected compatibility tests. Both real-crypto jobs,
+ARM64 recovery-kit integration, edge/security and both Caddy architectures
+passed. This is exact-source automated qualification, not native OCI acceptance.
+
+A final safety review identified a gap between the initial storage preflight
+and the later provisioning step (after potentially lengthy recovery-tool and
+custody preparation). The setup owner now carries the same in-process
+selection proof (resolved device, transport, session and kernel disk
+sequence) into provisioning. A changed selection fails before format/adopt
+or mount; the blank-media confirmation recheck remains in place. Runtime
+mount evidence discarded by a device disappearance is reported as a storage
+refusal, not an unhandled OS exception. Setup/recipient fixtures were updated
+to use the actual selection contract, without changing custody assertions.
+Two new tests cover preflight-window device-name reuse and actionable
+mount-probe failure. The local environment lacks actual block sysfs devices
+and is not native Ubuntu. The first full local run revealed 61 fixture errors
+(one recipient-validation fixture still returned the old string contract);
+correcting that fixture without weakening the recipient checks gave
+**1,189/1,189 tests passed**, 18.809 seconds, in full local discovery.
+Exact CI for this final safety checkpoint is pending.
 Native OCI tests are explicitly NOT RUN. Subsequent
 [PSM-03 native acceptance cases](PSM-03-NATIVE-ACCEPTANCE.md) cover both
 attachment paths, cold boot, delay/missing/wrong media, shutdown,

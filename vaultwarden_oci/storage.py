@@ -56,6 +56,16 @@ class StorageIdentity:
         return {"schema_version": 1, "uuid": self.uuid, "fs_type": self.fs_type, "source": self.source, "mount": self.mount, "transport": self.transport}
 
 
+@dataclass(frozen=True)
+class StorageSelection:
+    """Process-local proof of the exact block device selected before setup."""
+    device: str
+    resolved: str
+    transport: str
+    session: str | None
+    disk_sequence: int
+
+
 Runner = Callable[[Sequence[str]], CommandResult]
 
 
@@ -176,7 +186,7 @@ def _disk_sequence(device: str) -> int:
                 break
     except (OSError, UnicodeError, ValueError, RuntimeError):
         pass
-    raise StorageError("kernel disk sequence is unavailable; cannot safely confirm formatting")
+    raise StorageError("kernel disk sequence is unavailable; cannot safely bind the selected device")
 
 
 def _require_persistent_iscsi(session: str, *, runner: Runner) -> None:
@@ -215,12 +225,21 @@ def _selected_device(device: str, *, runner: Runner) -> tuple[str, str, str | No
     return resolved, transport, session
 
 
-def preflight(device: str, *, runner: Runner = run) -> str:
+def preflight(device: str, *, runner: Runner = run) -> StorageSelection:
     """Read-only admission; connection and persistent login are Ubuntu-owned."""
-    _, transport, session = _selected_device(device, runner=runner)
+    resolved, transport, session = _selected_device(device, runner=runner)
+    epoch = _disk_sequence(resolved)
     if session is not None:
         _require_persistent_iscsi(session, runner=runner)
-    return transport
+    return StorageSelection(device, resolved, transport, session, epoch)
+
+
+def _check_selection(selection: StorageSelection, device: str,
+                     observed: tuple[str, str, str | None]) -> None:
+    if (device != selection.device
+            or observed != (selection.resolved, selection.transport, selection.session)
+            or _disk_sequence(selection.resolved) != selection.disk_sequence):
+        raise StorageError("selected block device changed after setup preflight; review the attachment and re-run setup")
 
 
 def inventory(*, runner: Runner = run) -> list[dict[str, object]]:
@@ -320,7 +339,11 @@ def _same_identity(left: StorageIdentity, right: StorageIdentity) -> bool: retur
 
 
 def verify(*, runner: Runner = run, require_marker: bool = True) -> StorageIdentity:
-    actual, expected = _identity_from_mount(runner=runner), load_identity()
+    try:
+        actual = _identity_from_mount(runner=runner)
+    except OSError as exc:
+        raise StorageError("state mount or block-device evidence became unavailable; reconnect the expected data volume and verify its mount") from exc
+    expected = load_identity()
     if not _same_identity(actual, expected): raise StorageError(f"wrong filesystem mounted at {STATE_ROOT}: expected UUID={expected.uuid} {expected.fs_type}, got UUID={actual.uuid} {actual.fs_type}")
     if actual.transport != expected.transport:
         raise StorageError("mounted block transport differs from the host storage identity; review the attachment and mount ordering")
@@ -438,8 +461,11 @@ def _proven_prior_setup(identity: StorageIdentity) -> bool:
 
 
 def provision(device: str, *, acknowledge_existing: bool = False, acknowledge_format: bool = False,
-              interactive: bool = False, runner: Runner = run) -> StorageIdentity:
+              interactive: bool = False, selection: StorageSelection | None = None,
+              runner: Runner = run) -> StorageIdentity:
     resolved, transport, session = _selected_device(device, runner=runner)
+    if selection is not None:
+        _check_selection(selection, device, (resolved, transport, session))
     if session is not None:
         _require_persistent_iscsi(session, runner=runner)
 
@@ -478,6 +504,8 @@ def provision(device: str, *, acknowledge_existing: bool = False, acknowledge_fo
         if signatures:
             raise StorageError("selected device has unknown data signatures; refusing automatic formatting")
         epoch = _disk_sequence(resolved)
+        if selection is not None and epoch != selection.disk_sequence:
+            raise StorageError("selected block device changed after setup preflight; refusing formatting")
         _confirm(f"Blank device {device} will be formatted as ext4; destructive acknowledgement is required.",
                  acknowledgement=acknowledge_format, interactive=interactive)
         # Recheck the same alias, lineage, session and blank signatures after
@@ -498,6 +526,8 @@ def provision(device: str, *, acknowledge_existing: bool = False, acknowledge_fo
         fs_type = "ext4"
         selected = _selected_identity(resolved, fs_type, runner=runner, transport=transport)
 
+    if selection is not None:
+        _check_selection(selection, device, _selected_device(device, runner=runner))
     STATE_ROOT.mkdir(parents=True, exist_ok=True)
     if not mounted:
         if _selected_device(device, runner=runner) != (resolved, transport, session):

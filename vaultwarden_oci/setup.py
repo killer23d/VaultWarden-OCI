@@ -289,11 +289,11 @@ def _write_atomic(path: Path, text: str, mode: int = 0o600) -> None:
         tmp.unlink(missing_ok=True); raise
 
 
-def _select_storage(args: argparse.Namespace, ui: UI) -> str:
+def _select_storage(args: argparse.Namespace, ui: UI) -> storage.StorageSelection:
     if args.data_mount and Path(args.data_mount) != storage.STATE_ROOT:
         raise SetupError(f"--data-mount is fixed to the canonical state mount {storage.STATE_ROOT}")
     if args.data_device:
-        storage.preflight(args.data_device); return args.data_device
+        return storage.preflight(args.data_device)
     if args.auto or not sys.stdin.isatty():
         raise SetupError("noninteractive setup requires --data-device; --auto never guesses a disk")
     rows = storage.inventory()
@@ -314,7 +314,7 @@ def _select_storage(args: argparse.Namespace, ui: UI) -> str:
         selected = rows[index - 1]["path"]
     except (ValueError, IndexError):
         raise SetupError("invalid storage selection") from None
-    assert isinstance(selected, str); storage.preflight(selected); return selected
+    assert isinstance(selected, str); return storage.preflight(selected)
 
 
 def _sha256(path: Path) -> str:
@@ -572,7 +572,7 @@ def main(
         if os.geteuid() != 0: raise SetupError("setup must run as root; use sudo ./setup.sh install ...")
         host = install.validate_host(); domain, normalized_url, email = _normalize(args.domain, args.url, args.email)
         ui.header("Host and dedicated storage preflight"); ui.ok(f"Ubuntu {host.version} {host.codename.title()} {host.architecture}; canonical URL {normalized_url}")
-        selected = _select_storage(args, ui); ui.info(f"selected dedicated storage: {selected} -> {storage.STATE_ROOT}")
+        selected = _select_storage(args, ui); ui.info(f"selected dedicated storage: {selected.device} ({selected.transport}) -> {storage.STATE_ROOT}")
         offline = args.offline_recipient
         tooling_verified = False
         if offline is None and offline_recipient_factory is not None and not args.dry_run:
@@ -602,7 +602,7 @@ def main(
         if args.dry_run:
             ui.warn("dry run: no filesystem, package, config, secret, or systemd changes were made"); ui.action("re-run without --dry-run after verifying the selected dedicated device"); return 0
         _warn_host_maintenance(ui)
-        identity = storage.provision(selected, acknowledge_existing=args.accept_existing_filesystem, acknowledge_format=args.confirm_format, interactive=not args.auto and sys.stdin.isatty())
+        identity = storage.provision(selected.device, selection=selected, acknowledge_existing=args.accept_existing_filesystem, acknowledge_format=args.confirm_format, interactive=not args.auto and sys.stdin.isatty())
         ui.ok(f"dedicated storage proven: UUID={identity.uuid} {identity.fs_type} transport={identity.transport} at {identity.mount}")
         _install_dependencies(host, ui); ui.header("Immutable application install")
         release = _install_release(Path(__file__).resolve().parents[1], use_latest=args.use_latest); ui.ok(f"installed exact immutable release at {release}")
