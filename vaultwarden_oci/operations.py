@@ -300,6 +300,7 @@ def _storage_status() -> dict[str, object]:
             "source": identity.source,
             "fs_type": identity.fs_type,
             "uuid": identity.uuid,
+            "transport": identity.transport,
             "total_bytes": usage.total,
             "used_bytes": usage.used,
             "free_bytes": usage.free,
@@ -936,7 +937,7 @@ def status_payload() -> dict[str, object]:
         storage_check = cli.DoctorCheck(
             "storage.dedicated",
             "PASS" if storage_state.get("state") != "failure" else "FAIL",
-            "dedicated production storage is mounted and verified"
+            "dedicated production storage is mounted and verified" + (f" (transport={storage_state['transport']})" if storage_state.get("transport") in {"local", "iscsi"} else "")
             if storage_state.get("state") != "failure"
             else str(storage_state.get("error", "dedicated storage is not ready")),
         )

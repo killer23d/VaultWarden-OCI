@@ -117,6 +117,18 @@ class SystemdRuntimeContractTests(unittest.TestCase):
                     self.assert_runtime_directory_contract(unit_path)
 
 
+    def test_storage_lifecycle_and_state_jobs_order_before_mount_shutdown(self) -> None:
+        from vaultwarden_oci import storage
+        lifecycle = (ROOT / "systemd/vaultwarden-oci.service").read_text()
+        self.assertIn("BindsTo=" + storage.MOUNT_UNIT + "\n", lifecycle)
+        self.assertIn("After=" + storage.MOUNT_UNIT + "\n", lifecycle)
+        self.assertIn("RequiresMountsFor=/var/lib/vaultwarden-oci\n", lifecycle)
+        self.assertIn("After=network-online.target docker.service\n", lifecycle)
+        for name in ("backup", "health", "maintenance", "dns", "update-check", "notify@"):
+            unit = (ROOT / "systemd" / f"vaultwarden-oci-{name}.service").read_text()
+            self.assertIn("After=" + storage.MOUNT_UNIT + "\n", unit)
+            self.assertNotIn("RequiresMountsFor=", unit)  # let read-only guard report missing disk
+
     def test_health_timer_starts_dns_independently_from_local_status(self) -> None:
         health_path = ROOT / "systemd/vaultwarden-oci-health.service"
         health = service_directives(health_path)

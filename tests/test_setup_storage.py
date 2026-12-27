@@ -16,6 +16,15 @@ def result(argv, stdout="", rc=0, stderr=""):
 
 
 class StorageContractTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for name, path in (("HOST_IDENTITY_FILE", Path(tmp.name) / "identity"),
+                           ("VOLUME_MARKER", Path(tmp.name) / "marker")):
+            patcher = mock.patch.object(storage, name, path)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def test_boot_device_and_parent_are_rejected(self) -> None:
         def runner(argv):
             command = list(argv)
@@ -54,7 +63,7 @@ class StorageContractTests(unittest.TestCase):
 
     def test_conflicting_rerun_fails_before_fstab_or_identity_mutation(self) -> None:
         mounted = storage.StorageIdentity("aaaa-bbbb", "ext4", "/dev/vdb"); selected = storage.StorageIdentity("cccc-dddd", "ext4", "/dev/vdc")
-        with mock.patch.object(storage, "_real_device", return_value="/dev/vdc"), mock.patch.object(storage, "reject_boot_related"), mock.patch.object(storage, "_blkid", return_value="ext4"), mock.patch.object(storage, "_signature_types", return_value={"ext4"}), mock.patch.object(storage, "_selected_identity", return_value=selected), mock.patch.object(storage.Path, "mkdir"), mock.patch.object(storage.Path, "is_mount", return_value=True), mock.patch.object(storage, "_identity_from_mount", return_value=mounted), mock.patch.object(storage, "ensure_fstab") as fstab, mock.patch.object(storage, "write_identity") as identity:
+        with mock.patch.object(storage, "_selected_device", return_value=("/dev/vdc", "local", None)), mock.patch.object(storage, "_fstab_preflight"), mock.patch.object(storage, "_blkid", return_value="ext4"), mock.patch.object(storage, "_signature_types", return_value={"ext4"}), mock.patch.object(storage, "_selected_identity", return_value=selected), mock.patch.object(storage.Path, "mkdir"), mock.patch.object(storage.Path, "is_mount", return_value=True), mock.patch.object(storage, "_identity_from_mount", return_value=mounted), mock.patch.object(storage, "ensure_fstab") as fstab, mock.patch.object(storage, "write_identity") as identity:
             with self.assertRaisesRegex(storage.StorageError, "refusing to rewrite"): storage.provision("/dev/vdc", acknowledge_existing=True, runner=lambda argv: result(argv, "disk\n"))
         fstab.assert_not_called(); identity.assert_not_called()
 
@@ -63,24 +72,24 @@ class StorageContractTests(unittest.TestCase):
             del runner
             return "ext4" if field == "TYPE" else "aaaa-bbbb"
 
-        with mock.patch.object(storage, "_real_device", return_value="/dev/vdb"), mock.patch.object(storage, "reject_boot_related"), mock.patch.object(storage, "_blkid", side_effect=existing_blkid), mock.patch.object(storage, "_signature_types", return_value={"ext4"}):
+        with mock.patch.object(storage, "_selected_device", return_value=("/dev/vdb", "local", None)), mock.patch.object(storage, "_fstab_preflight"), mock.patch.object(storage.Path, "is_mount", return_value=False), mock.patch.object(storage, "_blkid", side_effect=existing_blkid), mock.patch.object(storage, "_unique_uuid"), mock.patch.object(storage, "_signature_types", return_value={"ext4"}):
             with self.assertRaisesRegex(storage.StorageError, "acknowledgement"): storage.provision("/dev/vdb", runner=lambda argv: result(argv, "disk\n"))
-        with mock.patch.object(storage, "_real_device", return_value="/dev/vdb"), mock.patch.object(storage, "reject_boot_related"), mock.patch.object(storage, "_blkid", return_value=""), mock.patch.object(storage, "_signature_types", return_value=set()):
+        with mock.patch.object(storage, "_selected_device", return_value=("/dev/vdb", "local", None)), mock.patch.object(storage, "_fstab_preflight"), mock.patch.object(storage, "_blkid", return_value=""), mock.patch.object(storage, "_signature_types", return_value=set()), mock.patch.object(storage, "_disk_sequence", return_value=123):
             with self.assertRaisesRegex(storage.StorageError, "acknowledgement"): storage.provision("/dev/vdb", runner=lambda argv: result(argv, "disk\n"))
 
     def test_confirm_format_rerun_accepts_only_previously_proven_filesystem(self) -> None:
         identity = storage.StorageIdentity("aaaa-bbbb", "ext4", "/dev/vdb")
-        with mock.patch.object(storage, "_real_device", return_value="/dev/vdb"), mock.patch.object(storage, "reject_boot_related"), mock.patch.object(storage, "_blkid", return_value="ext4"), mock.patch.object(storage, "_signature_types", return_value={"ext4"}), mock.patch.object(storage, "_selected_identity", return_value=identity), mock.patch.object(storage.Path, "mkdir"), mock.patch.object(storage.Path, "is_mount", return_value=True), mock.patch.object(storage, "load_identity", return_value=identity), mock.patch.object(storage, "load_volume_marker", return_value=identity), mock.patch.object(storage, "_identity_from_mount", return_value=identity), mock.patch.object(storage, "write_identity"), mock.patch.object(storage, "write_volume_marker"), mock.patch.object(storage, "ensure_fstab"), mock.patch.object(storage, "ensure_docker_guard"), mock.patch.object(storage, "verify", return_value=identity):
+        with mock.patch.object(storage, "_selected_device", return_value=("/dev/vdb", "local", None)), mock.patch.object(storage, "_fstab_preflight"), mock.patch.object(storage, "_blkid", return_value="ext4"), mock.patch.object(storage, "_signature_types", return_value={"ext4"}), mock.patch.object(storage, "_selected_identity", return_value=identity), mock.patch.object(storage.Path, "mkdir"), mock.patch.object(storage.Path, "is_mount", return_value=True), mock.patch.object(storage, "load_identity", return_value=identity), mock.patch.object(storage, "load_volume_marker", return_value=identity), mock.patch.object(storage, "_identity_from_mount", return_value=identity), mock.patch.object(storage, "write_identity"), mock.patch.object(storage, "write_volume_marker"), mock.patch.object(storage, "ensure_fstab"), mock.patch.object(storage, "ensure_docker_guard"), mock.patch.object(storage, "verify", return_value=identity):
             actual = storage.provision("/dev/vdb", acknowledge_format=True, interactive=False, runner=lambda argv: result(argv, "disk\n"))
         self.assertEqual(actual, identity)
 
     def test_confirm_format_cannot_adopt_unproven_existing_filesystem(self) -> None:
         identity = storage.StorageIdentity("aaaa-bbbb", "ext4", "/dev/vdb")
-        with mock.patch.object(storage, "_real_device", return_value="/dev/vdb"), mock.patch.object(storage, "reject_boot_related"), mock.patch.object(storage, "_blkid", return_value="ext4"), mock.patch.object(storage, "_signature_types", return_value={"ext4"}), mock.patch.object(storage, "_selected_identity", return_value=identity), mock.patch.object(storage.Path, "is_mount", return_value=True), mock.patch.object(storage, "load_identity", side_effect=storage.StorageError("missing")):
+        with mock.patch.object(storage, "_selected_device", return_value=("/dev/vdb", "local", None)), mock.patch.object(storage, "_fstab_preflight"), mock.patch.object(storage, "_blkid", return_value="ext4"), mock.patch.object(storage, "_signature_types", return_value={"ext4"}), mock.patch.object(storage, "_selected_identity", return_value=identity), mock.patch.object(storage.Path, "is_mount", return_value=True), mock.patch.object(storage, "_identity_from_mount", return_value=identity), mock.patch.object(storage, "load_identity", side_effect=storage.StorageError("missing")):
             with self.assertRaisesRegex(storage.StorageError, "acknowledgement"): storage.provision("/dev/vdb", acknowledge_format=True, interactive=False, runner=lambda argv: result(argv, "disk\n"))
 
     def test_mixed_signatures_fail_closed(self) -> None:
-        with mock.patch.object(storage, "_real_device", return_value="/dev/vdb"), mock.patch.object(storage, "reject_boot_related"), mock.patch.object(storage, "_blkid", return_value="ext4"), mock.patch.object(storage, "_signature_types", return_value={"ext4", "crypto_LUKS"}):
+        with mock.patch.object(storage, "_selected_device", return_value=("/dev/vdb", "local", None)), mock.patch.object(storage, "_fstab_preflight"), mock.patch.object(storage, "_blkid", return_value="ext4"), mock.patch.object(storage, "_signature_types", return_value={"ext4", "crypto_LUKS"}):
             with self.assertRaisesRegex(storage.StorageError, "mixed/unknown"): storage.provision("/dev/vdb", acknowledge_existing=True, runner=lambda argv: result(argv, "disk\n"))
 
     def test_signature_scan_uses_read_only_wipefs_listing_mode(self) -> None:

@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
@@ -16,6 +17,13 @@ VOLUME_MARKER = STATE_ROOT / ".vaultwarden-oci-volume.json"
 IDENTITY_FILE = HOST_IDENTITY_FILE
 DOCKER_DROPIN = Path("/etc/systemd/system/docker.service.d/10-vaultwarden-oci-storage.conf")
 FSTAB = Path("/etc/fstab")
+SYS_BLOCK = Path("/sys/class/block")
+SYS_ISCSI = Path("/sys/class/iscsi_session")
+CURRENT_STORAGE = Path("/opt/vaultwarden-oci/current/vaultwarden_oci/storage.py")
+MOUNT_UNIT = r"var-lib-vaultwarden\x2doci.mount"
+_ISCSI_SERVICE = "open-iscsi.service"
+_ISCSI_ACTION = "Check the authorized Ubuntu iSCSI session and automatic login configuration; never format replacement storage."
+_SESSION = re.compile(r"session([0-9]+)\Z")
 _ALLOWED_FS = {"ext4", "xfs"}
 _UUID = re.compile(r"^[A-Fa-f0-9-]{4,128}$")
 
@@ -42,9 +50,10 @@ class StorageIdentity:
     fs_type: str
     source: str
     mount: str = str(STATE_ROOT)
+    transport: str = "local"
 
     def as_dict(self) -> dict[str, object]:
-        return {"schema_version": 1, "uuid": self.uuid, "fs_type": self.fs_type, "source": self.source, "mount": self.mount}
+        return {"schema_version": 1, "uuid": self.uuid, "fs_type": self.fs_type, "source": self.source, "mount": self.mount, "transport": self.transport}
 
 
 Runner = Callable[[Sequence[str]], CommandResult]
@@ -52,8 +61,10 @@ Runner = Callable[[Sequence[str]], CommandResult]
 
 def run(argv: Sequence[str]) -> CommandResult:
     args = tuple(str(item) for item in argv)
-    try: completed = subprocess.run(args, check=False, capture_output=True, text=True)
-    except FileNotFoundError as exc: return CommandResult(args, None, "", str(exc))
+    try:
+        completed = subprocess.run(args, check=False, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return CommandResult(args, None, "", "command unavailable or timed out")
     return CommandResult(args, completed.returncode, completed.stdout, completed.stderr)
 
 
@@ -65,8 +76,15 @@ def _required(result: CommandResult, label: str) -> str:
 
 
 def _real_device(value: str) -> str:
-    try: return str(Path(value).resolve(strict=True))
-    except OSError as exc: raise StorageError(f"cannot resolve block device {value}: {exc}") from exc
+    try:
+        path = Path(value).resolve(strict=True)
+        if not path.is_relative_to("/dev") or not stat.S_ISBLK(path.stat().st_mode):
+            raise StorageError(f"not a usable block device: {value}")
+        return str(path)
+    except (OSError, RuntimeError) as exc:
+        if isinstance(exc, StorageError):
+            raise
+        raise StorageError(f"cannot resolve block device {value}; attach the expected volume and wait for Ubuntu to expose it") from exc
 
 
 def root_source(*, runner: Runner = run) -> str:
@@ -77,7 +95,10 @@ def root_source(*, runner: Runner = run) -> str:
 
 def _lsblk_paths(device: str, flag: str, *, runner: Runner) -> set[str]:
     output = _required(runner(["lsblk", flag, "-n", "-o", "PATH", device]), f"block lineage discovery for {device}")
-    return {_real_device(line.strip()) for line in output.splitlines() if line.strip().startswith("/dev/")}
+    paths = {_real_device(line.strip()) for line in output.splitlines() if line.strip().startswith("/dev/")}
+    if device not in paths:
+        raise StorageError(f"block lineage evidence is incomplete for {device}")
+    return paths
 
 
 def device_family(device: str, *, runner: Runner = run) -> set[str]:
@@ -86,9 +107,120 @@ def device_family(device: str, *, runner: Runner = run) -> set[str]:
 
 
 def reject_boot_related(device: str, *, runner: Runner = run) -> None:
-    root = root_source(runner=runner)
-    if device_family(device, runner=runner) & device_family(root, runner=runner):
-        raise StorageError(f"refusing {device}: it is the boot/root device or a parent/child of the filesystem mounted at /")
+    family = device_family(device, runner=runner)
+    boot_sources = {root_source(runner=runner)}
+    for mountpoint in ("/boot", "/boot/efi"):
+        result = runner(["findmnt", "-n", "-o", "SOURCE", "--mountpoint", mountpoint])
+        if result.returncode == 1 and not result.stdout.strip() and not result.stderr.strip():
+            continue  # No separate mounted filesystem at this exact location.
+        source = _required(result, f"boot filesystem discovery for {mountpoint}")
+        if not source.startswith("/dev/"):
+            raise StorageError(f"cannot prove block lineage for {mountpoint}")
+        boot_sources.add(_real_device(source))
+    if any(family & device_family(source, runner=runner) for source in boot_sources):
+        raise StorageError(f"refusing {device}: it is the boot/root device or a parent/child of a boot/root filesystem")
+
+
+def _transport(device: str, *, runner: Runner) -> tuple[str, str | None]:
+    """Resolve kernel block ancestry, not device names, vendor strings or portals.
+
+    A partition's kernel path includes its parent disk; inverse lsblk also
+    exposes underlying devices of supported stacked block devices.
+    No iSCSI class or userspace tooling is needed for ordinary local disks.
+    """
+    sessions: set[str] = set()
+    local_disks = False
+    try:
+        for path in _lsblk_paths(device, "-s", runner=runner):
+            kernel = (SYS_BLOCK / Path(path).name).resolve(strict=True)
+            # The class link must actually resolve into the kernel device tree.
+            if not kernel.is_relative_to(SYS_BLOCK.parent.parent / "devices"):
+                raise StorageError("block transport evidence is unavailable")
+            found = {part for part in kernel.parts if _SESSION.fullmatch(part)}
+            if found:
+                for session in found:
+                    session_path = (SYS_ISCSI / session).resolve(strict=True)
+                    # The class object must belong to the very same session
+                    # ancestor as this block device, not merely share a number.
+                    ancestor = Path(*kernel.parts[:kernel.parts.index(session) + 1])
+                    if not session_path.is_relative_to(ancestor):
+                        raise StorageError("iSCSI session evidence does not match the selected device")
+                    state = (session_path / "state").read_text(encoding="ascii").strip()
+                    if state != "LOGGED_IN":
+                        raise StorageError(f"iSCSI session is not logged in. {_ISCSI_ACTION}")
+                    sessions.add(session)
+            elif "virtual" not in kernel.parts:
+                local_disks = True
+    except (OSError, UnicodeError, RuntimeError) as exc:
+        if isinstance(exc, StorageError):
+            raise
+        raise StorageError(f"block transport or iSCSI session evidence is unavailable. {_ISCSI_ACTION}") from exc
+    if not sessions and not local_disks:
+        raise StorageError("physical block transport evidence is unavailable")
+    if len(sessions) > 1 or (sessions and local_disks):
+        raise StorageError("ambiguous or mixed block transport; use one dedicated, single-path device")
+    return ("iscsi", next(iter(sessions))[len("session"):]) if sessions else ("local", None)
+
+
+def _disk_sequence(device: str) -> int:
+    try:
+        kernel = (SYS_BLOCK / Path(device).name).resolve(strict=True)
+        for ancestor in (kernel, *kernel.parents):
+            if not ancestor.is_relative_to(SYS_BLOCK.parent.parent / "devices"):
+                break
+            sequence = ancestor / "diskseq"
+            if sequence.is_file():
+                value = int(sequence.read_text(encoding="ascii").strip())
+                if value > 0:
+                    return value
+                break
+    except (OSError, UnicodeError, ValueError, RuntimeError):
+        pass
+    raise StorageError("kernel disk sequence is unavailable; cannot safely confirm formatting")
+
+
+def _require_persistent_iscsi(session: str, *, runner: Runner) -> None:
+    # A read-only query scoped to the exact live session. Never use -S
+    # (show secrets), print raw output, or modify a node/target here.
+    record = runner(["iscsiadm", "-m", "session", "-r", session, "-o", "show"])
+    if not record.ok:
+        raise StorageError(f"persistent iSCSI node evidence is unavailable. {_ISCSI_ACTION}")
+    startup = re.findall(r"^node\.startup\s*=\s*(\S+)\s*$", record.stdout, re.MULTILINE)
+    if startup != ["automatic"]:
+        raise StorageError(f"the selected iSCSI node is not proven to log in automatically. {_ISCSI_ACTION}")
+    enabled = runner(["systemctl", "is-enabled", _ISCSI_SERVICE])
+    if not enabled.ok or enabled.stdout.strip() != "enabled":
+        raise StorageError(f"Ubuntu open-iscsi.service is not enabled persistently. {_ISCSI_ACTION}")
+    active = runner(["systemctl", "is-active", _ISCSI_SERVICE])
+    if not active.ok or active.stdout.strip() != "active":
+        raise StorageError(f"Ubuntu open-iscsi.service is not active; enable and start it before setup. {_ISCSI_ACTION}")
+
+
+def _selected_device(device: str, *, runner: Runner) -> tuple[str, str, str | None]:
+    resolved = _real_device(device)
+    reject_boot_related(resolved, runner=runner)
+    raw = _required(runner(["lsblk", "-J", "-p", "--tree", "-o", "PATH,TYPE,RO,MOUNTPOINTS", resolved]),
+                    "selected block-device inspection")
+    try:
+        rows = json.loads(raw)["blockdevices"]
+        row, = rows
+        valid = (_real_device(row["path"]) == resolved and row["type"] in {"disk", "part", "lvm", "crypt"}
+                 and row["ro"] is False and not row.get("children")
+                 and all(mount in (None, str(STATE_ROOT)) for mount in row["mountpoints"]))
+    except (KeyError, TypeError, ValueError, StorageError):
+        valid = False
+    if not valid:
+        raise StorageError("selected device is ambiguous, read-only, has child devices or is mounted elsewhere")
+    transport, session = _transport(resolved, runner=runner)
+    return resolved, transport, session
+
+
+def preflight(device: str, *, runner: Runner = run) -> str:
+    """Read-only admission; connection and persistent login are Ubuntu-owned."""
+    _, transport, session = _selected_device(device, runner=runner)
+    if session is not None:
+        _require_persistent_iscsi(session, runner=runner)
+    return transport
 
 
 def inventory(*, runner: Runner = run) -> list[dict[str, object]]:
@@ -99,10 +231,10 @@ def inventory(*, runner: Runner = run) -> list[dict[str, object]]:
     def visit(node: Mapping[str, object]) -> None:
         path, kind = node.get("path"), node.get("type")
         if isinstance(path, str) and kind in {"disk", "part", "lvm", "crypt"}:
-            try: reject_boot_related(path, runner=runner)
+            try: _, transport, _ = _selected_device(path, runner=runner)
             except StorageError: pass
             else:
-                rows.append({"path": path, "type": kind, "size": int(node.get("size") or 0), "fstype": str(node.get("fstype") or ""), "mountpoints": tuple(m for m in (node.get("mountpoints") or []) if isinstance(m, str) and m), "uuid": str(node.get("uuid") or ""), "model": str(node.get("model") or "").strip()})
+                rows.append({"path": path, "type": kind, "size": int(node.get("size") or 0), "fstype": str(node.get("fstype") or ""), "mountpoints": tuple(m for m in (node.get("mountpoints") or []) if isinstance(m, str) and m), "uuid": str(node.get("uuid") or ""), "model": str(node.get("model") or "").strip(), "transport": transport})
         for child in node.get("children") or []:
             if isinstance(child, dict): visit(child)
     for item in payload.get("blockdevices") or []:
@@ -111,11 +243,30 @@ def inventory(*, runner: Runner = run) -> list[dict[str, object]]:
 
 
 def _blkid(device: str, field: str, *, runner: Runner) -> str:
-    result = runner(["blkid", "-o", "value", "-s", field, device]); return result.stdout.strip() if result.ok else ""
+    result = runner(["blkid", "-p", "-o", "value", "-s", field, device])
+    if result.ok:
+        return result.stdout.strip()
+    if result.returncode == 2 and not result.stdout.strip() and not result.stderr.strip():
+        return ""
+    raise StorageError("cannot prove selected filesystem signatures or identity; do not format")
 
 
 def _mounted_source(target: Path, *, runner: Runner) -> str:
-    return _required(runner(["findmnt", "-n", "-o", "SOURCE", "--target", str(target)]), f"mount discovery for {target}")
+    return _required(runner(["findmnt", "-n", "-o", "SOURCE", "--mountpoint", str(target)]), f"mount discovery for {target}")
+
+
+def _unique_uuid(device: str, uuid: str, *, runner: Runner) -> None:
+    # lsblk uses the kernel/udev inventory; the selected UUID is independently
+    # probed directly on the block device. Missing or duplicate evidence fails.
+    output = _required(runner(["lsblk", "-r", "-n", "-p", "-o", "PATH,UUID"]),
+                       "filesystem UUID inventory")
+    matching = set()
+    for line in output.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[1].lower() == uuid.lower():
+            matching.add(_real_device(fields[0]))
+    if matching != {device}:
+        raise StorageError("expected filesystem UUID is absent or ambiguous in the block-device inventory; check attachments")
 
 
 def _atomic_write(path: Path, text: str, mode: int) -> None:
@@ -128,15 +279,25 @@ def _atomic_write(path: Path, text: str, mode: int) -> None:
 
 
 def _identity_from_mount(*, runner: Runner) -> StorageIdentity:
-    if not STATE_ROOT.is_mount(): raise StorageError(f"required dedicated state mount is absent: {STATE_ROOT}")
+    if STATE_ROOT.is_symlink() or not STATE_ROOT.is_mount():
+        raise StorageError(f"required dedicated state mount is absent: {STATE_ROOT}; reconnect the expected data volume and mount it by UUID")
     source = _mounted_source(STATE_ROOT, runner=runner)
-    if not source.startswith("/dev/"): raise StorageError(f"state mount source is not a supported block device: {source}")
-    resolved = _real_device(source); reject_boot_related(resolved, runner=runner)
+    if not source.startswith("/dev/"):
+        raise StorageError(f"state mount source is not a supported block device: {source}")
+    resolved, transport, _ = _selected_device(source, runner=runner)
+    options = _required(runner(["findmnt", "-n", "-o", "OPTIONS", "--mountpoint", str(STATE_ROOT)]),
+                        "state mount access mode")
+    if "rw" not in options.split(",") or "ro" in options.split(","):
+        raise StorageError("dedicated state mount is not proven read-write")
     fs_type, uuid = _blkid(resolved, "TYPE", runner=runner), _blkid(resolved, "UUID", runner=runner)
     if fs_type not in _ALLOWED_FS: raise StorageError(f"state filesystem must be ext4 or xfs, got {fs_type or 'unknown'}")
     if not _UUID.fullmatch(uuid): raise StorageError("state filesystem has no stable UUID")
-    if os.stat(STATE_ROOT).st_dev == os.stat("/").st_dev: raise StorageError("production state resolves to the boot/root filesystem")
-    return StorageIdentity(uuid=uuid, fs_type=fs_type, source=resolved)
+    _unique_uuid(resolved, uuid, runner=runner)
+    if os.stat(STATE_ROOT).st_dev == os.stat("/").st_dev:
+        raise StorageError("production state resolves to the boot/root filesystem")
+    if os.stat(STATE_ROOT).st_dev != os.stat(resolved).st_rdev:
+        raise StorageError("mounted filesystem device does not match the selected block device")
+    return StorageIdentity(uuid=uuid, fs_type=fs_type, source=resolved, transport=transport)
 
 
 def _load_identity(path: Path, label: str) -> StorageIdentity:
@@ -147,9 +308,9 @@ def _load_identity(path: Path, label: str) -> StorageIdentity:
     except StorageError: raise
     except (OSError, UnicodeError, json.JSONDecodeError) as exc: raise StorageError(f"cannot read {label} {path}: {exc}") from exc
     if not isinstance(payload, dict) or payload.get("schema_version") != 1: raise StorageError(f"{label} has an unsupported schema")
-    try: identity = StorageIdentity(uuid=str(payload["uuid"]), fs_type=str(payload["fs_type"]), source=str(payload["source"]), mount=str(payload["mount"]))
+    try: identity = StorageIdentity(uuid=str(payload["uuid"]), fs_type=str(payload["fs_type"]), source=str(payload["source"]), mount=str(payload["mount"]), transport=str(payload.get("transport", "local")))
     except KeyError as exc: raise StorageError(f"{label} is incomplete") from exc
-    if identity.mount != str(STATE_ROOT) or identity.fs_type not in _ALLOWED_FS or not _UUID.fullmatch(identity.uuid): raise StorageError(f"{label} is invalid")
+    if identity.mount != str(STATE_ROOT) or identity.fs_type not in _ALLOWED_FS or not _UUID.fullmatch(identity.uuid) or identity.transport not in {"local", "iscsi"}: raise StorageError(f"{label} is invalid")
     return identity
 
 
@@ -161,6 +322,8 @@ def _same_identity(left: StorageIdentity, right: StorageIdentity) -> bool: retur
 def verify(*, runner: Runner = run, require_marker: bool = True) -> StorageIdentity:
     actual, expected = _identity_from_mount(runner=runner), load_identity()
     if not _same_identity(actual, expected): raise StorageError(f"wrong filesystem mounted at {STATE_ROOT}: expected UUID={expected.uuid} {expected.fs_type}, got UUID={actual.uuid} {actual.fs_type}")
+    if actual.transport != expected.transport:
+        raise StorageError("mounted block transport differs from the host storage identity; review the attachment and mount ordering")
     if require_marker:
         marker = load_volume_marker()
         if not _same_identity(marker, expected): raise StorageError("mounted filesystem ownership marker does not match the host-side expected identity")
@@ -178,18 +341,67 @@ def _write_identity(path: Path, identity: StorageIdentity, label: str) -> None:
 def write_identity(identity: StorageIdentity, path: Path = HOST_IDENTITY_FILE) -> None: _write_identity(path, identity, "host storage identity")
 def write_volume_marker(identity: StorageIdentity, path: Path = VOLUME_MARKER) -> None: _write_identity(path, identity, "volume ownership marker")
 
-def _fstab_line(identity: StorageIdentity) -> str: return f"UUID={identity.uuid}\t{STATE_ROOT}\t{identity.fs_type}\tnoatime,nofail,x-systemd.device-timeout=30s\t0\t2"
+def _fstab_line(identity: StorageIdentity) -> str:
+    options = "noatime,nofail,x-systemd.rw-only,x-systemd.device-bound"
+    if identity.transport == "iscsi":
+        options += ",x-systemd.device-timeout=120s,_netdev,x-systemd.requires=open-iscsi.service"
+    else:
+        options += ",x-systemd.device-timeout=30s"
+    return f"UUID={identity.uuid}\t{STATE_ROOT}\t{identity.fs_type}\t{options}\t0\t2"
+
+
+def _fstab_update(identity: StorageIdentity | None, text: str) -> str:
+    kept = []
+    found = False
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and not line.lstrip().startswith("#"):
+            if identity and fields[0].lower() == f"UUID={identity.uuid}".lower() and fields[1] != str(STATE_ROOT):
+                raise StorageError("selected UUID is configured for another mount in fstab; resolve the conflict explicitly")
+            if fields[1] == str(STATE_ROOT):
+                if (found or identity is None or fields[0].lower() != f"UUID={identity.uuid}".lower()
+                        or fields[2:3] != [identity.fs_type]):
+                    raise StorageError("conflicting dedicated mount in fstab; resolve the conflict explicitly")
+                found = True
+                continue
+        kept.append(line)
+    if identity is not None:
+        kept.append(_fstab_line(identity))
+    return "\n".join(kept) + "\n"
+
+
+def _fstab_preflight(identity: StorageIdentity | None, *, path: Path = FSTAB) -> None:
+    _fstab_update(identity, path.read_text(encoding="utf-8") if path.exists() else "")
 
 
 def ensure_fstab(identity: StorageIdentity, *, path: Path = FSTAB) -> None:
-    text = path.read_text(encoding="utf-8") if path.exists() else ""; desired = _fstab_line(identity)
-    kept = [line for line in text.splitlines() if not (line.strip() and not line.lstrip().startswith("#") and (f"UUID={identity.uuid}" in line or str(STATE_ROOT) in line.split()))]
-    kept.append(desired); _atomic_write(path, "\n".join(kept) + "\n", 0o644)
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    new = _fstab_update(identity, text)
+    if new != text:
+        _atomic_write(path, new, 0o644)
 
 
-def ensure_docker_guard(identity: StorageIdentity, *, path: Path = DOCKER_DROPIN) -> None:
-    del identity
-    _atomic_write(path, "[Unit]\n" + f"RequiresMountsFor={STATE_ROOT}\n" + f"ConditionPathIsMountPoint={STATE_ROOT}\n" + "After=var-lib-vaultwarden\\x2doci.mount\n", 0o644)
+def ensure_docker_guard(identity: StorageIdentity, *, path: Path = DOCKER_DROPIN,
+                        installed: bool = False) -> None:
+    # Docker may restart the private Vaultwarden container itself. Bind it to
+    # the mount. Before the first package installation no appliance containers
+    # exist; after release installation, use the same complete identity gate
+    # before every Docker start, including daemon restarts.
+    text = ("[Unit]\n" + f"RequiresMountsFor={STATE_ROOT}\n"
+            + f"ConditionPathIsMountPoint={STATE_ROOT}\n"
+            + f"BindsTo={MOUNT_UNIT}\nAfter={MOUNT_UNIT}\n[Service]\n"
+            + f"ExecStartPre=/usr/bin/findmnt -n --mountpoint {STATE_ROOT} --source UUID={identity.uuid} --types {identity.fs_type} --options rw\n")
+    if installed or CURRENT_STORAGE.is_file():
+        text += f"ExecStartPre=/usr/bin/python3 -B -I {CURRENT_STORAGE}\n"
+    _atomic_write(path, text, 0o644)
+
+
+def finalize_docker_guard(identity: StorageIdentity, *, runner: Runner = run) -> None:
+    if not CURRENT_STORAGE.is_file():
+        raise StorageError("installed storage verification owner is missing")
+    ensure_docker_guard(identity, installed=True)
+    if not runner(["systemctl", "daemon-reload"]).ok:
+        raise StorageError("systemctl daemon-reload failed after finalizing the Docker storage guard")
 
 
 def _confirm(prompt: str, *, acknowledgement: bool, interactive: bool) -> None:
@@ -209,10 +421,11 @@ def _signature_types(device: str, *, runner: Runner) -> set[str]:
     return {line.strip() for line in result.stdout.splitlines() if line.strip()}
 
 
-def _selected_identity(resolved: str, fs_type: str, *, runner: Runner) -> StorageIdentity:
+def _selected_identity(resolved: str, fs_type: str, *, runner: Runner, transport: str = "local") -> StorageIdentity:
     uuid = _blkid(resolved, "UUID", runner=runner)
     if not _UUID.fullmatch(uuid): raise StorageError("selected filesystem has no stable UUID")
-    return StorageIdentity(uuid=uuid, fs_type=fs_type, source=resolved)
+    _unique_uuid(resolved, uuid, runner=runner)
+    return StorageIdentity(uuid=uuid, fs_type=fs_type, source=resolved, transport=transport)
 
 
 def _proven_prior_setup(identity: StorageIdentity) -> bool:
@@ -224,40 +437,99 @@ def _proven_prior_setup(identity: StorageIdentity) -> bool:
     return _same_identity(identity, expected) and _same_identity(identity, marker)
 
 
-def provision(device: str, *, acknowledge_existing: bool = False, acknowledge_format: bool = False, interactive: bool = False, runner: Runner = run) -> StorageIdentity:
-    resolved = _real_device(device); reject_boot_related(resolved, runner=runner)
-    probe = runner(["lsblk", "-n", "-o", "TYPE", resolved])
-    if not probe.ok or not probe.stdout.strip(): raise StorageError(f"not a usable block device: {device}")
+def provision(device: str, *, acknowledge_existing: bool = False, acknowledge_format: bool = False,
+              interactive: bool = False, runner: Runner = run) -> StorageIdentity:
+    resolved, transport, session = _selected_device(device, runner=runner)
+    if session is not None:
+        _require_persistent_iscsi(session, runner=runner)
+
+    # If a host already has an identity, a missing or blank replacement is
+    # never a first-run format opportunity. Check before any destructive act.
+    expected = load_identity() if HOST_IDENTITY_FILE.exists() or HOST_IDENTITY_FILE.is_symlink() else None
+    if STATE_ROOT.is_symlink():
+        raise StorageError("dedicated state mountpoint must not be a symlink")
+    mounted = _identity_from_mount(runner=runner) if STATE_ROOT.is_mount() else None
+    if not mounted and STATE_ROOT.exists() and (STATE_ROOT.is_symlink() or not STATE_ROOT.is_dir() or any(STATE_ROOT.iterdir())):
+        raise StorageError("unmounted state directory is not empty or is unsafe; do not hide root-filesystem data")
     fs_type = _blkid(resolved, "TYPE", runner=runner)
     if fs_type:
-        if fs_type not in _ALLOWED_FS: raise StorageError(f"unknown/unsupported filesystem {fs_type!r}; only ext4/xfs may be adopted")
+        if fs_type not in _ALLOWED_FS:
+            raise StorageError(f"unknown/unsupported filesystem {fs_type!r}; only ext4/xfs may be adopted")
         signatures = _signature_types(resolved, runner=runner)
-        if signatures - {fs_type}: raise StorageError("selected existing filesystem has mixed/unknown signatures: " + ", ".join(sorted(signatures - {fs_type})))
-        selected = _selected_identity(resolved, fs_type, runner=runner)
-        # --confirm-format remains valid on an exact-command rerun only when the prior
-        # setup attempt already proved this same filesystem from both sides. It never
-        # authorizes adoption of an unrelated pre-existing filesystem.
-        prior_setup = acknowledge_format and STATE_ROOT.is_mount() and _proven_prior_setup(selected)
-        if not prior_setup:
-            _confirm(f"Existing {fs_type} filesystem detected on {device}; adoption requires explicit acknowledgement.", acknowledgement=acknowledge_existing, interactive=interactive)
+        if signatures != {fs_type}:
+            raise StorageError("selected existing filesystem has mixed/unknown or unproven signatures")
+        selected = _selected_identity(resolved, fs_type, runner=runner, transport=transport)
+        if mounted and not _same_identity(mounted, selected):
+            raise StorageError(f"{STATE_ROOT} is already mounted from another UUID; refusing to rewrite persistent mount state")
+        if expected and (not _same_identity(expected, selected) or expected.transport != transport):
+            raise StorageError("selected device does not match the existing host storage identity; refusing replacement")
+        _fstab_preflight(selected)
+        prior_setup = acknowledge_format and mounted and _proven_prior_setup(selected)
+        # A recorded identity is not by itself volume ownership proof.
+        # A remount must prove the marker before any persistent writes below.
+        if not prior_setup and not (expected and acknowledge_format):
+            _confirm(f"Existing {fs_type} filesystem detected on {device}; adoption requires explicit acknowledgement.",
+                     acknowledgement=acknowledge_existing, interactive=interactive)
     else:
+        if expected or mounted:
+            raise StorageError("existing host storage identity or mount is present; refusing to format a blank replacement")
+        _fstab_preflight(None)
         signatures = _signature_types(resolved, runner=runner)
-        if signatures: raise StorageError("selected device has unknown data signatures; refusing automatic formatting")
-        _confirm(f"Blank device {device} will be formatted as ext4; destructive acknowledgement is required.", acknowledgement=acknowledge_format, interactive=interactive)
-        result = runner(["mkfs.ext4", "-L", "vwoci-data", resolved])
-        if not result.ok: raise StorageError("mkfs.ext4 failed")
-        fs_type = "ext4"; selected = _selected_identity(resolved, fs_type, runner=runner)
+        if signatures:
+            raise StorageError("selected device has unknown data signatures; refusing automatic formatting")
+        epoch = _disk_sequence(resolved)
+        _confirm(f"Blank device {device} will be formatted as ext4; destructive acknowledgement is required.",
+                 acknowledgement=acknowledge_format, interactive=interactive)
+        # Recheck the same alias, lineage, session and blank signatures after
+        # the confirmation, immediately before invoking the formatter.
+        if (_selected_device(device, runner=runner) != (resolved, transport, session)
+                or _disk_sequence(resolved) != epoch
+                or STATE_ROOT.is_mount() or HOST_IDENTITY_FILE.exists() or HOST_IDENTITY_FILE.is_symlink()):
+            raise StorageError("selected block device or host storage changed during confirmation; refusing formatting")
+        _fstab_preflight(None)
+        if session is not None:
+            _require_persistent_iscsi(session, runner=runner)
+        if _blkid(resolved, "TYPE", runner=runner) or _signature_types(resolved, runner=runner):
+            raise StorageError("selected device signatures changed during confirmation; refusing formatting")
+        if not runner(["mkfs.ext4", "-L", "vwoci-data", resolved]).ok:
+            raise StorageError("mkfs.ext4 failed")
+        if not runner(["udevadm", "settle", "--timeout=10"]).ok:
+            raise StorageError("device evidence did not settle after formatting; inspect the filesystem before rerunning")
+        fs_type = "ext4"
+        selected = _selected_identity(resolved, fs_type, runner=runner, transport=transport)
 
     STATE_ROOT.mkdir(parents=True, exist_ok=True)
-    if STATE_ROOT.is_mount():
-        actual = _identity_from_mount(runner=runner)
-        if not _same_identity(actual, selected): raise StorageError(f"{STATE_ROOT} is already mounted from UUID={actual.uuid}; refusing to rewrite persistent mount state for selected UUID={selected.uuid}")
-    else:
-        mounted = runner(["mount", resolved, str(STATE_ROOT)])
-        if not mounted.ok: raise StorageError(f"failed to mount selected filesystem at {STATE_ROOT}")
-        actual = _identity_from_mount(runner=runner)
-        if not _same_identity(actual, selected): raise StorageError("mounted filesystem does not match the selected device")
-
-    write_identity(actual); write_volume_marker(actual); ensure_fstab(actual); ensure_docker_guard(actual)
-    if not runner(["systemctl", "daemon-reload"]).ok: raise StorageError("systemctl daemon-reload failed after installing the Docker mount guard")
+    if not mounted:
+        if _selected_device(device, runner=runner) != (resolved, transport, session):
+            raise StorageError("selected block device changed before mounting")
+        if (_blkid(resolved, "TYPE", runner=runner) != selected.fs_type
+                or _blkid(resolved, "UUID", runner=runner) != selected.uuid):
+            raise StorageError("selected filesystem identity changed before mounting")
+        _unique_uuid(resolved, selected.uuid, runner=runner)
+        if not runner(["mount", "-o", "rw", resolved, str(STATE_ROOT)]).ok:
+            raise StorageError("failed to mount selected filesystem; check authorized storage connectivity")
+    actual = _identity_from_mount(runner=runner)
+    if not _same_identity(actual, selected) or actual.transport != transport or actual.source != resolved:
+        raise StorageError("mounted filesystem does not match the selected device")
+    if expected:
+        if not _same_identity(load_volume_marker(), expected):
+            raise StorageError("mounted volume ownership marker does not match existing host storage identity")
+    # Existing marker conflicts fail before host identity or fstab changes.
+    if VOLUME_MARKER.exists() or VOLUME_MARKER.is_symlink():
+        if not _same_identity(load_volume_marker(), actual):
+            raise StorageError("mounted volume ownership marker does not match selected filesystem")
+    ensure_fstab(actual)
+    write_volume_marker(actual)
+    write_identity(actual)
+    ensure_docker_guard(actual)
+    if not runner(["systemctl", "daemon-reload"]).ok:
+        raise StorageError("systemctl daemon-reload failed after installing the Docker mount guard")
     return verify(runner=runner)
+
+
+if __name__ == "__main__":
+    try:
+        verify()
+    except (StorageError, OSError) as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        sys.exit(1)

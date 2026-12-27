@@ -779,7 +779,7 @@ def _doctor_command(args: Sequence[str]) -> int:
         storage_check = cli.DoctorCheck(
             _STORAGE_DOCTOR_ID,
             "PASS",
-            f"dedicated state filesystem UUID={identity.uuid} mounted at {identity.mount}",
+            f"dedicated state filesystem UUID={identity.uuid} mounted at {identity.mount} (transport={identity.transport})",
         )
     checks.insert(cli.DOCTOR_CHECK_IDS.index(_STORAGE_DOCTOR_ID), storage_check)
     payload = cli.doctor_payload(checks)

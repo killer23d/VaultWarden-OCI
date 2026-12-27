@@ -83,7 +83,47 @@ Use `sudo vwctl guide security`, `sudo vwctl guide notifications`, or `sudo vwct
 
 At the stopped first-start checkpoint, CrowdSec can create one required log directory before the other runtime paths exist. A partial runtime.paths FAIL is a real prestart condition; do not suppress it or manually create missing directories. Complete the supported first-start guide with verified storage, custody, current Worker and origin policy. If runtime.paths still fails after supported start, stop before DNS publication.
 
-If setup cannot identify storage, compare `lsblk` and `findmnt` against the actual dedicated volume. Never format to clear an error. If config or secrets validation fails, use the validated editors; preserve the original encrypted file and matching custody. If setup stops during recovery handoff, secure the retained private identity before reboot and resume with it.
+### Dedicated storage unavailable
+
+On the Ubuntu server, check the expected attachment and mounted source:
+
+```bash
+lsblk -p -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,UUID
+findmnt --mountpoint /var/lib/vaultwarden-oci
+sudo vwctl diagnose --subsystem storage
+```
+
+If iSCSI is in use, additionally check Ubuntu's session and service:
+
+```bash
+sudo systemctl is-enabled open-iscsi.service
+sudo systemctl is-active open-iscsi.service
+sudo iscsiadm -m session
+```
+
+Do not display persistent node records or credentials in a support report.
+A current logged-in session is not proof of successful future reboot recovery.
+When the expected device is missing, Ubuntu can remain accessible for
+administration while Docker and Vaultwarden startup are blocked. If the
+filesystem appeared late, first verify its identity against the host's
+`/etc/vaultwarden-oci/storage-identity.json` and authorized attachment.
+Once the correct volume is connected, retry its existing UUID mount:
+
+```bash
+sudo systemctl start 'var-lib-vaultwarden\x2doci.mount'
+sudo vwctl diagnose --subsystem storage
+```
+
+Only after the dedicated storage check passes, start Docker if required and
+follow the existing first-start or reboot guide. Do not restart or log out
+iSCSI while a mounted volume is in use. If the UUID or volume marker is wrong
+or missing, stop and follow the [recovery runbook](06-DISASTER-RECOVERY.md).
+Do not format to clear an error, copy markers, edit the identity, or use the
+root filesystem as temporary application storage.
+
+### Configuration and custody
+
+If config or secrets validation fails, use the validated editors; preserve the original encrypted file and matching custody. If setup stops during recovery handoff, secure the retained private identity before reboot and resume with it.
 
 If another mutation owns the lock, wait for it to finish, review state and retry only if no partial operation remains. Do not kill the owner or delete the lock. If an ordinary restore is interrupted, see [restore reconciliation](06-DISASTER-RECOVERY.md#5-interrupted-ordinary-restore).
 

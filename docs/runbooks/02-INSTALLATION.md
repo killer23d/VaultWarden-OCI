@@ -45,14 +45,24 @@ findmnt -n -o SOURCE,FSTYPE,TARGET --target /
 lsblk -p -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,UUID,MODEL
 ```
 
-**Formatting destroys the contents of the selected disk.** Identify its device, size and attachment; never use the root/boot disk. From the approved checkout:
+**Formatting destroys the contents of the selected disk.** Identify its device,
+size and attachment; never use the root/boot disk. A persistent Linux alias
+under `/dev/disk/by-id/` or `/dev/disk/by-path/` is accepted with
+`--data-device` if it resolves to the intended block device. Setup mounts by
+filesystem UUID, not by the current device name.
+
+If using standard Linux iSCSI, first install Ubuntu's `open-iscsi` package,
+establish the authorized session and enable automatic login for that node
+through the operating system. The appliance will not discover targets,
+create logins or collect CHAP credentials. For OCI-specific steps, use the
+[OCI setup runbook](01-OCI-SETUP.md#optional--connect-an-iscsi-attachment). From the approved checkout:
 
 ```bash
 sudo ./setup.sh install
 ```
 
 1. Fill in the requested site domain or hostname, exact HTTPS URL, and contact email.
-2. Choose the identified separate device. Confirm formatting a blank disk or adopting an approved existing ext4/xfs filesystem only after verifying device identity.
+2. Choose the identified separate device. Confirm formatting a blank disk or adopting an approved existing ext4/xfs filesystem only after verifying device identity. A previously configured host will refuse a blank or different replacement device, even with format confirmation. If interrupted before storage identity is established, inspect the filesystem and explicitly approve adoption only if it is the correct one.
 3. Complete the SMTP settings in the validated config editor. Use the provider's required `starttls` or `force_tls` mode (commonly 587 or 465 respectively).
 4. In the secrets editor fill `cloudflare_dns_token`, `cloudflare_remediation_token`, `smtp_username` and `smtp_password`. Keep the generated admin credentials. See [configuration editing](../reference/CONFIGURATION.md#editing-and-applying-changes).
 5. If using setup-generated offline custody, choose and confirm the independent recovery-kit passphrase. Save the verified AES-256 ZIP off the host; store the passphrase separately. Check you can access the saved kit, then type `SAVED`. SMTP acceptance alone does not prove receipt. If handoff fails, secure the retained exact identity before reboot; never generate a new one for already-encrypted data.

@@ -850,10 +850,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{row['service']}: {row['state']} (health={row['health']})")
         try:
             storage.verify()
-        except (storage.StorageError, OSError):
+        except (storage.StorageError, OSError) as exc:
             # Preserve the legacy health-service boundary for a verified mount,
             # but never consume apparent success from the boot filesystem.
-            print("storage.dedicated: FAIL (dedicated storage is not verified)")
+            print(f"storage.dedicated: FAIL ({exc})")
             for kind in ("local", "offsite"):
                 print(f"recovery-{kind}: unknown (verified_at=-)")
             notification_row = {"state": "unknown", "transport": "-", "detail": "dedicated storage is not verified"}

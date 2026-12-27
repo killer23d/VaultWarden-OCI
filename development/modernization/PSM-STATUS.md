@@ -2,7 +2,7 @@
 
 ## Disposition
 
-**PSM-01 PASS_SCOPED; PSM-02 PASS; PSM RELEASE INTEGRATION HOLD.**
+**PSM-01 PASS_SCOPED; PSM-02 PASS; PSM-03 IMPLEMENTED — EXACT CI PENDING; PSM RELEASE INTEGRATION HOLD.**
 
 PSM-01 prepared the v0.1.0 source candidate for Post-Quantum and Storage
 Modernization. It is not publication qualification and does not authorize
@@ -189,15 +189,14 @@ Candidate `07678112b5e907c378340ec9843e38191c58e638`:
 
 - PSM-02R crypto qualification and official SOPS SLSA provenance are closed
   PASS within the observed AMD64/ARM64 CI scope. Native OCI is a separate gate.
-- Implement bounded iSCSI ordering and transport tests in PSM-03 without
-  acquiring target/credential ownership.
+- PSM-03 implements bounded iSCSI ordering and transport tests; exact remote CI and subsequent native qualification remain separate.
 - Run exact-candidate native ARM64 OCI acceptance only after separate
   authorization.
 
 Native OCI acceptance, protected-host mutation, merge to `v3`, tagging,
 publication and production deployment are not run and remain HOLD.
 
-## Next actionable step — PSM-03 handover
+## PSM-03 entry and implementation
 
 The authoritative branch remains `release/0.1.0-psm`. Verify its current
 remote head and preserve the qualified PSM-02 implementation and all
@@ -215,6 +214,73 @@ coverage and the qualified hybrid custody and diagnostics gates. Test and
 record coherent exact-source checkpoints; no native OCI host contact, merge,
 tag, public release or production mutation without separate authorization.
 
-PSM-03 was not begun during PSM-02R. The release remains fresh-install only;
+PSM-03 began from remote `c57a645712a03fe56ea572f5183683ff69b8fdba`
+(tree `a15d2aaabf71a03c671a767ab606b491dea42b0f`), a documentation-only
+direct child of qualified `0e8e5886f62f4ede43e7ec53a269e9692cb79d99`.
+The complete local source tree was matched to the remote tree before editing.
+Run [52179977397](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52179977397)
+was independently reconciled: 12/12 jobs succeeded. The v3 and DXI refs
+remain at the above baseline. No prior acceptance was broadened.
+
+### Implementation ownership
+
+- **Ubuntu/operator:** authorized cloud attachment, initial iSCSI node/login,
+  signed Ubuntu open-iscsi package only if needed, native persistent node and
+  service enablement, session reconnect. No target/portal/CHAP storage or
+  discovery in the appliance. Paravirtualized is recommended on OCI.
+- **storage.py:** canonical real block-device admission, boot/root and separate
+  boot-mount lineage, kernel iSCSI session ancestry/state, read-only proof of
+  per-session automatic login plus enabled/active Ubuntu service during setup,
+  UUID uniqueness, filesystem signature and mount checks, host identity,
+  volume marker, bounded format/adopt confirmation and recheck. The kernel disk
+  sequence guards blank-media confirmation against reused device names.
+  Filesystem identity does not depend on the kernel name. A host with existing
+  identity refuses blank/replacement media before formatting. An unmounted
+  nonempty state path or conflicting fstab entry is not silently hidden.
+- **systemd/fstab:** local UUID mount remains nonfatal to host boot, with a
+  30-second device wait; iSCSI mount uses _netdev, explicit requirement/order
+  after open-iscsi.service, and a 120-second device wait. Both require
+  read-write mounts, bind to the device and use nofail. Docker and appliance
+  lifecycle bind to the mount; installed Docker prestart uses the same full
+  storage verification before Docker can automatically restart private
+  containers. Scheduled state owners are ordered after the mount (reverse
+  shutdown ordering), retaining their existing mutation/diagnostic gates.
+- **setup/operations/doctor/diagnostics:** report current transport where
+  verified and give actionable refusal evidence; no raw iSCSI node output or
+  credential data in reports. Existing recovery, restore, retention, update,
+  operator notification and common-lock owners remain authoritative through
+  the same storage verification boundary.
+- **Runbooks:** provider-specific connection workflow only in OCI setup;
+  general install/troubleshooting describe stable aliases, authorized
+  connection prerequisites, fail-closed recovery and no formatting on error.
+  See [documentation verification](../documentation/STORAGE-VERIFICATION.md).
+
+### PSM-03 validation and disposition
+
+Local validation on Debian 13/Python 3.12.16 (development environment, not
+supported-host admission):
+
+- `PYTHONPATH=.:tests python3 -B -m unittest discover -s tests -q`:
+  **1,187 tests, all passed**, 18.325 seconds. Includes 31 additional cases
+  compared with the qualified PSM-02R count, actual local systemd fstab
+  generator tests, storage/boot/UUID fixtures, runtime/recovery, retention
+  and documentation regressions. No device or host mutations were performed.
+- `python3 -m compileall -q vaultwarden_oci tests`: PASS.
+- `bash -n setup.sh dashboard.sh vaultwarden_oci/dashboard.sh
+  tests/acceptance_edge_packet.sh .github/scripts/retry-command.sh
+  .github/scripts/scan-custom-caddy.sh`: PASS.
+- `git diff --check`: PASS.
+
+Exact remote CI is pending for this implementation checkpoint; the local
+environment lacks actual block sysfs devices and is not native Ubuntu.
+Native OCI tests are explicitly NOT RUN. Subsequent
+[PSM-03 native acceptance cases](PSM-03-NATIVE-ACCEPTANCE.md) cover both
+attachment paths, cold boot, delay/missing/wrong media, shutdown,
+reconnection, populated recovery and diagnostics. Actual Ubuntu 26.04
+iSCSI session startup/shutdown, kernel I/O outage behavior and OCI host
+availability need separately authorized native acceptance. No endpoint,
+host or data-volume contact was made in this stage.
+
 PSM-04 integrated qualification and PSM-05 release reconciliation remain
-separate stages.
+separate stages; stop after PSM-03. Release remains fresh-install only and
+HOLD; do not merge, tag, publish or deploy.

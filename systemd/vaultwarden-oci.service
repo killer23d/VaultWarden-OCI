@@ -4,6 +4,9 @@ Documentation=https://github.com/killer23d/VaultWarden-OCI
 Wants=network-online.target
 After=network-online.target docker.service
 Requires=docker.service
+RequiresMountsFor=/var/lib/vaultwarden-oci
+BindsTo=var-lib-vaultwarden\x2doci.mount
+After=var-lib-vaultwarden\x2doci.mount
 OnFailure=vaultwarden-oci-notify@%n.service
 
 [Service]

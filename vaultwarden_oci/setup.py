@@ -293,7 +293,7 @@ def _select_storage(args: argparse.Namespace, ui: UI) -> str:
     if args.data_mount and Path(args.data_mount) != storage.STATE_ROOT:
         raise SetupError(f"--data-mount is fixed to the canonical state mount {storage.STATE_ROOT}")
     if args.data_device:
-        storage.reject_boot_related(args.data_device); return args.data_device
+        storage.preflight(args.data_device); return args.data_device
     if args.auto or not sys.stdin.isatty():
         raise SetupError("noninteractive setup requires --data-device; --auto never guesses a disk")
     rows = storage.inventory()
@@ -304,7 +304,7 @@ def _select_storage(args: argparse.Namespace, ui: UI) -> str:
         size_gib = int(row["size"]) / (1024 ** 3)
         mounts = ",".join(row["mountpoints"]) or "-"; fs = row["fstype"] or "blank"
         model = f" {row['model']}" if row["model"] else ""
-        print(f"  {index}) {row['path']} {size_gib:.1f} GiB {fs} mount={mounts}{model}")
+        print(f"  {index}) {row['path']} {size_gib:.1f} GiB {fs} mount={mounts} transport={row.get('transport', 'unknown')}{model}")
     answer = input("Select dedicated data device number (or q to quit): ").strip()
     if answer.lower() == "q": raise SetupError("storage selection cancelled; no installation changes were made")
     try:
@@ -314,7 +314,7 @@ def _select_storage(args: argparse.Namespace, ui: UI) -> str:
         selected = rows[index - 1]["path"]
     except (ValueError, IndexError):
         raise SetupError("invalid storage selection") from None
-    assert isinstance(selected, str); return selected
+    assert isinstance(selected, str); storage.preflight(selected); return selected
 
 
 def _sha256(path: Path) -> str:
@@ -603,9 +603,10 @@ def main(
             ui.warn("dry run: no filesystem, package, config, secret, or systemd changes were made"); ui.action("re-run without --dry-run after verifying the selected dedicated device"); return 0
         _warn_host_maintenance(ui)
         identity = storage.provision(selected, acknowledge_existing=args.accept_existing_filesystem, acknowledge_format=args.confirm_format, interactive=not args.auto and sys.stdin.isatty())
-        ui.ok(f"dedicated storage proven: UUID={identity.uuid} {identity.fs_type} at {identity.mount}")
+        ui.ok(f"dedicated storage proven: UUID={identity.uuid} {identity.fs_type} transport={identity.transport} at {identity.mount}")
         _install_dependencies(host, ui); ui.header("Immutable application install")
         release = _install_release(Path(__file__).resolve().parents[1], use_latest=args.use_latest); ui.ok(f"installed exact immutable release at {release}")
+        storage.finalize_docker_guard(identity)
         operational = _ensure_age_identity(); _ensure_config(domain, email, offline); _ensure_secret_start(operational, offline); storage.verify()
         ui.ok("operational Age identity, validated operator config, and decryptable encrypted-secrets starting point are present")
         if not defer_next_actions:

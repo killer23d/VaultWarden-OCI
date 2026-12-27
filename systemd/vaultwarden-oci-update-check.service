@@ -4,6 +4,8 @@ Documentation=https://github.com/killer23d/VaultWarden-OCI
 After=network-online.target vaultwarden-oci.target
 Wants=network-online.target
 
+After=var-lib-vaultwarden\x2doci.mount
+
 [Service]
 Type=oneshot
 User=root

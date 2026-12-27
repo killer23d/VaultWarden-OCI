@@ -228,12 +228,17 @@ def _runtime_results(payload: dict[str, object]) -> list[DiagnosticResult]:
 def _platform_and_storage_results(payload: dict[str, object]) -> list[DiagnosticResult]:
     storage = _object(payload.get("storage"))
     state = storage.get("state")
+    transport = storage.get("transport")
+    transport_detail = {
+        "local": " Linux reports a non-iSCSI block device.",
+        "iscsi": " The device is backed by a logged-in Linux iSCSI session; this is current evidence, not a reboot test.",
+    }.get(transport, "") if isinstance(transport, str) else ""
     if state == "ok":
-        status, observed = "PASS", "The dedicated state filesystem is mounted and verified."
+        status, observed = "PASS", "The dedicated state filesystem is mounted and verified." + transport_detail
     elif state == "warning":
         percent = storage.get("used_percent")
         detail = f" It is {percent}% full." if type(percent) in {int, float} else ""
-        status, observed = "WARN", "The dedicated state filesystem is verified but has a capacity warning." + detail
+        status, observed = "WARN", "The dedicated state filesystem is verified but has a capacity warning." + detail + transport_detail
     elif state == "failure":
         status, observed = "FAIL", "The expected dedicated state filesystem is not verified."
     else:
@@ -246,7 +251,7 @@ def _platform_and_storage_results(payload: dict[str, object]) -> list[Diagnostic
             "Required data storage",
             observed,
             "Application state and recovery receipts are unsafe to consume without verified storage.",
-            "Follow the existing storage guidance; do not initialize replacement state or bypass mount guards.",
+            "Check the expected volume, Ubuntu session (if iSCSI), and UUID mount. Follow the storage guidance; do not initialize replacement state or bypass mount guards.",
         )
     ]
     doctor = _doctor(payload)

@@ -76,6 +76,17 @@ class RetentionStorageTests(unittest.TestCase):
             guard.assert_not_called()
         self.assertEqual(self.deletes(), [])
 
+    def test_iscsi_session_loss_during_retention_withholds_all_deletes(self):
+        self.identity = storage.StorageIdentity("volume-a", "ext4", "/dev/fixture", transport="iscsi")
+        def lost(*args):
+            self.lost = True
+            return None
+        with mock.patch.object(update_guard, "load", side_effect=lost):
+            with self.assertRaises(recovery.RecoveryError):
+                self.prune()
+        self.assertEqual(self.runner.calls, [])
+        self.assertTrue(self.old.exists())
+
     def test_storage_loss_during_guard_read(self):
         def lost(*args):
             self.lost = True

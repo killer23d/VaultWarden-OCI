@@ -52,7 +52,7 @@ In **Compute → Instances → Create instance**, use the [instance creation wor
 | SSH authentication | Your approved public SSH key; keep the private key protected |
 | Data storage | A separate block volume, never the boot volume |
 
-OCI shape and size availability depend on your region, tenancy and quota; the installer has no fixed CPU/RAM sizing gate. Allow memory for Ubuntu, Docker, CrowdSec and Caddy builds (the two runtime container memory limits alone total 768 MiB). Size the data volume for vault attachments, retained recovery points and recovery staging; a 50 GiB separate volume has been used in scoped testing, not a guaranteed minimum. Monitor available disk space. Provision a blank block volume. In the instance details, open Storage or Attached Block Volumes, choose Attach block volume, select the separate created volume, then [complete attachment](https://docs.oracle.com/en-us/iaas/Content/Block/Tasks/attach-compute-volume-attachment.htm). Paravirtualized attachment avoids the extra iSCSI connection steps. Do not format the disk in OCI or Ubuntu; let setup confirm the actual device.
+OCI shape and size availability depend on your region, tenancy and quota; the installer has no fixed CPU/RAM sizing gate. Allow memory for Ubuntu, Docker, CrowdSec and Caddy builds (the two runtime container memory limits alone total 768 MiB). Size the data volume for vault attachments, retained recovery points and recovery staging; a 50 GiB separate volume has been used in scoped testing, not a guaranteed minimum. Monitor available disk space. Provision a blank block volume. In the instance details, open Storage or Attached Block Volumes, choose Attach block volume, select the separate created volume, then [complete attachment](https://docs.oracle.com/en-us/iaas/Content/Block/Tasks/attach-compute-volume-attachment.htm). **Paravirtualized** is recommended. It avoids the guest iSCSI connection steps. Use iSCSI only when required by your deployment; complete the optional connection steps below before setup. Do not format the disk in OCI or Ubuntu; let setup confirm the actual device.
 
 ## 3. Establish private SSH
 
@@ -115,6 +115,61 @@ lsblk -p -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,UUID,MODEL
 
 Identify the separate data volume against the OCI attachment. Never select the boot disk.
 
+### Optional — Connect an iSCSI attachment
+
+Skip this section for a paravirtualized attachment. Run these steps on the
+**Ubuntu server**, not Cloud Shell itself. Check the exact volume and instance
+in the OCI Console under the instance's attached volumes.
+
+1. Install Ubuntu's iSCSI initiator only if needed:
+
+   ```bash
+   sudo apt-get update
+   sudo apt-get install open-iscsi
+   ```
+
+2. In the OCI Console, open **iSCSI information** for that specific attachment.
+   Follow Oracle's [authorized connection procedure](https://docs.oracle.com/en-us/iaas/Content/Block/Tasks/connectingtoavolume_topic-Connecting_to_iSCSIAttached_Volumes.htm)
+   to create the node and log in. If the attachment uses CHAP, have the
+   authorized administrator configure the node with approved private credential
+   handling; do not copy credential-bearing commands into shell history,
+   logs, tickets, the appliance or a shared terminal. CHAP authenticates an
+   initiator; it does not encrypt storage traffic.
+
+3. For that node only, make the login persistent. Replace `VOLUME_IQN` and
+   `PORTAL_IP:PORT` with the attachment's actual values (not credentials):
+
+   ```bash
+   sudo iscsiadm -m node -T VOLUME_IQN -p PORTAL_IP:PORT -o update -n node.startup -v automatic
+   sudo systemctl enable --now iscsid.service open-iscsi.service
+   ```
+
+   Do not enable or discover unrelated targets. Do not restart or logout an
+   iSCSI session while a mounted volume is in use.
+
+4. Confirm the session and data device are present:
+
+   ```bash
+   sudo systemctl is-enabled open-iscsi.service
+   sudo systemctl is-active open-iscsi.service
+   sudo iscsiadm -m session
+   lsblk -p -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,UUID
+   ls -l /dev/disk/by-id/ /dev/disk/by-path/
+   ```
+
+   Expect `enabled`, `active`, the authorized session, and the intended
+   separate device. Keep session and attachment identifiers private.
+   If the device is absent, wait for Ubuntu to expose it and verify
+   attachment/connectivity; do not select another disk.
+
+Setup verifies the selected Linux session and its automatic-login record
+before formatting or adopting it. Ubuntu reconnects the session after reboot;
+the appliance configures the filesystem UUID mount with network-aware
+dependencies. The release's native OCI reboot and missing-volume tests remain
+a separate qualification gate. See [Ubuntu iSCSI documentation](https://ubuntu.com/server/docs/how-to/storage/iscsi-initiator-or-client/).
+
+Do not format or manually create a replacement filesystem in this workflow.
+
 ## 6. Transfer files, if needed
 
 Use the same verified private SSH connection for SCP from Cloud Shell. For example, substitute the actual local filename, key path and private address:
@@ -128,6 +183,7 @@ Use a protected location for recovery artifacts and check their identity; do not
 ## Completion checklist
 
 - [ ] Supported Ubuntu and separate device identified; package maintenance completed.
+- [ ] If using iSCSI, the authorized node is logged in, persistent and both required services are enabled.
 - [ ] Private SSH and fallback verified; no effective public SSH/HTTP allow.
 - [ ] HTTPS transport planned; independent direct-origin denial will be checked after appliance security setup.
 - [ ] Correct Cloud Shell region and private network definition recorded.
