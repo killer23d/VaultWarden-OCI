@@ -106,7 +106,7 @@ remote_retention_days = 0
 # domain = "mg.vault.invalid"
 """
 
-RELEASE_FILES = ("vwctl", "versions.toml", "email-providers.toml")
+RELEASE_FILES = ("vwctl", "diagnostics.sh", "versions.toml", "email-providers.toml")
 RELEASE_DIRS = ("vaultwarden_oci", SYSTEMD_SOURCE_DIR)
 _RELEASE_NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
 
