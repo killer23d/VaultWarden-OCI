@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import stat
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +15,54 @@ from vaultwarden_oci import setup
 
 
 class AtomicSopsPublicationTests(unittest.TestCase):
+    def test_age_archive_verifies_archive_and_each_managed_binary(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "source.tar.gz"
+            payloads = {
+                "age": b"age-1.4.0",
+                "age-keygen": b"age-keygen-1.4.0",
+                "age-inspect": b"age-inspect-1.4.0",
+            }
+            with tarfile.open(archive, "w:gz") as package:
+                for name, payload in payloads.items():
+                    info = tarfile.TarInfo(f"age/{name}")
+                    info.size = len(payload)
+                    info.mode = 0o755
+                    package.addfile(info, io.BytesIO(payload))
+            expected = {
+                "archive": hashlib.sha256(archive.read_bytes()).hexdigest(),
+                **{
+                    name: hashlib.sha256(payload).hexdigest()
+                    for name, payload in payloads.items()
+                },
+            }
+            destinations = {
+                name: root / "bin" / name
+                for name in payloads
+            }
+            for destination in destinations.values():
+                destination.parent.mkdir(exist_ok=True)
+
+            def download(argv, label, **kwargs):
+                del label, kwargs
+                if argv[0] == "curl":
+                    Path(argv[-1]).write_bytes(archive.read_bytes())
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            with (
+                mock.patch.dict(setup.AGE_ASSETS, {"amd64": expected}),
+                mock.patch.object(setup.secret_owner, "AGE_BINARY", destinations["age"]),
+                mock.patch.object(setup.secret_owner, "AGE_KEYGEN_BINARY", destinations["age-keygen"]),
+                mock.patch.object(setup.secret_owner, "AGE_INSPECT_BINARY", destinations["age-inspect"]),
+                mock.patch.object(setup, "_must", side_effect=download),
+            ):
+                setup._install_age("amd64")
+
+            for name, destination in destinations.items():
+                self.assertEqual(destination.read_bytes(), payloads[name])
+                self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o755)
+
     def test_publication_copies_to_destination_filesystem_before_replace(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

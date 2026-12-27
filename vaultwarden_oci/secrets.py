@@ -19,6 +19,10 @@ from .cli import CommandResult, GLOBAL_LOCK_PATH, mutation_lock, run_command
 ETC = Path("/etc/vaultwarden-oci")
 ENCRYPTED = ETC / "secrets.sops.yaml"
 AGE_KEY = ETC / "age-key.txt"
+AGE_BINARY = Path("/usr/local/bin/age")
+AGE_KEYGEN_BINARY = Path("/usr/local/bin/age-keygen")
+AGE_INSPECT_BINARY = Path("/usr/local/bin/age-inspect")
+SOPS_BINARY = Path("/usr/local/bin/sops")
 RUN = Path("/run/vaultwarden-oci/secrets")
 REQUIRED = ("cloudflare_dns_token", "smtp_username", "smtp_password")
 OPTIONAL = ("vaultwarden_admin_token",)
@@ -27,18 +31,15 @@ OPTIONAL = ("vaultwarden_admin_token",)
 TRANSIENT_ONLY = ("cloudflare_remediation_token", "email_api_token", "admin_basic_auth_password")
 DERIVED = ("admin_basic_auth_hash",)
 _LEGACY_DNS_KEY = "cloudflare_api_token"
-# Canonical native Age X25519 recipients use Bech32 (not Bech32m):
-# HRP "age", 32 bytes in 52 five-bit groups, six checksum characters.
+# Hybrid Age recipients are Bech32 (not Bech32m) strings with HRP "age1pq".
+# This checks the complete public-recipient envelope; upstream Age is required
+# by every consequential mutation owner to parse the actual key material.
 _BECH32_ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 _BECH32_GENERATORS = (0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3)
-_X25519_FIELD = 2**255 - 19
-# Canonical low-order Montgomery u coordinates cannot establish an Age
-# encryption shared secret. Noncanonical aliases are rejected independently.
-_X25519_LOW_ORDER = {
-    0, 1, _X25519_FIELD - 1,
-    int.from_bytes(bytes.fromhex("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"), "little"),
-    int.from_bytes(bytes.fromhex("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157"), "little"),
-}
+_HYBRID_PREFIX = "age1pq1"
+_HYBRID_RECIPIENT_LENGTH = 1959
+_HYBRID_DATA_GROUPS = 1946
+_HYBRID_PAYLOAD_BYTES = 1216
 # Keep this validation aligned with pinned caddy-dns/cloudflare v0.2.4. The
 # plugin includes a rejected token in its provisioning error, so malformed
 # values must be rejected here before Caddy can log them.
@@ -66,37 +67,71 @@ Runner = Callable[..., CommandResult]
 
 
 def validate_recipient(value: str) -> str:
-    """Validate the canonical public X25519 recipient without external tools.
+    """Validate the canonical hybrid ML-KEM-768 + X25519 public recipient.
 
-    Do not include rejected input in diagnostics: it may be private key material.
-    This validates the public key encoding, not possession of its private key.
+    This is strict Bech32 envelope validation, not a replacement for upstream
+    Age parsing. Mutation owners additionally call validate_recipient_with_tool.
+    Rejected input is never echoed because it may be private identity material.
     """
-    error = "offline recovery recipient must be a valid canonical Age X25519 public recipient"
-    if not isinstance(value, str) or len(value) != 62 or not value.startswith("age1"):
+    error = (
+        "offline recovery recipient must be a valid canonical Age "
+        "ML-KEM-768 + X25519 hybrid public recipient"
+    )
+    if (
+        not isinstance(value, str)
+        or len(value) != _HYBRID_RECIPIENT_LENGTH
+        or not value.startswith(_HYBRID_PREFIX)
+    ):
         raise SecretsError(error)
     try:
-        groups = [_BECH32_ALPHABET.index(char) for char in value[4:]]
+        groups = [_BECH32_ALPHABET.index(char) for char in value[len("age1pq1"):]]
     except ValueError:
         raise SecretsError(error) from None
 
     checksum = 1
-    hrp = "age"
+    hrp = "age1pq"
     for group in [*(ord(c) >> 5 for c in hrp), 0, *(ord(c) & 31 for c in hrp), *groups]:
         top = checksum >> 25
         checksum = ((checksum & 0x1FFFFFF) << 5) ^ group
         for bit, generator in enumerate(_BECH32_GENERATORS):
             if (top >> bit) & 1:
                 checksum ^= generator
-    if checksum != 1 or groups[51] & 0x0F:
+    data = groups[:-6]
+    if (
+        checksum != 1
+        or len(data) != _HYBRID_DATA_GROUPS
+        or data[-1] & 1
+        or len(data) * 5 // 8 != _HYBRID_PAYLOAD_BYTES
+    ):
         raise SecretsError(error)
+    return value
 
-    # Exactly 32 bytes and four zero padding bits (already checked).
-    key = 0
-    for group in groups[:52]:
-        key = (key << 5) | group
-    coordinate = int.from_bytes((key >> 4).to_bytes(32, "big"), "little")
-    if coordinate >= _X25519_FIELD or coordinate in _X25519_LOW_ORDER:
-        raise SecretsError(error)
+
+def validate_recipient_with_tool(
+    value: str,
+    *,
+    runner: Runner = run_command,
+) -> str:
+    """Require upstream Age to parse and encrypt to a hybrid public recipient."""
+    validate_recipient(value)
+    with tempfile.TemporaryDirectory(prefix="vwoci-age-recipient-") as directory:
+        source, encrypted = Path(directory) / "fixture", Path(directory) / "fixture.age"
+        source.write_bytes(b"hybrid-recipient-validation\n")
+        os.chmod(source, 0o600)
+        result = runner([
+            str(AGE_BINARY),
+            "--encrypt",
+            "--recipient",
+            value,
+            "--output",
+            str(encrypted),
+            str(source),
+        ])
+        if not result.ok or not encrypted.is_file() or encrypted.stat().st_size == 0:
+            raise SecretsError(
+                "upstream Age rejected the hybrid recovery recipient; "
+                "recheck the exact public recipient"
+            )
     return value
 
 
@@ -174,7 +209,7 @@ def ensure_runtime(
     _dir(paths.caddy, uid, caddy_gid, 0o750)
 
 
-def _recipients(path: Path) -> set[str]:
+def _age_metadata(path: Path) -> list[dict[str, object]]:
     """Parse only authoritative SOPS Age metadata using Ubuntu PyYAML.
 
     Reject aliases, duplicate mapping keys, duplicate recipients and multiple
@@ -213,15 +248,21 @@ def _recipients(path: Path) -> set[str]:
     age = payload["sops"].get("age")
     if not isinstance(age, list) or not age:
         raise SecretsError("encrypted document has no supported SOPS Age recipient list")
-    found: set[str] = set()
+    found: list[dict[str, object]] = []
+    recipients: set[str] = set()
     for item in age:
         if not isinstance(item, dict) or not isinstance(item.get("recipient"), str):
             raise SecretsError("invalid SOPS Age recipient metadata")
         recipient = validate_recipient(item["recipient"])
-        if recipient in found:
+        if recipient in recipients:
             raise SecretsError("duplicate SOPS Age recipient metadata")
-        found.add(recipient)
+        recipients.add(recipient)
+        found.append(item)
     return found
+
+
+def _recipients(path: Path) -> set[str]:
+    return {str(item["recipient"]) for item in _age_metadata(path)}
 
 
 def encrypted_recipients(path: Path) -> set[str]:
@@ -232,6 +273,45 @@ def encrypted_recipients(path: Path) -> set[str]:
     return recipients
 
 
+def validate_hybrid_sops(
+    path: Path,
+    expected: set[str],
+    *,
+    runner: Runner = run_command,
+) -> set[str]:
+    """Require exactly the intended hybrid recipients and inspect each stanza."""
+    entries = _age_metadata(path)
+    actual = {str(item["recipient"]) for item in entries}
+    if actual != expected or len(entries) != 2:
+        raise SecretsError(
+            "encrypted document must have exactly the distinct operational "
+            "and offline hybrid Age recipients"
+        )
+    with tempfile.TemporaryDirectory(prefix="vwoci-sops-age-") as directory:
+        for index, item in enumerate(entries):
+            ciphertext = item.get("enc")
+            if not isinstance(ciphertext, str) or not ciphertext.strip():
+                raise SecretsError("SOPS Age metadata lacks the encrypted data-key stanza")
+            armored = Path(directory) / f"recipient-{index}.age"
+            armored.write_text(ciphertext, encoding="utf-8")
+            os.chmod(armored, 0o600)
+            result = runner([str(AGE_INSPECT_BINARY), "--json", str(armored)])
+            if not result.ok:
+                raise _failure("inspecting SOPS hybrid ciphertext", result)
+            try:
+                observed = json.loads(result.stdout)
+            except (json.JSONDecodeError, TypeError):
+                raise SecretsError("Age inspector returned invalid SOPS ciphertext evidence") from None
+            if (
+                not isinstance(observed, dict)
+                or observed.get("postquantum") != "yes"
+                or observed.get("stanza_types") != ["mlkem768x25519"]
+                or observed.get("version") != "age-encryption.org/v1"
+            ):
+                raise SecretsError("SOPS encrypted data key is not native hybrid Age ciphertext")
+    return actual
+
+
 def _failure(label: str, result: CommandResult) -> SecretsError:
     detail = result.kind if result.returncode is None else f"exit {result.returncode}"
     return SecretsError(f"{label} failed ({detail})")
@@ -239,7 +319,7 @@ def _failure(label: str, result: CommandResult) -> SecretsError:
 
 def derive_recipient(identity: Path, *, runner: Runner = run_command) -> str:
     """Derive and validate the public Age recipient for an identity file."""
-    result = runner(["age-keygen", "-y", str(identity)])
+    result = runner([str(AGE_KEYGEN_BINARY), "-y", str(identity)])
     if not result.ok:
         raise _failure("deriving Age recipient", result)
     recipient = result.stdout.strip()
@@ -260,11 +340,7 @@ def validate_custody(
     operational = derive_recipient(paths.age_key, runner=runner)
     if operational == offline:
         raise SecretsError("operational and offline recovery recipients must differ")
-    recipients = _recipients(paths.encrypted)
-    if operational not in recipients:
-        raise SecretsError("encrypted document is not addressed to the operational Age identity")
-    if offline not in recipients:
-        raise SecretsError("encrypted document is not addressed to the offline recovery recipient")
+    validate_hybrid_sops(paths.encrypted, {operational, offline}, runner=runner)
 
 
 def _value(key: str, value: object) -> str:
@@ -278,7 +354,7 @@ def _value(key: str, value: object) -> str:
 def decrypt(*, paths: SecretPaths = SecretPaths(), runner: Runner = run_command) -> dict[str, str]:
     env = os.environ.copy()
     env["SOPS_AGE_KEY_FILE"] = str(paths.age_key)
-    result = runner(["sops", "--decrypt", "--output-type", "json", str(paths.encrypted)], env=env)
+    result = runner([str(SOPS_BINARY), "--decrypt", "--output-type", "json", str(paths.encrypted)], env=env)
     if not result.ok:
         raise _failure("SOPS decryption", result)
     def unique_pairs(pairs):
@@ -416,7 +492,7 @@ def edit_encrypted(
     offline: str,
     *,
     paths: SecretPaths = SecretPaths(),
-    editor: Sequence[str] = ("sops",),
+    editor: Sequence[str] = (str(SOPS_BINARY),),
     lock_path: Path = GLOBAL_LOCK_PATH,
 ) -> None:
     """Edit the encrypted SOPS authority and commit only a fully validated candidate."""

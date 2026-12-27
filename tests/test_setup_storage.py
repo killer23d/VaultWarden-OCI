@@ -164,6 +164,7 @@ class SetupContractTests(unittest.TestCase):
                 mock.patch.object(setup, "_write_atomic"),
                 mock.patch.object(setup, "_sha256", return_value=setup.SOPS_SHA256["amd64"]),
                 mock.patch.object(setup.os, "chmod"),
+                mock.patch.object(setup, "_install_age"),
                 mock.patch.object(setup, "_publish_verified_sops"),
                 mock.patch.object(setup, "_install_sevenzip"),
             ):
@@ -212,6 +213,7 @@ class SetupContractTests(unittest.TestCase):
                 mock.patch.object(setup, "_write_atomic"),
                 mock.patch.object(setup, "_sha256", return_value=setup.SOPS_SHA256["amd64"]),
                 mock.patch.object(setup.os, "chmod"),
+                mock.patch.object(setup, "_install_age"),
                 mock.patch.object(setup, "_publish_verified_sops"),
                 mock.patch.object(setup, "_install_sevenzip"),
             ):

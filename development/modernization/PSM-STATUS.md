@@ -50,6 +50,12 @@ rewritten.
 | Baseline reconciliation and durable checkpoint | `d2a053966a8bc965b7135aed2a8b4aab9b3fc3dc` | Pushed and remote-verified |
 | Ubuntu 26.04-only admission, tests, CI and active docs | `07678112b5e907c378340ec9843e38191c58e638` | Pushed and remote-verified; focused local validation passed |
 
+## PSM-02 work log
+
+| Milestone | Commit | Result |
+| --- | --- | --- |
+| Verified Age 1.4 tooling and trusted executable paths | pending | Official amd64/arm64 archive and member checksums pinned; atomic binary publication implemented; focused atomic publication test passed |
+
 ## Implemented PSM-01 contract
 
 - `vaultwarden_oci/cli.py` now has one supported release:

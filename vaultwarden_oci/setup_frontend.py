@@ -34,7 +34,9 @@ def _generate_offline_identity(root: Path = SENSITIVE_RUN) -> tuple[Path, Path, 
     try:
         os.chmod(workspace, 0o700)
         identity = workspace / "offline-age-identity.txt"
-        result = recovery_ux.recovery.run_command(["age-keygen", "-o", str(identity)])
+        result = recovery_ux.recovery.run_command(
+            [str(secrets.AGE_KEYGEN_BINARY), "-o", str(identity)]
+        )
         if not result.ok:
             raise SetupFrontendError("offline recovery Age identity generation failed")
         os.chmod(identity, 0o600)
