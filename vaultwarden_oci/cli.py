@@ -56,7 +56,7 @@ DOCTOR_CHECK_IDS = (
     "recovery.rclone",
 )
 _ARCH = {"amd64": "amd64", "x86_64": "amd64", "arm64": "arm64", "aarch64": "arm64"}
-SUPPORTED_UBUNTU_RELEASES = {"24.04": "noble", "26.04": "resolute"}
+SUPPORTED_UBUNTU_RELEASES = {"26.04": "resolute"}
 _EVENT = re.compile(r"^[A-Za-z0-9_.@:-]{1,160}$")
 
 

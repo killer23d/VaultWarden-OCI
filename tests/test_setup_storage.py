@@ -108,6 +108,34 @@ class StorageContractTests(unittest.TestCase):
 
 
 class SetupContractTests(unittest.TestCase):
+    def test_unsupported_host_fails_before_storage_or_dependency_mutation(self) -> None:
+        offline = "age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y"
+        argv = [
+            "install",
+            "--domain", "example.com",
+            "--url", "https://vault.example.com",
+            "--email", "admin@example.com",
+            "--data-device", "/dev/vdb",
+            "--offline-recipient", offline,
+            "--auto",
+        ]
+        with (
+            mock.patch.object(setup.os, "geteuid", return_value=0),
+            mock.patch.object(
+                setup.install,
+                "validate_host",
+                side_effect=setup.install.InstallError("unsupported host"),
+            ),
+            mock.patch.object(setup, "_select_storage") as select_storage,
+            mock.patch.object(setup.storage, "provision") as provision,
+            mock.patch.object(setup, "_install_dependencies") as install_dependencies,
+            mock.patch("builtins.print"),
+        ):
+            self.assertEqual(setup.main(argv), 1)
+        select_storage.assert_not_called()
+        provision.assert_not_called()
+        install_dependencies.assert_not_called()
+
     def test_domain_url_email_normalization_has_one_url_authority(self) -> None:
         host, url, email = setup._normalize("Example.COM.", "https://vault.example.com/", "admin@example.com")
         self.assertEqual((host, url, email), ("vault.example.com", "https://vault.example.com", "admin@example.com")); self.assertNotIn("https://vault.example.com", setup._config_text(host, email, 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'))
@@ -139,7 +167,7 @@ class SetupContractTests(unittest.TestCase):
                 mock.patch.object(setup, "_publish_verified_sops"),
                 mock.patch.object(setup, "_install_sevenzip"),
             ):
-                setup._install_dependencies(setup.install.HostInfo("ubuntu", "24.04", "noble", "amd64"), setup.UI(color=False))
+                setup._install_dependencies(setup.install.HostInfo("ubuntu", "26.04", "resolute", "amd64"), setup.UI(color=False))
 
         package_install = next(
             command
@@ -151,12 +179,11 @@ class SetupContractTests(unittest.TestCase):
         self.assertIn(("nano", "--version"), checks)
 
     def test_docker_source_uses_only_validated_supported_host_suite(self) -> None:
-        noble = setup.install.HostInfo("ubuntu", "24.04", "noble", "amd64")
         resolute = setup.install.HostInfo("ubuntu", "26.04", "resolute", "arm64")
-        self.assertIn("Suites: noble", setup._docker_source(noble))
-        self.assertIn("Architectures: amd64", setup._docker_source(noble))
         self.assertIn("Suites: resolute", setup._docker_source(resolute))
         self.assertIn("Architectures: arm64", setup._docker_source(resolute))
+        with self.assertRaisesRegex(setup.SetupError, "validated supported Ubuntu host"):
+            setup._docker_source(setup.install.HostInfo("ubuntu", "24.04", "noble", "amd64"))
 
         forged = setup.install.HostInfo("ubuntu", "26.04", "noble", "amd64")
         with self.assertRaisesRegex(setup.SetupError, "validated supported Ubuntu host"):
@@ -192,7 +219,7 @@ class SetupContractTests(unittest.TestCase):
                     setup.SetupError,
                     "dependency verification failed: nano editor",
                 ):
-                    setup._install_dependencies(setup.install.HostInfo("ubuntu", "24.04", "noble", "amd64"), setup.UI(color=False))
+                    setup._install_dependencies(setup.install.HostInfo("ubuntu", "26.04", "resolute", "amd64"), setup.UI(color=False))
 
     def test_malformed_email_cannot_generate_invalid_toml(self) -> None:
         with self.assertRaisesRegex(setup.SetupError, "email"): setup._normalize("example.com", "https://vault.example.com", 'admin"@example.com')
@@ -218,7 +245,7 @@ class SetupContractTests(unittest.TestCase):
     def test_supported_operational_exceptions_use_fail_action_ui(self) -> None:
         offline = 'age1nkmahzycghknrkt6ckxutv27jdfxzncjktk7k88r0zrdzeqyh3fsasqs0y'
         argv = ["install", "--domain", "example.com", "--url", "https://vault.example.com", "--email", "admin@example.com", "--data-device", "/dev/vdb", "--offline-recipient", offline, "--accept-existing-filesystem", "--auto"]
-        host = mock.Mock(distro="ubuntu", version="24.04", codename="noble", architecture="amd64")
+        host = mock.Mock(distro="ubuntu", version="26.04", codename="resolute", architecture="amd64")
         for exc in (setup.secret_owner.SecretsError("bad metadata"), setup.UpdateError("registry unavailable"), cli.LockBusyError("busy")):
             with self.subTest(exc=type(exc).__name__), mock.patch.object(setup.os, "geteuid", return_value=0), mock.patch.object(setup.install, "validate_host", return_value=host), mock.patch.object(setup, "_select_storage", return_value="/dev/vdb"), mock.patch.object(setup.storage, "provision", side_effect=exc), mock.patch("builtins.print") as printer:
                 self.assertEqual(setup.main(argv), 1)

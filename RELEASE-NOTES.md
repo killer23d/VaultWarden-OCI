@@ -7,7 +7,7 @@ commit and exact uploaded source artifact.
 
 ## Scope
 
-- Fresh installation on Ubuntu 24.04 LTS or 26.04 LTS, ARM64 or AMD64, with a
+- Fresh installation on Ubuntu 26.04 LTS, ARM64 or AMD64, with a
   dedicated ext4/xfs data filesystem and exact component/image pins.
 - Vaultwarden, Caddy HTTPS and Cloudflare-only origin protection, CrowdSec,
   authenticated SMTP, explicit administration and guided operational workflows.

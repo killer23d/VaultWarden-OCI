@@ -172,7 +172,7 @@ def render(payload: dict[str, object], config: runtime.RuntimeConfig | None,
         f"  Caddy addons: DNS Cloudflare {pins[3]}; trusted proxy {pins[4]}; "
         f"combine ranges {pins[5]}; rate limit {pins[6]}",
         f"Platform: {supported_platform}",
-        "Supported platforms: Ubuntu 24.04/26.04 LTS, amd64/arm64 (native acceptance scope varies).",
+        "Supported platform: Ubuntu 26.04 LTS, amd64/arm64 (native acceptance scope varies).",
         f"Vault URL: {url}",
         f"Operational status: {state}; Doctor: {doctor}; runtime: {runtime_state}",
         f"Dedicated storage: {storage_state}; update recovery guard: {guard}" + (" (ordinary restore unresolved; sudo vwctl recovery reconcile --confirm RECONCILE)" if ordinary_restore else ""),

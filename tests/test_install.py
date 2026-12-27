@@ -46,8 +46,8 @@ class InstallLayoutTests(unittest.TestCase):
         root: Path,
         *,
         distro: str = "ubuntu",
-        version: str = "24.04",
-        codename: str = "noble",
+        version: str = "26.04",
+        codename: str = "resolute",
         codename_key: str = "VERSION_CODENAME",
     ) -> Path:
         path = root / "os-release"
@@ -69,7 +69,7 @@ class InstallLayoutTests(unittest.TestCase):
         return source
 
     def test_host_validation_accepts_supported_lts_architectures(self) -> None:
-        cases = (("24.04", "noble"), ("26.04", "resolute"))
+        cases = (("26.04", "resolute"),)
         for version, codename in cases:
             with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
                 os_release = self.write_os_release(
@@ -96,9 +96,9 @@ class InstallLayoutTests(unittest.TestCase):
     def test_host_validation_rejects_unsupported_or_mismatched_hosts(self) -> None:
         cases = (
             {"version": "22.04", "codename": "jammy"},
+            {"version": "24.04", "codename": "noble"},
             {"version": "25.10", "codename": "questing"},
             {"distro": "debian", "version": "24.04", "codename": "noble"},
-            {"version": "24.04", "codename": "resolute"},
             {"version": "26.04", "codename": "noble"},
         )
         for values in cases:
@@ -114,7 +114,7 @@ class InstallLayoutTests(unittest.TestCase):
             with self.assertRaises(install.InstallError):
                 install.validate_host(os_release=missing_codename, machine="x86_64")
 
-            noble = self.write_os_release(root, version="24.04", codename="noble")
+            noble = self.write_os_release(root, version="26.04", codename="resolute")
             with self.assertRaises(install.InstallError):
                 install.validate_host(os_release=noble, machine="ppc64le")
 

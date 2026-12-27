@@ -84,7 +84,7 @@ def native_host(expected: str) -> pwd.struct_passwd:
         if "=" in line and not line.startswith("#"):
             key, value = line.split("=", 1)
             values[key] = value.strip('"')
-    codename = {"24.04": "noble", "26.04": "resolute"}.get(values.get("VERSION_ID"))
+    codename = {"26.04": "resolute"}.get(values.get("VERSION_ID"))
     if (values.get("ID") != "ubuntu" or codename is None
             or codename != values.get("VERSION_CODENAME")
             or platform.machine() not in {"aarch64", "arm64"}):

@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   quality-unit:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -20,8 +20,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y python3-yaml
           python3 -c 'import yaml; print(yaml.__version__)'
-      - name: Verify Python 3.12
-        run: python3 -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.version'
+      - name: Verify Python 3.14
+        run: python3 -c 'import sys; assert sys.version_info[:2] == (3, 14), sys.version'
       - name: Rehearse exact source release artifact (no publication)
         run: |
           work="$(mktemp -d)"
@@ -286,7 +286,7 @@ jobs:
 
 
   admin-image-integration:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -402,7 +402,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-26.04-arm]
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -440,7 +440,7 @@ jobs:
           if-no-files-found: warn
 
   crowdsec-package-integration:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -448,7 +448,17 @@ jobs:
         run: sudo -E python3 tests/acceptance_crowdsec_firewall_package.py
 
   recovery-crypto-integration:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            arch: amd64
+            sops_sha256: e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+          - runner: ubuntu-26.04-arm
+            arch: arm64
+            sops_sha256: 53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -461,9 +471,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y age rclone
-          sudo python3 -c 'from vaultwarden_oci.setup import _install_sevenzip; _install_sevenzip("amd64")'
-          curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 -o /tmp/sops
-          echo "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b  /tmp/sops" | sha256sum --check --status
+          sudo python3 -c 'from vaultwarden_oci.setup import _install_sevenzip; _install_sevenzip("${{ matrix.arch }}")'
+          curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.${{ matrix.arch }} -o /tmp/sops
+          echo "${{ matrix.sops_sha256 }}  /tmp/sops" | sha256sum --check --status
           sudo install -m 755 /tmp/sops /usr/local/bin/sops
       - name: Actual native Age and pinned SOPS recipient boundary
         run: python3 tests/acceptance_age_recipient_crypto.py
@@ -486,7 +496,7 @@ jobs:
         run: python3 tests/acceptance_recovery_kit.py
 
   edge-packet-integration:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

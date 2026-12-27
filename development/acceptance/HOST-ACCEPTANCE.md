@@ -1,8 +1,8 @@
 # Supported-host validation and disposable-host acceptance
 
-Supported hosts are Ubuntu 24.04 LTS Noble and Ubuntu 26.04 LTS Resolute on `amd64` and `arm64`.
+Supported hosts are Ubuntu 26.04 LTS Resolute on `amd64` and `arm64`. Ubuntu 24.04 is historical evidence, not an active target.
 
-The established disposable Ubuntu 24.04 release baseline remains applicable where available. Ubuntu 26.04 is covered by source review, automated checks, native Python 3.14, explicit x64/Arm64 CI, package/repository and systemd checks, **and actual OCI ARM64 acceptance performed on October 30–31, 2026**. The frozen rc.11 A0–C1/B2 and corrected rc.12 D1R/D2 gates are recorded in the [historical infrastructure and host acceptance archive](HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md). **Ubuntu 26.04 AMD64 real-host acceptance, uninterrupted initial rc.12 first-pass install, full live rc.12 application/security/batch operation, and production cutover remain NOT RUN.** Do not extend one gate's PASS to another.
+The established disposable Ubuntu 24.04 release baseline remains historical evidence only. Ubuntu 26.04 is covered by source review, automated checks, native Python 3.14, explicit x64/Arm64 CI, package/repository and systemd checks, **and historical OCI ARM64 acceptance performed on October 30–31, 2026**. The frozen rc.11 A0–C1/B2 and corrected rc.12 D1R/D2 gates are recorded in the [historical infrastructure and host acceptance archive](HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md). **This candidate's exact native acceptance, Ubuntu 26.04 AMD64 real-host acceptance, uninterrupted initial rc.12 first-pass install, full live rc.12 application/security/batch operation, and production cutover remain NOT RUN.** Do not extend one gate's PASS to another.
 
 Record unavailable architecture/provider/destructive coverage as **NOT RUN**; CI mocks or container integrations do not turn missing real-host evidence into `PASS`.
 

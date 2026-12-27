@@ -36,7 +36,7 @@ TIMERS = (
     'vaultwarden-oci-update-check.timer',
 )
 SAFE_ID = re.compile(r'^[a-z][a-z0-9_.-]{0,80}$')
-SUPPORTED = {'24.04': 'noble', '26.04': 'resolute'}
+SUPPORTED = {'26.04': 'resolute'}
 
 
 def command(args: list[str], timeout: int = 35, env: dict[str, str] | None = None) -> tuple[int | None, str]:

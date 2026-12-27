@@ -46,7 +46,7 @@ In **Compute → Instances → Create instance**, use the [instance creation wor
 
 | Setting | Recommended |
 | --- | --- |
-| Image/architecture | Ubuntu 26.04 LTS ARM64 (Ubuntu 24.04 LTS is also supported) |
+| Image/architecture | Ubuntu 26.04 LTS ARM64 |
 | Shape | Available Arm VM shape appropriate for your small team |
 | Network | Dedicated origin subnet and reviewed ingress policy |
 | SSH authentication | Your approved public SSH key; keep the private key protected |

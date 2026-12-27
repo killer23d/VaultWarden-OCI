@@ -1,6 +1,6 @@
 # Development
 
-VaultWarden-OCI favors explicit ownership over frameworks. The native Python 3 of each supported LTS owns structured behavior with a standard-library-first design: Python 3.12 on Ubuntu 24.04 and Python 3.14 on Ubuntu 26.04. Bash remains thin bootstrap/UI/host glue where materially simpler.
+VaultWarden-OCI favors explicit ownership over frameworks. Ubuntu 26.04's native Python 3.14 owns structured behavior with a standard-library-first design. Bash remains thin bootstrap/UI/host glue where materially simpler.
 
 ## First-party owners
 
@@ -73,7 +73,7 @@ Permanent validation has three layers only:
 
 1. focused unit tests under `tests/`;
 2. small deterministic integrations, including Caddy config, recovery crypto/ZIP, and packet-boundary checks;
-3. disposable Ubuntu real-host release acceptance where environments are available; the Ubuntu 24.04 baseline remains, and explicit Ubuntu 26.04 x64/Arm64 CI uses native Python 3.14 with OS-sensitive checks. Ubuntu 26.04 **ARM64** real OCI acceptance was performed for frozen rc.11 A0–C1/B2 and corrected rc.12 D1R/D2; [the historical acceptance record](acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md) records exact PASS/INTERRUPTED/NOT RUN boundaries. Real-host 26.04 AMD64, full live rc.12 application operations and actual production cutover are NOT RUN.
+3. disposable Ubuntu 26.04 real-host release acceptance where environments are available; explicit x64/Arm64 CI uses native Python 3.14 with OS-sensitive checks. Earlier Ubuntu 24.04 results remain historical evidence. Ubuntu 26.04 **ARM64** real OCI acceptance was performed for frozen rc.11 A0–C1/B2 and corrected rc.12 D1R/D2; [the historical acceptance record](acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md) records exact PASS/INTERRUPTED/NOT RUN boundaries. This candidate's native acceptance, real-host 26.04 AMD64, full live rc.12 application operations and actual production cutover are NOT RUN.
 
 Tests protect security, availability, recoverability, and operator truthfulness rather than private source order/text. Do not create a custom runner, coverage gate, giant matrix, or duplicate test architecture. Retired OCI/Cloudflare provider and disposable-host scripts are available only through the immutable Git snapshot indexed by the historical acceptance record; keep active validation focused on software behavior.
 

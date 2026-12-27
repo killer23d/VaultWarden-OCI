@@ -35,7 +35,7 @@ for candidate mutation.
 
 ## Start here
 
-VaultWarden-OCI is a fresh-install Vaultwarden appliance for a small team of roughly 10 users, operated by a junior administrator on Ubuntu 24.04 LTS Noble or Ubuntu 26.04 LTS Resolute. `amd64` and `arm64` are supported targets. The runtime is cloud-provider neutral, with Cloudflare as the supported public-edge model.
+VaultWarden-OCI is a fresh-install Vaultwarden appliance for a small team of roughly 10 users, operated by a junior administrator on Ubuntu 26.04 LTS Resolute. `amd64` and `arm64` are supported targets. The runtime is cloud-provider neutral, with Cloudflare as the supported public-edge model.
 
 The product was developed greenfield using an earlier implementation only as a source of proven operator/security/recovery lessons. **The earlier UI/UX is a design reference; the earlier backend architecture is not a compatibility target.** Do not recreate Make-based orchestration, Postfix/queues, backup tiers, migration compatibility, broad helper libraries, or the old test architecture.
 
@@ -58,14 +58,14 @@ For each task, use this order of authority:
 
 ## Product invariants
 
-- Supported hosts are Ubuntu 24.04 LTS Noble and Ubuntu 26.04 LTS Resolute on `amd64` and `arm64`. Ubuntu 24.04 retains its earlier scoped real-host baseline. Ubuntu 26.04 ARM64 has historical disposable OCI qualification, most recently rc.34 and rc.35 for the scopes recorded above. It does not imply equivalent qualification of this candidate, 26.04 AMD64 real-host coverage or production approval.
+- Supported hosts are Ubuntu 26.04 LTS Resolute on `amd64` and `arm64`. Ubuntu 24.04 is unsupported for the current candidate; earlier scoped real-host results remain historical evidence. Ubuntu 26.04 ARM64 has historical disposable OCI qualification, most recently rc.34 and rc.35 for the scopes recorded above. It does not imply equivalent qualification of this candidate, 26.04 AMD64 real-host coverage or production approval.
 - Production persistent application state must live on a dedicated storage filesystem/volume. A root-only host is not a supported production install.
 - The normal first-run human path is `setup.sh`: validate host/storage, install dependencies and the appliance, prepopulate config from operator inputs, assist secrets/recovery custody, then leave an explicit config/secrets -> start path.
 - `setup.sh` supports interactive mode, `--auto`, and an independent explicit `--use-latest` override. Terminal-driven `--auto` may generate the separate offline Age identity only when no `--offline-recipient` was supplied, keep that private identity only in root-owned volatile storage, and require verified recovery-kit handoff before deleting it. Fully headless `--auto` requires an existing public `--offline-recipient`. An explicitly supplied recipient is authoritative and must never be silently replaced. Frontend custody decisions must use the same authoritative CLI grammar/parser as the installer rather than ad-hoc raw-token inspection.
 - `--use-latest` resolves once to exact immutable values and must never leave floating `latest` state. The setup frontend must interpret `--use-latest` and `--auto` through the same CLI grammar used by the installer so supported value/long-option forms cannot bypass confirmation semantics.
 - `dashboard.sh` is a supported day-2 human interface. `vwctl` remains the implementation/mutation authority. One implementation authority does not mean one user interface.
 - Retain useful color-coded/AMTM-style interaction conventions from the earlier product as the visual/interaction reference.
-- Native supported Python standard-library-first owns structured config/state/validation/update/recovery logic. Bash remains thin bootstrap/UI/host glue where materially simpler.
+- Native Ubuntu 26.04 Python 3.14 standard-library-first owns structured config/state/validation/update/recovery logic. Bash remains thin bootstrap/UI/host glue where materially simpler.
 - One operator-editable non-secret authority under `/etc/vaultwarden-oci`, one encrypted SOPS secret document, and one source-controlled exact version manifest.
 - Credential values are presented double-quoted through the supported SOPS plaintext editor; never reserialize ciphertext or SOPS metadata. The canonical DNS credential is `cloudflare_dns_token` for certificate DNS-01 and DNS synchronization; keep `cloudflare_remediation_token` separate. Reject mixed names and do not create broad compatibility readers. A stopped, authorized disposable development host can rename the legacy key through the validated editor as documented.
 - SOPS + Age remains the secret mechanism. The operational Age private key is root-only. The separate offline recovery private identity is never persistent server state; it normally stays off-host and may exist on the appliance only transiently in root-only volatile storage during the supported first-run recovery-kit handoff.
@@ -138,7 +138,7 @@ regression and native acceptance coverage.
 
 ## Testing and working rules
 
-Use three permanent validation layers: focused unit tests, small integration tests, and disposable real-host release acceptance. Continue native-Python/OS-sensitive CI for both supported Ubuntu LTS targets. Historical rc.11/rc.12 and later host evidence is limited to the scope in
+Use three permanent validation layers: focused unit tests, small integration tests, and disposable real-host release acceptance. Continue native-Python/OS-sensitive CI on Ubuntu 26.04 for both supported architectures. Historical Ubuntu 24.04 and rc.11/rc.12 or later host evidence is limited to the scope in
 [the qualification records](development/acceptance/RS03-RELEASE-QUALIFICATION.md).
 For changed dependency builds and credential schema, require exact-source
 fresh installation, startup, DNS-01, DDNS, application functions including

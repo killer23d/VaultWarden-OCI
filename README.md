@@ -6,7 +6,7 @@ VaultWarden-OCI is a self-hosted Vaultwarden password management appliance for a
 
 ## Requirements
 
-- Ubuntu 24.04 LTS or 26.04 LTS on ARM64 or AMD64; sudo and Internet access.
+- Ubuntu 26.04 LTS on ARM64 or AMD64; sudo and Internet access.
 - Dedicated separate ext4/xfs data volume; root-only storage is unsupported.
 - Cloudflare zone, one existing proxied IPv4 A record (no explicit AAAA), separate DNS and remediation tokens.
 - Authenticated SMTP and independent protected recovery custody.

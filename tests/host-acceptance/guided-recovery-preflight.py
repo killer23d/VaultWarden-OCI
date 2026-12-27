@@ -281,7 +281,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--expected-sha", required=True, help="installed release's reviewed source SHA")
     parser.add_argument("--source", required=True, type=Path, help="clean operator-owned installed-source checkout")
     parser.add_argument("--expected-version", required=True)
-    parser.add_argument("--expected-os", required=True, choices=("24.04", "26.04"))
+    parser.add_argument("--expected-os", required=True, choices=("26.04",))
     parser.add_argument("--expected-files", required=True, type=int)
     parser.add_argument("--expected-units", required=True, type=int)
     parser.add_argument("--storage-uuid", required=True)

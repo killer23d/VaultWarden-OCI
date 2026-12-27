@@ -17,7 +17,7 @@ sudo vwctl guide host-maintenance
 3. Review the actual preview, including held or phased packages. If appropriate, type HOST-UPGRADE to create a verified application recovery point and apply the upgrades.
 4. Review the package outcome and reboot requirement.
 
-The guide uses matching `apt-get --with-new-pkgs --no-remove upgrade` semantics. New dependencies are permitted; removals are refused. See the Ubuntu apt-get reference for [24.04](https://manpages.ubuntu.com/manpages/noble/man8/apt-get.8.html) and [26.04](https://manpages.ubuntu.com/manpages/resolute/man8/apt-get.8.html). Apply refreshes indexes and repeats the guarded simulation. A preview is not a frozen package transaction. Application recovery does not roll back Ubuntu packages or kernels. Ubuntu Pro is not a prerequisite and ESM coverage is not implied.
+The guide uses matching `apt-get --with-new-pkgs --no-remove upgrade` semantics. New dependencies are permitted; removals are refused. See the Ubuntu apt-get reference for [26.04](https://manpages.ubuntu.com/manpages/resolute/man8/apt-get.8.html). Apply refreshes indexes and repeats the guarded simulation. A preview is not a frozen package transaction. Application recovery does not roll back Ubuntu packages or kernels. Ubuntu Pro is not a prerequisite and ESM coverage is not implied.
 
 If only lock contention is reported and no package installation began, wait for the owning operation to finish, review health and rerun the guide. Do not delete a lock or kill its owner. If an upgrade was interrupted or partially applied, stop and diagnose Ubuntu packages; do not blindly replay it.
 
@@ -55,7 +55,7 @@ Preserve the exact recorded candidate, predecessor, recovery artifact and its di
 
 ## 4. Major Ubuntu versions
 
-Ubuntu 24.04 and 26.04 are supported fresh-host targets, not a promise of an in-place LTS upgrade path. Use a fresh compatible replacement with independently verified application recovery material when a supported transition is not documented. See [disaster recovery](06-DISASTER-RECOVERY.md).
+Ubuntu 26.04 is the supported fresh-host target; this is not a promise of an in-place LTS upgrade path. Use a fresh compatible replacement with independently verified application recovery material when a supported transition is not documented. See [disaster recovery](06-DISASTER-RECOVERY.md).
 
 ## Completion checklist
 

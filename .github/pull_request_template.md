@@ -8,4 +8,4 @@
 - [ ] Provider metadata changes were checked against current official provider documentation and kept in `email-providers.toml` unless a genuinely new transport capability required Python.
 - [ ] Immutable release-content changes include a new `[vaultwarden_oci].version` in `versions.toml`.
 - [ ] Secret handling, stable doctor IDs/JSON, recovery format, Cloudflare fail-closed behavior, and systemd ownership were reviewed where relevant.
-- [ ] Disposable Ubuntu 24.04 host acceptance was run for available `amd64`/`arm64` environments, or exact NOT RUN items are recorded in the PR/release evidence.
+- [ ] Disposable Ubuntu 26.04 host acceptance was run for available `amd64`/`arm64` environments, or exact NOT RUN items are recorded in the PR/release evidence.

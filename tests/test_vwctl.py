@@ -75,9 +75,9 @@ class VwctlUnitTests(unittest.TestCase):
     def test_supported_ubuntu_release_validation(self) -> None:
         self.assertEqual(
             cli.validate_supported_ubuntu_release(
-                {"ID": "ubuntu", "VERSION_ID": "24.04", "VERSION_CODENAME": "noble"}
+                {"ID": "ubuntu", "VERSION_ID": "26.04", "VERSION_CODENAME": "resolute"}
             ),
-            ("24.04", "noble"),
+            ("26.04", "resolute"),
         )
         self.assertEqual(
             cli.validate_supported_ubuntu_release(
@@ -282,7 +282,7 @@ timeout_seconds = 15
                 'schema_version = 1\n[vaultwarden_oci]\nversion = "0.1.0-dev"\n' + COMPONENTS,
                 encoding="utf-8",
             )
-            os_release.write_text('ID=ubuntu\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\n', encoding="utf-8")
+            os_release.write_text('ID=ubuntu\nVERSION_ID="26.04"\nVERSION_CODENAME=resolute\n', encoding="utf-8")
             with (
                 mock.patch.object(runtime, "doctor_checks", return_value=[]),
                 mock.patch.object(edge, "doctor_checks", return_value=[]),

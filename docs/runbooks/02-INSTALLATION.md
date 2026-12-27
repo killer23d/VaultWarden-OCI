@@ -4,7 +4,7 @@ Use this for a fresh installation. The first stable release has no supported in-
 
 ## Before you begin
 
-- Fresh Ubuntu 24.04 or 26.04 LTS, ARM64 or AMD64, sudo and Internet access. For OCI, complete [server setup](01-OCI-SETUP.md).
+- Fresh Ubuntu 26.04 LTS, ARM64 or AMD64, sudo and Internet access. For OCI, complete [server setup](01-OCI-SETUP.md).
 - Separate dedicated data volume; inspect it before selecting or formatting.
 - An existing Cloudflare zone and two separate API tokens.
 - Authenticated SMTP mailbox/provider (host, port, TLS mode, allowed sender, username and password).

@@ -6,13 +6,13 @@ This file complements `development/PROJECT-BOUNDARY.md`. It intentionally consol
 
 ## 1. Product and compatibility boundary
 
-**Decision:** VaultWarden-OCI is a fresh-install small-team appliance for roughly 10 users, operated by a junior administrator. Supported hosts are Ubuntu 24.04 LTS Noble and Ubuntu 26.04 LTS Resolute on `amd64` and `arm64`. The runtime remains cloud-provider neutral; OCI is the principal deployment environment, not a runtime dependency.
+**Decision:** VaultWarden-OCI is a fresh-install small-team appliance for roughly 10 users, operated by a junior administrator. The supported host is Ubuntu 26.04 LTS Resolute on `amd64` and `arm64`. Ubuntu 24.04 remains historical evidence only, not an active installation target. The runtime remains cloud-provider neutral; OCI is the principal deployment environment, not a runtime dependency.
 
 The earlier product is intentionally retained as a **UI/UX, security, and behavioral design reference**. Its backend architecture is **not** a compatibility target. Do not recreate Make orchestration, Postfix/queue machinery, multiple backup tiers, migration/archive compatibility, broad helper libraries, broad repair commands, generic Docker cleanup, or the old implementation/test shape merely because they existed before.
 
 ## 2. Language and ownership boundary
 
-**Decision:** The appliance uses each supported LTS's native Python 3 with a standard-library-first design: Python 3.12 on Ubuntu 24.04 and Python 3.14 on Ubuntu 26.04. Bash is limited to thin bootstrap, supported interactive UI, host/container glue, or cases where shell is materially simpler.
+**Decision:** The appliance uses Ubuntu 26.04's native Python 3.14 with a standard-library-first design. Bash is limited to thin bootstrap, supported interactive UI, host/container glue, or cases where shell is materially simpler.
 
 Python owns configuration/version parsing, CLI dispatch, normalized subprocess execution, validation, locking, diagnostics, SOPS/Age orchestration, notification catalog/transport orchestration and failure classification, recovery metadata/orchestration, rclone orchestration, update transactions, and Cloudflare origin policy.
 
@@ -277,7 +277,7 @@ This exception does not authorize ordinary package drift during application upda
 
 1. focused unit tests;
 2. small integration tests;
-3. disposable real-host release acceptance on supported Ubuntu architectures where environments are available, alongside native Python 3.14 and OS-sensitive Ubuntu 26.04 compatibility CI. An intentional Ubuntu 26.04 **ARM64 OCI exercise** was subsequently completed for the specific frozen rc.11 and corrected rc.12 gates documented in [the historical acceptance record](acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md). Unsupported or unperformed live-host/provider/product-version gates, including 26.04 AMD64, remain `NOT RUN`.
+3. disposable real-host release acceptance on supported Ubuntu architectures where environments are available, alongside native Python 3.14 and OS-sensitive Ubuntu 26.04 compatibility CI. An intentional Ubuntu 26.04 **ARM64 OCI exercise** was subsequently completed for the specific frozen rc.11 and corrected rc.12 gates documented in [the historical acceptance record](acceptance/HISTORICAL-INFRASTRUCTURE-ACCEPTANCE.md). Unsupported or unperformed live-host/provider/product-version gates, including 26.04 AMD64 and this candidate's exact native qualification, remain `NOT RUN`.
 
 Tests protect security, availability, recoverability, and operator truthfulness. Setup/custody coverage must protect the explicit-recipient boundary, supported CLI value forms, headless fail-closed-before-mutation behavior, and transient-key cleanup after handoff. Do not add permanent private source-string/order assertions, prose freezing, duplicated state machines, a custom test-runner product, or a coverage-percentage gate.
 
