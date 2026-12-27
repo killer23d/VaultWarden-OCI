@@ -452,9 +452,21 @@ admission:
 - Focused PTY, documentation, source-binding and diagnostics validation at
   `167cb1c7b7ecb4c5c2b2670657d03a105f2ecc52` passed 83 tests; compileall,
   Bash syntax and `git diff --check` passed.
-- GitHub push runs `52189507716` (`2d0108db`) and `52189554662`
-  (`be21de3b`) ended `action_required` without an executed qualification.
-  They are HOLD evidence, not PASS.
+- The clean, remote-matched implementation/documentation checkpoint
+  `86f9d5ebae411e362f227a60604a62235e18fa87`
+  (tree `935e8f44a83d6e11fa90c7abed347346b441df4a`) passed
+  **1,195/1,195** full local discovery tests in 25.308 seconds. Compileall,
+  shell syntax and `git diff --check` passed again at this exact source.
+- GitHub push runs `52189507716` (`2d0108db`), `52189554662`
+  (`be21de3b`), `52189835093` (`de6dea6c`), `52190467067`
+  (`167cb1c7`) and `52190687897` (`86f9d5eb`) all ended
+  `action_required` without executed qualification. They are HOLD evidence,
+  not PASS; no jobs/results are invented.
+- Remote protected refs remained unchanged: main
+  `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`, v3
+  `330553e52b81d3895ad87e0397902750f80a345f` and v2
+  `03c3437b2191b052534718d94e2ce96f129c62aa`. Public releases remained
+  absent.
 
 No isolated hybrid handshake, Ubuntu 26.04 exact-head CI, real Cloudflare
 origin negotiation, native OpenSSH session negotiation, OCI storage acceptance,
@@ -465,8 +477,8 @@ protocol, certificate authentication design or public-key infrastructure was
 changed.
 
 **PSM-04=IMPLEMENTATION PASS_SCOPED; exact-head integrated CI and external
-Cloudflare/SSH/native OCI qualification remain HOLD.** Next: commit this
-documentation checkpoint, trigger and reconcile exact-head CI, record the
-actual AMD64/ARM64 TLS and full source results, then stop. PSM-05/release
-reconciliation, native acceptance, merge, tag, publication and production
-deployment are not started.
+Cloudflare/SSH/native OCI qualification remain HOLD.** Next: when separately
+authorized, execute and reconcile the exact-head AMD64/ARM64 Caddy/TLS jobs,
+then run the bounded Cloudflare/SSH cases in PSM-04-NATIVE-ACCEPTANCE.md.
+PSM-05/release reconciliation, native acceptance, merge, tag, publication
+and production deployment are not started.
