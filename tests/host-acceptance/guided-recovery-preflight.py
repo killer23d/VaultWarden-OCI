@@ -38,7 +38,7 @@ sys.dont_write_bytecode = True
 # Reuse the accepted installed-source verifier without importing unverified
 # companion code or bytecode. This is an acceptance instrument dependency,
 # not another release or runtime configuration authority.
-CONSOLE_SHA256 = "22b6f33a86a3002e3916865a0f230019be8dfaefb2ea50191681917895047c9f"
+CONSOLE_SHA256 = "1f8b3b7b5af80272b5ece2a224b21d045ed297d7da76dde620d52fdbdb892bfd"
 SAFE_ID = re.compile(r"[a-z][a-z0-9_.-]{0,80}\Z")
 TIMERS = frozenset(
     f"vaultwarden-oci-{name}.timer"
