@@ -177,6 +177,29 @@ class DashboardHostAcceptanceTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("CANCELLED", output)
 
+    def test_real_pty_diagnostics_menu_returns_without_collection(self):
+        program = (
+            f"import sys; sys.path.insert(0, {str(ROOT)!r}); "
+            "from vaultwarden_oci import cli; "
+            "raise SystemExit(cli.main(['diagnose']))"
+        )
+        code, output = console.terminal(
+            [sys.executable, "-B", "-I", "-c", program],
+            b"b\n",
+            timeout=5,
+        )
+        self.assertEqual(code, 0, output)
+        for marker in (
+            "VaultWarden-OCI Diagnostics",
+            "Quick diagnostics",
+            "Complete diagnostics",
+            "Subsystem diagnostics",
+            "Sanitized support reporting",
+            "Return",
+            "Exit",
+        ):
+            self.assertIn(marker, output)
+
     def test_timeout_reaps_own_process_without_returning_pass(self):
         with tempfile.TemporaryDirectory() as directory:
             pidfile = Path(directory) / "pid"
