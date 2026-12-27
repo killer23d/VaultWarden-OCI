@@ -504,3 +504,105 @@ Final disposition:
 - `DX_BUDGET_STATUS=UNVERIFIABLE; DX-05 PLANNING CUMULATIVE TARGET $12`
 - `DX_PR_NUMBER=458`
 - `DX_FINAL_HEAD=1f2dc5d18065f3e8054e3a0965e617da351448a6`
+
+## DX-06 — Final corrective development and closure
+
+- Status: **PASS**
+- Frozen baseline: `330553e52b81d3895ad87e0397902750f80a345f`
+- Previous independent review head: `1f2dc5d18065f3e8054e3a0965e617da351448a6`
+- DX-06 starting head: `60496a3c70490adb668f08a546e6e61b6c3297a6`
+- Tested production implementation head: `ba8447a72239c861724e5a64a58cb132751b3870`
+- CI-audit correction and tested candidate head: `2fa2a37bad6d3e7918fbaeca7b03207ca0c9eda9`
+
+Corrections:
+
+- **F01:** individual subsystem collection now runs only its matching additional
+  collectors. Docker image identity inspection is limited to application or
+  all-subsystem diagnostics. Complete-mode probes are limited to the selected
+  website or backup subsystem. The existing authoritative local status
+  snapshot remains shared because it supplies storage, release, recovery,
+  update-guard and policy safety evidence; this necessary limitation is
+  documented in the operator runbook and report limitations.
+- **F02:** one UTC, timezone-aware timestamp is captured for the collection and
+  reused in JSON, terminal and exported text reports. Missing, naive or
+  malformed evidence renders as `unavailable` without changing report export
+  protection, sanitization or the supplied payload.
+- **F03:** the real Quick production observation call chain was inspected
+  through Doctor, runtime, recovery, notification and operational evidence.
+  rclone status paths use local version/config/remote-list observations;
+  bounded provider connectivity remains confined to the explicit Complete
+  probe. Regression coverage now executes the production `status_payload()`
+  orchestration while trapping URL, socket, DNS and all unapproved subprocess
+  access, including remote rclone and non-local Docker operations.
+
+Affected files:
+
+- `vaultwarden_oci/diagnostics.py`
+- `tests/test_diagnostics.py`
+- `docs/runbooks/03-OPERATIONS.md`
+- `development/diagnostics/DX-DEVELOPMENT-STATUS.md`
+
+Validation:
+
+- `python3 -m py_compile vaultwarden_oci/diagnostics.py tests/test_diagnostics.py`
+  — PASS.
+- `python3 -m unittest -v tests.test_diagnostics` — PASS, 37 tests, 0 failures,
+  0 errors. Seven focused regressions were added to the prior 30-test file.
+- `GIT_CONFIG_COUNT=0 GIT_CONFIG_GLOBAL=/dev/null PYTHONPATH=tests:. python3 -m compileall -q vaultwarden_oci tests`
+  — PASS.
+- `GIT_CONFIG_COUNT=0 GIT_CONFIG_GLOBAL=/dev/null PYTHONPATH=tests:. python3 -m unittest discover -s tests -p 'test_*.py' -q`
+  — PASS, 1,144 tests, 0 failures, 0 errors; the seven DX-06 regressions explain
+  the increase from the accepted 1,137-test baseline.
+- `bash -n diagnostics.sh` — PASS.
+- `shellcheck -S warning diagnostics.sh` — PASS with ShellCheck 0.9.0; it is
+  validation-only and is not an appliance dependency.
+- `git diff --check` — PASS.
+- Focused DX-06 review found one test-boundary weakness: the network trap
+  accepted unrecognized child processes. It was corrected to fail closed on
+  every unapproved subprocess before final review disposition. No remaining
+  high-confidence DX-06 finding was identified.
+- The initial CI audit at implementation head `ba8447a` correctly failed on six
+  release-neutral string fixtures/history labels. All 10 non-quality jobs
+  passed. Test-only fixture labels and the DX record labels were corrected at
+  `2fa2a37` without changing production implementation.
+- Push run `52019030058` at `2fa2a37` — SUCCESS; all 11 jobs completed
+  successfully.
+- Pull-request run `52019033461` at `2fa2a37` — SUCCESS; all 11 jobs completed
+  successfully, including quality/unit, documentation, shell, platform,
+  ARM64-compatibility, Caddy, recovery, edge and security integration jobs.
+
+Closure limitations and references:
+
+- Protected references were reverified unchanged at `v3`
+  `330553e52b81d3895ad87e0397902750f80a345f`, historical protected reference
+  `03c3437b2191b052534718d94e2ce96f129c62aa`, `main`
+  `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`, and
+  `release/0.1.0-preparation`
+  `ea342cdef0cbf035c7c798c9069049fa52fe96d9`.
+- No known DX-06-introduced defect remains.
+- Billing/actual remaining credit is not exposed by the development
+  environment and remains unverified.
+- CI ARM64 compatibility is not native-appliance release acceptance. Native
+  ARM64 acceptance remains pending next-release qualification.
+- Draft pull request #458 remains unmerged; next-release integration remains a
+  separate authorized activity.
+
+Final disposition:
+
+- `DX_06_F01_SUBSYSTEM_SCOPE=PASS`
+- `DX_06_F02_REPORT_TIMESTAMP=PASS`
+- `DX_06_F03_QUICK_NETWORK_ISOLATION=PASS`
+- `DX_TARGETED_REGRESSION=PASS; 37 TESTS`
+- `DX_FULL_REGRESSION=PASS; 1144 TESTS`
+- `DX_SHELLCHECK=PASS`
+- `DX_GITHUB_CI=PASS; RUNS 52019030058,52019033461`
+- `DX_PREVIOUS_INDEPENDENT_REVIEW=PASS_RECORDED`
+- `DX_06_FOCUSED_REVIEW=PASS`
+- `DX_KNOWN_OPEN_DEFECTS=NONE_KNOWN`
+- `DX_PROTECTED_REF_MUTATION=PASS`
+- `DX_BUDGET_STATUS=UNVERIFIABLE`
+- `DX_NATIVE_ARM64_ACCEPTANCE=PENDING_NEXT_RELEASE`
+- `DX_RELEASE_INTEGRATION=PENDING_NEXT_RELEASE`
+- `DX_PR_NUMBER=458`
+- `DX_FINAL_HEAD=2fa2a37bad6d3e7918fbaeca7b03207ca0c9eda9`
+- `DX_DEVELOPMENT=PASS`
