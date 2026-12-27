@@ -2,7 +2,7 @@
 
 ## Disposition
 
-**PSM-01 PASS_SCOPED; PSM-02 PASS; PSM-03 IMPLEMENTED — EXACT CI PENDING; PSM RELEASE INTEGRATION HOLD.**
+**PSM-01 PASS_SCOPED; PSM-02 PASS; PSM-03 PASS_SCOPED (AUTOMATED QUALIFICATION; NATIVE OCI NOT RUN); PSM RELEASE INTEGRATION HOLD.**
 
 PSM-01 prepared the v0.1.0 source candidate for Post-Quantum and Storage
 Modernization. It is not publication qualification and does not authorize
@@ -311,7 +311,33 @@ and is not native Ubuntu. The first full local run revealed 61 fixture errors
 (one recipient-validation fixture still returned the old string contract);
 correcting that fixture without weakening the recipient checks gave
 **1,189/1,189 tests passed**, 18.809 seconds, in full local discovery.
-Exact CI for this final safety checkpoint is pending.
+Final implementation checkpoint
+`99a283e98c2a7a08d000ebb2582a9534c242bccb`
+(tree `128b2ace27b80401f1e77fcfd3c4690edeab1fb1`) was pushed and verified
+as a direct child of the corrective checkpoint.
+[Exact-head CI run 52184332247](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52184332247)
+completed successfully: **12/12 jobs passed**.
+
+- Quality-unit: **1,189/1,189**, 26.005 seconds.
+- Ubuntu 26.04 amd64 compatibility: **1,189/1,189**, 25.780 seconds;
+  signed Ubuntu package availability and generated UUID mount/service unit
+  verification passed.
+- Ubuntu 26.04 ARM64 compatibility: transport **31/31**, setup/storage
+  **27/27**, lifecycle contracts **7/7**; six additional focused suites
+  passed (18, 12, 2, 8, 10 and 8 tests, respectively).
+- Both architectures' real Age/SOPS recovery-crypto and Caddy build,
+  configuration and security scan jobs passed; ARM64 recovery kit, edge
+  packet, CrowdSec, admin image and security integration passed.
+- Remote protected refs verified unchanged: v3
+  `330553e52b81d3895ad87e0397902750f80a345f`, v2
+  `03c3437b2191b052534718d94e2ce96f129c62aa`, main
+  `16dc4c82a57234f8de8b54aa709a8ef32831f4e6` and DXI
+  `0861dd5df604ea949493930818851b7c635ba1f8`. Public GitHub releases: zero.
+
+**PSM-03=PASS_SCOPED.** Implementation and automated Ubuntu qualification
+are complete. This closure record changes only PSM-STATUS.md relative to
+the qualified implementation commit; no implementation, test, dependency
+or workflow change follows that exact run.
 Native OCI tests are explicitly NOT RUN. Subsequent
 [PSM-03 native acceptance cases](PSM-03-NATIVE-ACCEPTANCE.md) cover both
 attachment paths, cold boot, delay/missing/wrong media, shutdown,
@@ -320,6 +346,9 @@ iSCSI session startup/shutdown, kernel I/O outage behavior and OCI host
 availability need separately authorized native acceptance. No endpoint,
 host or data-volume contact was made in this stage.
 
+Next step, only on explicit authorization: use the ten native acceptance
+cases with an exact-source launcher and disposable Ubuntu 26.04 OCI hosts,
+then reconcile the receipts in PSM-04. No work on PSM-04 is begun here.
 PSM-04 integrated qualification and PSM-05 release reconciliation remain
 separate stages; stop after PSM-03. Release remains fresh-install only and
 HOLD; do not merge, tag, publish or deploy.
