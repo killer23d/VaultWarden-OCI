@@ -4,55 +4,69 @@ Use this when the dashboard, a user or a scheduled job reports trouble. Start wi
 
 ## First safe checks
 
-On the Ubuntu server, run:
+Connect to the Ubuntu server through your approved SSH path. If you cannot
+connect, see the first symptom below. If installation is incomplete, see
+[installation](02-INSTALLATION.md) and the setup issues below. On an installed
+appliance, run:
 
 ```bash
 sudo vwctl diagnose --mode quick
 ```
 
-Read the failed or unknown check, its reason and suggested next step.
-If you know which area is affected, choose it in the diagnostics menu or
-run a focused check. For example, for a website problem:
+Review the Overall result, any WARN, FAIL or UNKNOWN checks, and their suggested
+next steps. If you know which area is affected, choose it under
+**Diagnose a problem** in the dashboard, or run a focused check. For example,
+for a website problem:
 
 ```bash
-sudo vwctl diagnose --mode quick --subsystem website
+sudo vwctl diagnose --subsystem website
 ```
 
 For a backup problem:
 
 ```bash
-sudo vwctl diagnose --mode quick --subsystem backup
+sudo vwctl diagnose --subsystem backup
 ```
 
-Choose Complete for a focused website or backup check only when you need
-external observations from the server. For example:
+These commands default to Quick. If a website or backup problem needs external
+checks from the server, use one of these Complete commands:
 
 ```bash
 sudo vwctl diagnose --mode complete --subsystem website
 ```
 
-A focused check still reads shared local safety and status evidence.
-It avoids unrelated additional collectors and external probes.
-A timeout or unavailable response remains UNKNOWN; do not treat it as PASS.
+```bash
+sudo vwctl diagnose --mode complete --subsystem backup
+```
 
-Use the guided troubleshooting workflow for the next step:
+The website check reads Cloudflare DNS and tests HTTPS; the backup check
+tests access to the saved offsite destination if configured. Other areas have
+no additional external checks. A timeout remains UNKNOWN, not PASS. A focused
+report does not establish the health of unrelated areas.
+
+For help with the next step:
 
 ```bash
 sudo vwctl guide troubleshoot
 ```
+
+Select a displayed issue to review its evidence, impact and prerequisites.
+Continue to a suggested guide only when appropriate; that guide owns any
+further consent and verification. If no issue is listed, the original symptom
+may still require separate investigation. Do not bypass a reported safety guard.
 
 See [operations](03-OPERATIONS.md#operator-diagnostics) for result meanings.
 
 | Symptom | First action | Next step and stop point |
 | --- | --- | --- |
 | Cannot connect to the server | Check Cloud Shell private network selection, region and expected private address | Verify key fingerprint and approved source rules using Console fallback; never open public SSH or accept a changed key. See [OCI setup](01-OCI-SETUP.md). |
-| Website unavailable | Status, Doctor, DNS status | If unhealthy, follow reported runtime/security issue; check logs. If locally healthy, check trusted TLS, Cloudflare A/Route and external origin policy. Do not publish DNS before healthy trusted local HTTPS or bypass Cloudflare. |
+| Website unavailable | Website and connectivity diagnostics | If unhealthy, follow reported runtime/security issue; check logs. If locally healthy, check trusted TLS, Cloudflare A/Route and external origin policy. Do not publish DNS before healthy trusted local HTTPS or bypass Cloudflare. |
 | Cannot sign in | Test website and supported client, then verify credentials locally | Vaultwarden account master password is separate from admin credentials; do not alter the database or force account recovery. Check [release notes](../../RELEASE-NOTES.md) for client compatibility. |
 | Admin page inaccessible | Check site health and both admin login stages | Caddy Basic Auth username admin plus its password, then original Vaultwarden admin token. See [configuration](../reference/CONFIGURATION.md#which-password-opens-admin). Do not remove outer authentication. |
-| Dashboard WARN/FAIL | Read the exact Doctor check and handover limits | Investigate unexpected failures; optional unconfigured services can WARN. Never relabel or bypass FAIL. |
-| Backup failed or stale | Check protection/status, dedicated volume and actual timer result | Follow [backup](05-BACKUP.md); remote failure can leave a local point. Preserve existing files; inspect provider authentication and space, not prune first. |
-| Notification failed | Review the saved notification policy and use the notifications guide | SMTP transport and optional HTTPS operational delivery are separate; confirm mailbox receipt. Do not paste token into a log. |
-| Update failed | Preserve guard and reported candidate | Use [update recovery](04-UPDATES.md); never change selector or delete lock/guard. |
+| Dashboard WARN/FAIL | Quick diagnostics; review the relevant Doctor check and handover limits | Investigate unexpected failures; optional unconfigured services can WARN. Never relabel or bypass FAIL. |
+| Backup failed or stale | Backup and recovery diagnostics; check dedicated storage and timer result | Follow [backup](05-BACKUP.md); remote failure can leave a local point. Preserve existing files; inspect provider authentication and space, not prune first. |
+| Notification failed | Email and notifications diagnostics; review the saved policy | SMTP transport and optional HTTPS operational delivery are separate; confirm mailbox receipt. Do not paste token into a log. |
+| Update failed | Update and release status diagnostics; preserve guard and reported candidate | Use [update recovery](04-UPDATES.md); never change selector or delete lock/guard. |
 | Server did not recover after reboot | Use reboot guide; check new boot identity, storage, runtime, Worker and scheduled work | Review security and automation guides if needed; missing current-boot jobs may mean wait. Do not start against missing data disk. |
 | Archive cannot be verified | Check selected source, matching offline identity and preserved archive | Keep original copies, verify compatible release and independent retrieval. Never restore an unverified archive or rewrite manifest/ciphertext. |
 
@@ -81,15 +95,32 @@ Save a protected text report first:
 sudo vwctl diagnose --mode quick --output /root/vw-diagnostics.txt
 ```
 
-The file must not already exist. Choose a new filename for another report.
-The parent directory must exist and must not be a symbolic link.
-Use Complete instead of Quick only if external observations are needed.
+The report is saved to the path shown by the command with root-only
+permissions. The file must not already exist. Choose a new filename for
+another report; the parent directory must exist and must not be a symbolic
+link. A successful export message confirms file creation, not health; the
+report can contain FAIL or UNKNOWN checks. Use Complete instead of Quick
+only if external checks are needed.
 
-If more evidence is requested, create a support bundle:
+Review the saved report on the server:
+
+```bash
+sudo cat /root/vw-diagnostics.txt
+```
+
+Use the new path instead if you chose a different filename.
+
+If more evidence is requested, create a support bundle (a separate archive
+of local status and other troubleshooting information, which may include logs):
 
 ```bash
 sudo vwctl diagnose --support-bundle
 ```
+
+Record the archive path printed by the command. By default it is stored in
+the protected runtime directory `/run/vaultwarden-oci/support/` and may be
+lost on reboot. Keep a protected copy if needed for later investigation.
+Creating the archive successfully does not establish system health.
 
 Review the report or archive before sharing. Sanitized output is not a
 guarantee that every sensitive detail has been removed. Never share secrets,

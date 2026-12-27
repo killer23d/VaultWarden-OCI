@@ -40,6 +40,7 @@ The following advanced reference includes additional implementation paths.
 | Active release selector | `/opt/vaultwarden-oci/current` |
 | Stable CLI | `/usr/local/bin/vwctl` |
 | Installed diagnostics launcher | `/opt/vaultwarden-oci/current/diagnostics.sh` |
+| Default support-bundle directory (volatile, root-only) | `/run/vaultwarden-oci/support` |
 | Installed systemd units | `/etc/systemd/system/vaultwarden-oci*` |
 
 The offline recovery private identity and recovery-kit ZIP passphrase do **not** belong in persistent server paths. During terminal-driven first-run setup only, a generated offline identity may temporarily exist under root-only volatile `/run/vaultwarden-oci`; successful handoff must remove it.
