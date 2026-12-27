@@ -466,7 +466,12 @@ def _confirm(text: str) -> bool:
     return approved
 
 
-def _menu(title: str, options: Sequence[tuple[str, str]], handler: Callable[[str], None]) -> None:
+def _menu_selection(
+    title: str,
+    options: Sequence[tuple[str, str]],
+    *,
+    return_label: str = "Back",
+) -> str | None:
     _clear()
     while True:
         _ensure_selected()
@@ -474,16 +479,27 @@ def _menu(title: str, options: Sequence[tuple[str, str]], handler: Callable[[str
         print()
         for key, label in options:
             print(f"  [ {STYLE.action(key)} ] {label}")
-        print(f"\n  [ {STYLE.action('b')} ] Back   [ {STYLE.failure('e/q')} ] Exit")
+        print(
+            f"\n  [ {STYLE.action('b')} ] {return_label}   "
+            f"[ {STYLE.failure('e/q')} ] Exit"
+        )
         choice = _prompt("\n Select: ").lower()
         _ensure_selected()
         if choice == "b":
-            return
+            return None
         if choice in {"q", "e"}:
             raise SystemExit(0)
         if choice not in {key for key, _ in options}:
             print(STYLE.warning("WARN: invalid selection; choose a displayed option, b to go back, or q to exit."))
             continue
+        return choice
+
+
+def _menu(title: str, options: Sequence[tuple[str, str]], handler: Callable[[str], None]) -> None:
+    while True:
+        choice = _menu_selection(title, options)
+        if choice is None:
+            return
         handler(choice)
 
 

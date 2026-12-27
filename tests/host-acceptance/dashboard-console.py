@@ -260,6 +260,11 @@ def terminal(argv: Sequence[str], response: bytes, *, timeout: float = 75) -> tu
 def smoke_cases(launcher: Path, selected: Path) -> tuple[tuple[str, list[str], bytes, tuple[str, ...]], ...]:
     menu_markers = (f"VaultWarden-OCI {selected.name} ", "Outcome:", "Availability:",
                     "Administrator objectives", "INFO: console closed.")
+    diagnostic_markers = (
+        "VaultWarden-OCI Diagnostics", "Observe · Understand · Resolve",
+        "Quick diagnostics", "Complete diagnostics", "Subsystem diagnostics",
+        "Sanitized support reporting", "Return", "Exit",
+    )
     return (
         ("canonical_menu_exit", [str(launcher), "menu"], b"q\n", menu_markers),
         ("legacy_menu_exit", ["/bin/bash", str(selected / "vaultwarden_oci/dashboard.sh")], b"q\n", menu_markers),
@@ -267,6 +272,8 @@ def smoke_cases(launcher: Path, selected: Path) -> tuple[tuple[str, list[str], b
         *((f"guide_{workflow}_default_no", [str(launcher), "guide", workflow], b"\n",
            ("Purpose:", "Prerequisites:", "Impact and consent:", "CANCELLED: no command was started."))
           for workflow in ("restore", "offsite", "recovery-kit")),
+        ("canonical_diagnostics_return", [str(launcher), "diagnose"], b"b\n", diagnostic_markers),
+        ("legacy_diagnostics_return", ["/bin/bash", str(selected / "diagnostics.sh")], b"b\n", diagnostic_markers),
     )
 
 

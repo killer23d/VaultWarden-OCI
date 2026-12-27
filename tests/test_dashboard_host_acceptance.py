@@ -146,10 +146,15 @@ class DashboardHostAcceptanceTests(unittest.TestCase):
 
     def test_only_exit_and_default_no_inputs_are_scheduled(self):
         cases = console.smoke_cases(Path("/installed/vwctl"), Path("/installed/release"))
-        self.assertEqual(len(cases), 6)
-        self.assertEqual([row[2] for row in cases], [b"q\n", b"q\n", b"b\n", b"\n", b"\n", b"\n"])
-        self.assertEqual([row[1][1:] for row in cases[2:]],
+        self.assertEqual(len(cases), 8)
+        self.assertEqual(
+            [row[2] for row in cases],
+            [b"q\n", b"q\n", b"b\n", b"\n", b"\n", b"\n", b"b\n", b"b\n"],
+        )
+        self.assertEqual([row[1][1:] for row in cases[2:6]],
                          [["guide"], ["guide", "restore"], ["guide", "offsite"], ["guide", "recovery-kit"]])
+        self.assertEqual(cases[6][1], ["/installed/vwctl", "diagnose"])
+        self.assertEqual(cases[7][1], ["/bin/bash", "/installed/release/diagnostics.sh"])
 
     def test_menu_exit_requires_complete_outcome_and_exact_version(self):
         name, _, _, markers = console.smoke_cases(Path("/installed/vwctl"), Path("/installed/0.1.0-rc.18"))[0]

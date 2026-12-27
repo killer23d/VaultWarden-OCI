@@ -203,21 +203,39 @@ def _runtime_results(payload: dict[str, object]) -> list[DiagnosticResult]:
         ("runtime.docker", "Docker Engine capability"),
         ("runtime.compose", "Docker Compose capability"),
         ("runtime.paths", "Runtime paths and permissions"),
+        ("secrets.custody", "Qualified Age/SOPS and hybrid custody"),
+        ("secrets.decrypt", "Operational secret decryption"),
     ):
         check_status = _status(_object(doctor.get(check_id)).get("status"))
+        observed_by_check = {
+            "secrets.custody": {
+                "PASS": "Reviewed Age/SOPS executable paths, the operational key, and exactly two native hybrid recipients are verified.",
+                "WARN": "Age/SOPS or hybrid-custody evidence needs administrator review.",
+                "FAIL": "Reviewed Age/SOPS tooling or the exact hybrid custody boundary failed validation.",
+                "SKIP": "Valid runtime configuration is required before custody can be checked.",
+                "UNKNOWN": "Required Age/SOPS or hybrid-custody evidence is unavailable or malformed.",
+            },
+            "secrets.decrypt": {
+                "PASS": "The installed operational identity can decrypt the current SOPS document.",
+                "WARN": "Operational SOPS decryption needs administrator review.",
+                "FAIL": "Operational SOPS decryption failed.",
+                "SKIP": "Hybrid custody must validate before operational decryption.",
+                "UNKNOWN": "Operational SOPS decryption evidence is unavailable or malformed.",
+            },
+        }
         results.append(
             _simple(
                 check_id,
                 "application",
                 check_status,
                 title,
-                {
+                observed_by_check.get(check_id, {
                     "PASS": "The required local capability or runtime boundary is available.",
                     "WARN": "The local capability or runtime boundary needs attention.",
                     "FAIL": "A required local capability or runtime boundary failed.",
                     "SKIP": "This observation is not applicable at the current setup stage.",
                     "UNKNOWN": "Required evidence was unavailable or malformed.",
-                }[check_status],
+                })[check_status],
                 "Runtime operation depends on this local capability.",
                 "Review sudo vwctl doctor and the relevant service journal.",
             )
@@ -248,12 +266,36 @@ def _platform_and_storage_results(payload: dict[str, object]) -> list[Diagnostic
             "storage.dedicated",
             "storage",
             status,
-            "Required data storage",
+            "Required data mount",
             observed,
             "Application state and recovery receipts are unsafe to consume without verified storage.",
             "Check the expected volume, Ubuntu session (if iSCSI), and UUID mount. Follow the storage guidance; do not initialize replacement state or bypass mount guards.",
         )
     ]
+    if state in {"ok", "warning"} and transport in {"local", "iscsi"}:
+        attachment_status = "PASS"
+        attachment_observed = (
+            "The verified data mount is a directly attached Linux block device."
+            if transport == "local"
+            else "The verified data mount has one logged-in Linux iSCSI session."
+        )
+    elif state == "failure":
+        attachment_status = "FAIL"
+        attachment_observed = "The expected storage attachment and its mount lineage are not verified."
+    else:
+        attachment_status = "UNKNOWN"
+        attachment_observed = "The current storage attachment type is unavailable or unsupported."
+    results.append(
+        _simple(
+            "storage.attachment",
+            "storage",
+            attachment_status,
+            "Storage attachment readiness",
+            attachment_observed,
+            "A supported current attachment is required before persistent application state is trusted.",
+            "Review the authorized OCI paravirtualized or Ubuntu iSCSI attachment; diagnostics do not reconnect it.",
+        )
+    )
     doctor = _doctor(payload)
     for check_id, title in (
         ("host.os", "Supported operating system"),
@@ -846,6 +888,8 @@ def collect(
             "Read-only operator diagnostics; no corrective workflow or appliance state change was performed.",
             "Quick diagnostics uses local evidence only.",
             "Subsystem selection limits additional collectors and external probes; the authoritative shared local status snapshot remains necessary for storage, release, recovery, update-guard and policy safety.",
+            "Recovery crypto and custody checks use the installed operational identity and public recipient metadata; they do not require or establish possession of the offline private key.",
+            "A backup receipt is historical evidence, not proof that a current archive can be decrypted or restored; use a separately supplied matching offline identity for verified recovery testing.",
             "External observations describe this appliance's perspective and are not independent public-ingress or off-host-custody proof.",
             "Simulated future-version compatibility is not real-world qualification of untested upstream software.",
         ],
@@ -988,37 +1032,63 @@ def command(
 
 
 def interactive() -> int:
-    print("VaultWarden-OCI Diagnostics")
-    print("Observe · Understand · Resolve")
-    print()
-    for key, label in (
+    from . import dashboard
+
+    title = "VaultWarden-OCI Diagnostics\nObserve · Understand · Resolve"
+    options = (
         ("1", "Quick diagnostics"),
         ("2", "Complete diagnostics"),
-        ("3", "Website and connectivity"),
-        ("4", "Application and containers"),
-        ("5", "Storage and host resources"),
-        ("6", "Backup and recovery"),
-        ("7", "Email and notifications"),
-        ("8", "Scheduled operations"),
-        ("9", "Update and release status"),
-        ("s", "Create sanitized support bundle"),
-        ("q", "Quit"),
-    ):
-        print(f"  {key}. {label}")
+        ("3", "Subsystem diagnostics"),
+        ("s", "Sanitized support reporting"),
+    )
     try:
-        choice = input("\nSelect an option: ").strip().lower()
+        while True:
+            choice = dashboard._menu_selection(
+                title,
+                options,
+                return_label="Return",
+            )
+            if choice is None:
+                return 0
+            if choice == "3":
+                subsystem = dashboard._menu_selection(
+                    "Subsystem diagnostics",
+                    tuple(
+                        (str(index), label)
+                        for index, label in enumerate(
+                            (
+                                "Website and connectivity",
+                                "Application and containers",
+                                "Storage and host resources",
+                                "Backup and recovery",
+                                "Email and notifications",
+                                "Scheduled operations",
+                                "Update and release status",
+                            ),
+                            1,
+                        )
+                    ),
+                )
+                if subsystem is None:
+                    continue
+                return command(
+                    mode="quick",
+                    subsystem=SUBSYSTEMS[int(subsystem) - 1],
+                    machine=False,
+                )
+            if choice == "s":
+                print("INFO: creates a protected, sanitized local support archive; review it before sharing.")
+                return command(
+                    mode="quick",
+                    subsystem=None,
+                    machine=False,
+                    support_bundle=True,
+                )
+            return command(
+                mode="quick" if choice == "1" else "complete",
+                subsystem=None,
+                machine=False,
+            )
     except (EOFError, KeyboardInterrupt):
         print("\nCANCELLED: no diagnostic operation requested.")
         return 0
-    if choice in {"q", ""}:
-        return 0
-    modes = {"1": ("quick", None), "2": ("complete", None)}
-    scopes = dict(zip(("3", "4", "5", "6", "7", "8", "9"), SUBSYSTEMS))
-    if choice == "s":
-        return command(mode="quick", subsystem=None, machine=False, support_bundle=True)
-    if choice in modes:
-        return command(mode=modes[choice][0], subsystem=None, machine=False)
-    if choice in scopes:
-        return command(mode="quick", subsystem=scopes[choice], machine=False)
-    print("HOLD: select a displayed diagnostic option.", file=sys.stderr)
-    return 2

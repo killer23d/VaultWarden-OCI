@@ -33,10 +33,11 @@ def status_fixture() -> dict[str, object]:
                     "host.os", "host.architecture", "runtime.docker", "runtime.compose",
                     "runtime.paths", "edge.caddy.health", "edge.cloudflare.iptables",
                     "edge.admin.protection", "crowdsec.engine", "crowdsec.cloudflare",
+                    "secrets.custody", "secrets.decrypt",
                 )
             ],
         },
-        "storage": {"state": "ok", "used_percent": 20},
+        "storage": {"state": "ok", "transport": "local", "used_percent": 20},
         "operational": {
             "state": "OPERATIONAL",
             "reason": "healthy",
@@ -153,6 +154,17 @@ class DiagnosticCollectionTests(unittest.TestCase):
                 if row["result_id"] in {"host.os", "host.architecture"}
             }
             self.assertEqual({row["status"] for row in rows.values()}, {expected})
+
+    def test_read_only_storage_and_hybrid_custody_evidence_is_explicit(self) -> None:
+        report = self.collect_quick()
+        rows = {row["result_id"]: row for row in report["results"]}
+        self.assertEqual(rows["host.os"]["status"], "PASS")
+        self.assertEqual(rows["secrets.custody"]["status"], "PASS")
+        self.assertEqual(rows["secrets.decrypt"]["status"], "PASS")
+        self.assertEqual(rows["storage.attachment"]["status"], "PASS")
+        self.assertEqual(rows["storage.dedicated"]["status"], "PASS")
+        self.assertIn("operational identity", " ".join(report["limitations"]))
+        self.assertNotIn("offline private identity", rows["secrets.custody"]["observed"])
 
     def test_status_observer_exception_is_reported_without_false_success(self) -> None:
         def failed() -> dict[str, object]:
@@ -464,6 +476,68 @@ class DiagnosticCollectionTests(unittest.TestCase):
 
 
 class DiagnosticCommandTests(unittest.TestCase):
+    def test_interactive_menu_uses_dashboard_navigation_and_canonical_command(self) -> None:
+        with (
+            mock.patch.object(
+                dashboard,
+                "_menu_selection",
+                side_effect=["1"],
+            ) as menu,
+            mock.patch.object(diagnostics, "command", return_value=0) as command,
+        ):
+            self.assertEqual(diagnostics.interactive(), 0)
+        self.assertIn("VaultWarden-OCI Diagnostics", menu.call_args.args[0])
+        self.assertEqual(menu.call_args.kwargs["return_label"], "Return")
+        command.assert_called_once_with(
+            mode="quick",
+            subsystem=None,
+            machine=False,
+        )
+
+    def test_interactive_subsystem_menu_stays_on_authoritative_engine(self) -> None:
+        with (
+            mock.patch.object(
+                dashboard,
+                "_menu_selection",
+                side_effect=["3", "3"],
+            ),
+            mock.patch.object(diagnostics, "command", return_value=0) as command,
+        ):
+            self.assertEqual(diagnostics.interactive(), 0)
+        command.assert_called_once_with(
+            mode="quick",
+            subsystem="storage",
+            machine=False,
+        )
+
+    def test_interactive_support_reporting_uses_existing_owner(self) -> None:
+        output = io.StringIO()
+        with (
+            mock.patch.object(
+                dashboard,
+                "_menu_selection",
+                side_effect=["s"],
+            ),
+            mock.patch.object(diagnostics, "command", return_value=0) as command,
+            redirect_stdout(output),
+        ):
+            self.assertEqual(diagnostics.interactive(), 0)
+        command.assert_called_once_with(
+            mode="quick",
+            subsystem=None,
+            machine=False,
+            support_bundle=True,
+        )
+        self.assertIn("sanitized local support archive", output.getvalue())
+
+    def test_interactive_return_requires_no_diagnostic_collection(self) -> None:
+        with (
+            mock.patch.object(dashboard, "_menu_selection", return_value=None),
+            mock.patch.object(diagnostics, "command") as command,
+        ):
+            self.assertEqual(diagnostics.interactive(), 0)
+        command.assert_not_called()
+
     def test_noninteractive_diagnose_defaults_to_quick_without_reading_input(self) -> None:
         output = io.StringIO()
         report = {"overall": "PASS", "mode": "quick", "subsystem": "all",
