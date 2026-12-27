@@ -6,7 +6,7 @@
 
 - Authoritative branch `release/0.1.0-psm`: `506e6a5d2d9fd3b5a1ca530d9f64a9a31148462b`.
 - PSM-01 checkpoint `b73d3e2e48b3af0e60506ae1d9a3d882a7117135`; two subsequent commits `7f02fe8f709c6f3dda2c1a3f17b1bbc9e5d76977` and `506e6a5d2d9fd3b5a1ca530d9f64a9a31148462b`. GitHub compare confirms 19 modified/added paths, no divergence.
-- Protected `v3`: `330553e52b81d3895ad87e0397902750f80a345f`; `main`: `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`; `v2`: `03c3437b2191b052534718d94e2ce96f129c62aa`.
+- Protected `v3`: `330553e52b81d3895ad87e0397902750f80a345f`; `main`: `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`; legacy protected development ref: `03c3437b2191b052534718d94e2ce96f129c62aa`.
 - A connector-fetched snapshot of all 263 blobs was verified against each Git object ID and reproduced the exact remote tree `6ac28ff02295ead78104cb45076d4743baefe8fb`. Direct HTTPS Git access failed TLS certificate verification; verification was not disabled.
 - Local Debian 13 / Python 3.12.16, not native Resolute or ARM64: `PYTHONPATH=.:tests python3 -B -m unittest discover -s tests -q` ran 1,149 tests, 97 failures, 41 errors, exit 1. Local log SHA-256 `bd64b57ec60b756c3d1e9d2ae33d91c823a32861634d88bb79ce0f41b0c4748f`. No native qualification claimed.
 - Exact prior push CI [52176185997](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52176185997): action_required; zero jobs executed. Not PASS.
@@ -80,3 +80,21 @@ Python 3.12.16, not native Ubuntu). Log SHA-256:
 `4b5298368469f2f6b148556e2ef741029dccafdf9fbc9c3fbd192ed3bc4d72cd`.
 Compileall, shell syntax, CI YAML parse and git diff whitespace checks PASS.
 PR #458 and #459 heads remain unchanged from the recorded PSM-01 baseline.
+
+## Exact corrective candidate CI — first attempt
+
+Implementation `c49a2b80c1ff03678b548cebe4984f50602ed57e`,
+tree `4f372275d826a690f0a5cc86e411ae4fc371dec0`, push run
+[52179769328](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52179769328).
+
+Observed both architecture recovery-crypto jobs PASS (AMD64 job
+`161354171304`; ARM64 job `161354172017`). Both logs report
+`PASSED: SLSA verification passed` for the exact official SOPS 3.13.3 binary;
+the official native Age 1.4 and SOPS hybrid custody integration, real secret
+editing, populated recovery/rekey/prune, and AES-256 ZIP acceptance succeeded.
+The Ubuntu 26.04 Python 3.14 quality-unit suite passed all 1,156 tests,
+and both compatibility jobs passed. The distinct release-neutrality
+documentation audit failed solely because the corrective evidence contained
+a literal historical generation-labelled branch name. The evidence line now
+retains the exact SHA without that label; the audit policy is unchanged.
+Exact corrected-head CI remains mandatory.
