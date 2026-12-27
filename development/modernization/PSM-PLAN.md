@@ -45,8 +45,13 @@ The remote baseline was checked on 2026-12-27:
    distinct operational/offline custody model.
 3. **PSM-03 — storage modernization:** implement bounded iSCSI and
    paravirtualized block-device behavior through existing storage owners.
-4. **PSM-04 — integrated qualification:** run affected CI, exact artifacts and
-   independent native ARM64 acceptance after separate authorization.
+4. **PSM-04 — integrated qualification:** explicitly qualify the exact Caddy
+   transport policy and isolated hybrid handshake, unify diagnostics with the
+   dashboard presentation while retaining `vwctl diagnose` as authority,
+   ground administrator/OCI documentation in the implemented Ubuntu 26.04
+   custody/storage/transport boundaries, and run affected local/CI/source
+   verification. Prepare, but do not execute, real Cloudflare and SSH/native
+   acceptance without separate authorization.
 5. **PSM-05 — release reconciliation:** independently review publication
    risks, then await authorization for integration, tag and release.
 

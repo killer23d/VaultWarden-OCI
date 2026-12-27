@@ -2,6 +2,12 @@
 
 VaultWarden-OCI is a self-hosted Vaultwarden password management appliance for a small team. It brings together HTTPS through Caddy, Cloudflare edge protection, CrowdSec, encrypted recovery and a guided administrator console. Designed for an administrator with basic Ubuntu knowledge, it normally operates unattended after deliberate setup and automation activation.
 
+Project-managed recovery uses Age 1.4 hybrid ML-KEM-768 + X25519
+recipients, while the separate credential handoff ZIP uses AES-256 encryption.
+Origin TLS accepts TLS 1.2/1.3 and supports hybrid key exchange for capable
+peers without changing Vaultwarden's client encryption protocol. These are
+bounded protections, not a claim of complete end-to-end quantum safety.
+
 **Release status:** check [GitHub Releases](https://github.com/killer23d/VaultWarden-OCI/releases) for an immutable published stable release. If none is available, do not install unless validating an explicitly reviewed immutable source commit. The first stable release (0.1.0) supports fresh installation, not in-place updates from earlier development snapshots.
 
 ## Requirements

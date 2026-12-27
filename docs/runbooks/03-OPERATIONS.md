@@ -46,10 +46,13 @@ You can also run the installed diagnostics command directly:
 sudo vwctl diagnose
 ```
 
-In an interactive terminal, select one option; the command displays the result
-and returns to the shell. Run it again to make another selection, or choose q
-to cancel before running a check. Without an interactive terminal, this
-command runs Quick diagnostics without asking for input.
+In an interactive terminal, the standalone menu uses the dashboard's
+headings, status colors, spacing and action wording. Select Quick, Complete,
+Subsystem diagnostics, or Sanitized support reporting. Use b to return to
+the shell without running a check; e or q exits. The command displays a
+selected result and then returns to the shell. Run it again for another
+selection. Without an interactive terminal, this command runs Quick
+diagnostics without asking for input.
 
 ### Choose the right check
 
@@ -62,6 +65,11 @@ command runs Quick diagnostics without asking for input.
 The seven individual areas in the menu use Quick diagnostics. A focused
 check still reads shared local status and safety information. A PASS for
 one area does not establish the health of the whole system.
+Quick and Complete include the authoritative OS-support, reviewed Age/SOPS
+tool and hybrid-custody, storage attachment, mount and recovery-receipt
+observations that are safe to read locally. They never require the offline
+private identity. A receipt is not an archive-decryption or populated-restore
+proof.
 
 For a direct Quick check:
 

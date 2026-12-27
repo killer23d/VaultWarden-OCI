@@ -43,6 +43,8 @@ The website check reads Cloudflare DNS and tests HTTPS; the backup check
 tests access to the saved offsite destination if configured. Other areas have
 no additional external checks. A timeout remains UNKNOWN, not PASS. A focused
 report does not establish the health of unrelated areas.
+The standalone launcher uses the same dashboard-style menu. b returns to the
+shell, and e or q exits without starting a check.
 
 For help with the next step:
 
@@ -60,6 +62,7 @@ See [operations](03-OPERATIONS.md#operator-diagnostics) for result meanings.
 | Symptom | First action | Next step and stop point |
 | --- | --- | --- |
 | Cannot connect to the server | Check Cloud Shell private network selection, region and expected private address | Verify key fingerprint and approved source rules using Console fallback; never open public SSH or accept a changed key. See [OCI setup](01-OCI-SETUP.md). |
+| SSH connects but does not show the expected hybrid KEX | Record client/server OpenSSH versions and the exact `kex: algorithm:` line from the approved `-vvv` connection | Keep Ubuntu OpenSSH defaults. Do not install a custom build or force `KexAlgorithms` on a live server; first preserve a working administration session and verify the client capability. |
 | Website unavailable | Website and connectivity diagnostics | If unhealthy, follow reported runtime/security issue; check logs. If locally healthy, check trusted TLS, Cloudflare A/Route and external origin policy. Do not publish DNS before healthy trusted local HTTPS or bypass Cloudflare. |
 | Cannot sign in | Test website and supported client, then verify credentials locally | Vaultwarden account master password is separate from admin credentials; do not alter the database or force account recovery. Check [release notes](../../RELEASE-NOTES.md) for client compatibility. |
 | Admin page inaccessible | Check site health and both admin login stages | Caddy Basic Auth username admin plus its password, then original Vaultwarden admin token. See [configuration](../reference/CONFIGURATION.md#which-password-opens-admin). Do not remove outer authentication. |

@@ -2,7 +2,9 @@
 
 ## Disposition
 
-**PSM-01 PASS_SCOPED; PSM-02 PASS; PSM-03 PASS_SCOPED (AUTOMATED QUALIFICATION; NATIVE OCI NOT RUN); PSM RELEASE INTEGRATION HOLD.**
+**PSM-01 PASS_SCOPED; PSM-02 PASS; PSM-03 PASS_SCOPED (AUTOMATED QUALIFICATION;
+NATIVE OCI NOT RUN); PSM-04 IMPLEMENTATION AND LOCAL QUALIFICATION COMPLETE,
+EXACT-HEAD CI AND EXTERNAL QUALIFICATION HOLD; PSM RELEASE INTEGRATION HOLD.**
 
 PSM-01 prepared the v0.1.0 source candidate for Post-Quantum and Storage
 Modernization. It is not publication qualification and does not authorize
@@ -352,3 +354,119 @@ then reconcile the receipts in PSM-04. No work on PSM-04 is begun here.
 PSM-04 integrated qualification and PSM-05 release reconciliation remain
 separate stages; stop after PSM-03. Release remains fresh-install only and
 HOLD; do not merge, tag, publish or deploy.
+
+## PSM-04 work log and disposition
+
+PSM-04 began from the verified PSM-03 closure commit
+`adfe08c4c07833acaaae49fc777fcbd2acd561d7`. No protected production host,
+DNS zone, provider account, release or public reference was changed.
+
+### Transport security
+
+Implementation checkpoint
+`2d0108db4e0379d71eb3d511cc8651a93bf651a8`
+(tree `f0a7107e02bade6c2f93a6669e43a796a3093bb7`) makes generated Caddy
+origin TLS explicitly accept `tls1.2 tls1.3` and deliberately retains
+Go-owned cipher and curve selection. Custom cipher directives and project
+cryptography were not added. The prior exact Caddy build inputs were
+inspected locally: image
+`vwoci-caddy-config-validation:local` identified as
+`sha256:070abdea1c4794c2136a4a630d849ae36cefb6a5fb792fc967d9d11587876a5d`,
+architecture amd64, linked Go `1.27.5`; the existing actual build,
+production-route, HTTP, module and security-floor acceptance completed
+before the generated-protocol-only edit.
+
+The permanent exact-binary acceptance test now creates an isolated Caddy
+loopback network and records real TLS evidence from the matching pinned Go
+toolchain:
+
+- normal TLS 1.3 must negotiate `X25519MLKEM768`;
+- `GODEBUG=tlsmlkem=0` must negotiate a classical TLS 1.3 fallback;
+- a TLS 1.2 client must establish a supported connection.
+
+Configuration text, the linked Go version and the test's future existence are
+not treated as handshake proof. The local run of this new network test was
+declined by the interactive environment. Exact AMD64/ARM64 CI execution is
+therefore required before qualification. Cloudflare edge-to-origin group
+selection remains externally dependent and is not inferred from Caddy.
+Cloudflare Full (strict), its origin cipher boundary and AOP limitations are
+recorded in the current administrator security reference; AOP is not enabled.
+
+The Ubuntu 26.04 package and OpenSSH 10.2 evidence identifies native ML-KEM-768
+support in the signed OpenSSH path. The project retains Ubuntu's effective
+KEX policy and adds no custom SSH build or `KexAlgorithms` override. Actual
+server/client negotiation, supported older-client compatibility and host-key
+authentication are prepared for later native qualification; no claim is made
+for a protected host.
+
+### Unified diagnostics
+
+Diagnostics checkpoint
+`be21de3b50da216e1f8b09c574f0570de09887cc`
+(tree `389a603c7b57f668ffda7082999cf022ef35e1ee`) keeps
+`vwctl diagnose` and `diagnostics.collect` authoritative. The standalone
+interactive menu now reuses dashboard navigation, heading, spacing, status
+and color helpers, with Quick, Complete, Subsystem and Sanitized support
+routes plus b/Return and e/q/Exit. Explicit automation arguments, default
+noninteractive Quick behavior, JSON, report export, support bundles, result
+IDs, exit semantics, `NO_COLOR` and `TTY` checks remain in their existing
+owners. No repair, provider write, service restart, DNS mutation or test
+delivery route was added.
+
+Quick collection gained explicit read-only evidence for supported OS/arch,
+reviewed Age 1.4/SOPS executable ownership and hybrid stanza custody,
+operational SOPS decryption, storage attachment and verified UUID mount
+readiness. The offline private key is not requested. Report limitations say
+receipt history is not proof of present archive decryptability or a populated
+restore.
+
+Source-binding checkpoint
+`de6dea6c8d2cac7c987a43b9911321c8d65b61f7`
+refreshes the checksum of the expanded native console verifier. Checkpoint
+`167cb1c7b7ecb4c5c2b2670657d03a105f2ecc52`
+(tree `1afa81838e16ae4d2a57a7fc285574197da45e55`) adds a real PTY
+presentation/navigation check that enters only the diagnostics menu and
+returns without collection.
+
+### Documentation and local verification
+
+Current runbooks now keep one-time OCI preparation separate from routine
+administration, preserve the paravirtualized default and bounded iSCSI option,
+document UUID-mounted storage, Full (strict) Cloudflare origin behavior,
+Ubuntu OpenSSH hybrid capability, AES-256 recovery-kit custody and the
+Age/SOPS hybrid archive boundaries. Implementation references are consolidated
+in the security/command references rather than repeated across every runbook.
+The historical acceptance records remain unchanged. The native transport
+cases are prepared in
+[PSM-04-NATIVE-ACCEPTANCE.md](PSM-04-NATIVE-ACCEPTANCE.md).
+
+Local development environment is Debian 13/Python 3.12.16, not supported-host
+admission:
+
+- 166 focused transport, diagnostics, dashboard, CLI, launch, documentation,
+  security, handover and support-redaction tests passed.
+- The corrected full discovery run at source `de6dea6c8d2cac7c987a43b9911321c8d65b61f7`
+  passed **1,194/1,194** tests in 25.417 seconds. The initial run found nine
+  stale checksum errors after the console instrument changed; the reviewed
+  companion pin was updated, not weakened.
+- Focused PTY, documentation, source-binding and diagnostics validation at
+  `167cb1c7b7ecb4c5c2b2670657d03a105f2ecc52` passed 83 tests; compileall,
+  Bash syntax and `git diff --check` passed.
+- GitHub push runs `52189507716` (`2d0108db`) and `52189554662`
+  (`be21de3b`) ended `action_required` without an executed qualification.
+  They are HOLD evidence, not PASS.
+
+No isolated hybrid handshake, Ubuntu 26.04 exact-head CI, real Cloudflare
+origin negotiation, native OpenSSH session negotiation, OCI storage acceptance,
+live public ingress or release acceptance is claimed here. Supported client
+fallback and provider behavior require evidence from actual current peers;
+neither is inferred from a Go version. No Vaultwarden client encryption
+protocol, certificate authentication design or public-key infrastructure was
+changed.
+
+**PSM-04=IMPLEMENTATION PASS_SCOPED; exact-head integrated CI and external
+Cloudflare/SSH/native OCI qualification remain HOLD.** Next: commit this
+documentation checkpoint, trigger and reconcile exact-head CI, record the
+actual AMD64/ARM64 TLS and full source results, then stop. PSM-05/release
+reconciliation, native acceptance, merge, tag, publication and production
+deployment are not started.

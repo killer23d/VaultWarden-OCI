@@ -16,6 +16,15 @@ Create exactly one existing **Proxied** (orange cloud) IPv4 A record for the rea
 
 Create the DNS and separate remediation tokens using the exact [Cloudflare permissions reference](../reference/CLOUDFLARE-TOKENS.md). The appliance discovers zone/account IDs and creates its local CrowdSec bouncer key. Do not paste credentials into a shell.
 
+In the zone's Cloudflare SSL/TLS settings, select **Full (strict)**. Caddy
+obtains and serves the appliance's hostname-valid certificate; Flexible or
+Full mode would weaken origin certificate/hostname authentication. The
+generated origin policy accepts TLS 1.2 and 1.3 without overriding Cloudflare's
+supported cipher choice. A modern Go client can negotiate X25519MLKEM768;
+this is not a claim that the visitor-to-edge leg or every Cloudflare origin
+connection uses post-quantum key exchange. Keep the separate Cloudflare-only
+origin firewall. See [origin TLS security](../reference/SECURITY.md#origin-tls-and-its-limits).
+
 ## 2. Get the approved source
 
 On the **Ubuntu server**, complete initial updates and reboot if required; follow [OCI setup](01-OCI-SETUP.md#5-prepare-ubuntu) for the package steps even on other providers. Install Git and CA certificates:
@@ -67,7 +76,16 @@ sudo ./setup.sh install
 4. In the secrets editor fill `cloudflare_dns_token`, `cloudflare_remediation_token`, `smtp_username` and `smtp_password`. Keep the generated admin credentials. See [configuration editing](../reference/CONFIGURATION.md#editing-and-applying-changes).
 5. If using setup-generated offline custody, choose and confirm the independent recovery-kit passphrase. Save the verified AES-256 ZIP off the host; store the passphrase separately. Check you can access the saved kit, then type `SAVED`. SMTP acceptance alone does not prove receipt. If handoff fails, secure the retained exact identity before reboot; never generate a new one for already-encrypted data.
 
-Setup can finish with the vault stopped. Docker, SOPS, Age and other dependencies are managed by setup. Setup uses reviewed Age 1.4.0 hybrid recovery tooling; a supplied offline public recipient must begin with `age1pq1`. Keep its matching private identity off-host. Classical Age recipients are refused before storage provisioning. Setup installs a verified, project-pinned 7-Zip for recovery kits; no separate download or Ubuntu Pro subscription is required.
+Setup can finish with the vault stopped. Docker, SOPS, Age and other
+dependencies are managed by setup. Setup uses reviewed Age 1.4.0 hybrid
+recovery tooling; a supplied offline public recipient must begin with
+`age1pq1`. Keep its matching private identity off-host. Classical Age
+recipients are refused before storage provisioning. The separate recovery-kit
+ZIP remains AES-256 encrypted, with its own interactively entered passphrase.
+Setup installs a verified, project-pinned 7-Zip for recovery kits; no separate
+download or Ubuntu Pro subscription is required. This protects project-managed
+archives and credentials; it does not change Vaultwarden client encryption or
+establish complete end-to-end quantum safety.
 
 ## 4. Continue guided first start
 

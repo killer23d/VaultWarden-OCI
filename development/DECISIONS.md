@@ -130,6 +130,23 @@ Caddy's Cloudflare trusted-proxy module owns real-client-IP trust. Do not also g
 
 Caddy-side rate limiting is used for lightweight abuse controls including `/admin` and selected authentication/API paths.
 
+Generated origin TLS is explicitly limited to TLS 1.2 and 1.3. Ciphers and
+key-exchange groups remain owned by the exact linked Go defaults: do not pin
+an unsupported Caddy cipher list or override Go's X25519MLKEM768 preference.
+Real isolated negotiation must prove the exact custom binary; a linked Go
+version or configuration string alone is not evidence. Cloudflare Full
+(strict) validates the origin server certificate and hostname, while the
+separate Cloudflare-only host filter protects network origin access.
+Authenticated Origin Pulls and any other new certificate authority are not
+part of this candidate.
+
+Ubuntu 26.04 OpenSSH is retained from the signed distribution. Do not build a
+custom SSH server or replace the effective KEX list: current clients may
+negotiate ML-KEM-768 + X25519 while supported older clients retain a
+compatible fallback. SSH host/user-key authentication remains classical and
+requires independent native acceptance; transport hybrid KEX is not
+end-to-end quantum safety.
+
 ## 10. Cloudflare origin security and CrowdSec
 
 **Decision:** Real-client-IP trust, origin network filtering, CrowdSec detection, and remediation are separate controls with deliberately non-overlapping ownership.

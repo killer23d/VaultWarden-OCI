@@ -85,6 +85,28 @@ Confirm expected private addresses without posting them publicly. A changed key 
 
 Cloud Shell network modes have different purposes: Private Network Access for private SSH, OCI Service Network for authorized OCI API reads, Public Network for public downloads when permitted. Public downloads do not justify public SSH. Switch modes if required; an ephemeral regional Cloud Shell session may not retain files.
 
+Ubuntu 26.04's supported OpenSSH package includes the NIST
+ML-KEM-768 + X25519 hybrid key exchange in its normal defaults. Keep Ubuntu's
+defaults; do not replace `KexAlgorithms`, restrict SSH to one hybrid, or
+install a custom OpenSSH build. Current clients can negotiate the hybrid,
+while supported older clients can retain a mutually supported classical
+fallback. SSH host and user-key authentication remains classical, and no
+single session establishes that a future client or a different host uses the
+same key exchange.
+
+For separately authorized native qualification, the read-only evidence on the
+server is:
+
+```bash
+ssh -Q kex
+sudo sshd -T | grep '^kexalgorithms '
+```
+
+Then run one actual connection with `ssh -vvv` from the approved client and
+retain only the `kex: algorithm:` line, host identity and exact OpenSSH
+versions in the receipt. Do not paste private keys or full verbose logs into
+support material.
+
 ## 4. Confirm SSH is private-only
 
 For a new isolated subnet, verify all security lists and NSGs allow TCP 22 only from the approved private source. For an existing server, **do not remove a public SSH rule until private SSH is proven and console/serial fallback works**. First record the exact instance, VNICs, all attached rules, other subnet consumers, and an approved private rollback plan. Never edit a shared default list to close SSH on one server. Have the tenancy administrator approve and apply the change; verify the union again, reconnect privately and independently confirm public SSH and HTTP are denied. If anything is uncertain, stop before changing the policy.

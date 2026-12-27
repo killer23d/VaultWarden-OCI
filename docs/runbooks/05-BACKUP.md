@@ -28,6 +28,10 @@ sudo vwctl guide backup
 The protection view reports saved policy and recorded evidence. After activation, the backup timer runs daily at 03:15 server-local time plus up to 15 minutes random delay, subject to systemd timing. It creates an encrypted local backup; remote publication is optional. Backup briefly pauses running application containers for consistent data, resumes them and checks health.
 
 A fresh local receipt is not offsite protection. A remote upload/download checksum receipt is historical, not proof the cloud file still exists today. An independent decrypt and a real restore drill are separate checks.
+Routine Quick diagnostics can confirm the reviewed Age/SOPS tools, the two
+hybrid public-recipient stanzas and storage readiness without reading the
+offline private identity. It does not prove an archive is currently
+decryptable or that a restore will recover populated data.
 
 ## 2. Enable automatic offsite protection (recommended)
 

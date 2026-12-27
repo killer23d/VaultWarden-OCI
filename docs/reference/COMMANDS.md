@@ -48,6 +48,11 @@ The installed launcher accepts the same diagnostic options:
 sudo /opt/vaultwarden-oci/current/diagnostics.sh --mode quick
 ```
 
+The interactive launcher presents the same dashboard-style header and
+navigation as the operations console, scoped to Quick, Complete, Subsystem
+diagnostics and Sanitized support reporting. Use b to return without a check,
+or e/q to exit.
+
 For machine-readable output without interactive input:
 
 ```bash

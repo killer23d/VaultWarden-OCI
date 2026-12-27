@@ -24,6 +24,35 @@ Caddy is an exact-pinned xcaddy build with Cloudflare DNS, Cloudflare trusted-pr
 
 The host-level `DOCKER-USER` path is separate. It allows published HTTPS only from strictly validated Cloudflare IPv4/IPv6 sources, uses bounded last-known-good data, and fails closed if no safe policy exists. Never disable this filter merely to make an origin test work.
 
+### Origin TLS and its limits
+
+The generated Caddy policy accepts TLS 1.2 and TLS 1.3 only. It deliberately
+does not pin cipher names or key-exchange groups: the exact linked Go
+toolchain owns the currently reviewed defaults, so unsupported or stale
+cipher configuration cannot create a silent downgrade. TLS 1.3 uses Go's
+preferred X25519MLKEM768 hybrid key exchange when the peer supports it.
+TLS 1.2 and classical TLS 1.3 peers remain compatible; a fallback handshake
+does not mean it is post-quantum.
+
+Cloudflare still terminates the visitor-to-edge leg. Configure the zone for
+**Full (strict)** and retain a valid origin certificate for the configured
+hostname, as described in Cloudflare's
+[SSL modes](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/)
+and [origin cipher suites](https://developers.cloudflare.com/ssl/origin-configuration/cipher-suites/).
+The appliance does not claim that every Cloudflare edge-to-origin connection
+uses a hybrid group; prove that separately for the selected zone and current
+provider behavior.
+
+Cloudflare
+[Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/)
+adds client-certificate authentication between Cloudflare and the origin. It
+is not configured by this appliance: enabling it would add a provider-managed
+certificate trust and renewal boundary. The supported origin protection is
+the full TLS certificate/hostname check plus the existing Cloudflare-only
+host firewall. Server and client public-key authentication remain classical;
+hybrid key exchange protects session establishment but is not end-to-end
+application-encryption qualification.
+
 **OCI operator boundary:** SSH is **private-only TCP22** in the target subnet's effective security-list/NSG union; never accept global public SSH22 even when the VM retains a public IPv4 for HTTPS. Prove the private route and authenticated private SSH **before** changing an existing subnet association; use a dedicated list without changing the shared VCN default, and independently read back the effective rules afterward. Cloud Shell Public Network is for GitHub, OCI Service Network for authenticated OCI provider reads, and Private Network Access for private SSH. See [OCI Cloud Shell and private-only SSH](../OCI-CLOUD-SHELL-AND-PRIVATE-SSH.md). Public OCI TCP443 is transport only until host `DOCKER-USER` and external packet-path gates pass.
 
 CrowdSec is separate again. It ingests the appliance-owned Caddy and Vaultwarden logs plus Ubuntu SSH and kernel/firewall signals. The Cloudflare Worker remediates locally generated proxied web-client decisions where the trusted real client IP is enforceable. Its effective source filter must be exactly `only_include_decisions_from: ["cscli", "crowdsec"]`; broad CAPI/community/list decisions are deliberately kept off the Worker/KV path and consumed by the host-input firewall bouncer instead. A healthy Worker requires an invocation-bound attestation containing that exact source set and a digest of the exact base/local config files. A config edit or new systemd invocation invalidates that proof. The Worker remains boot-disabled and every recreated route requires a fresh explicit Fail Open confirmation for the current invocation.
