@@ -1,11 +1,10 @@
-# PSM-01 status
+# PSM workstream status
 
 ## Disposition
 
-**PASS_SCOPED FOR HOST CONTRACT AND HYBRID INTEROPERABILITY; PSM RELEASE
-INTEGRATION HOLD.**
+**PSM-01 PASS_SCOPED; PSM-02 PASS; PSM RELEASE INTEGRATION HOLD.**
 
-PSM-01 is preparing the v0.1.0 source candidate for Post-Quantum and Storage
+PSM-01 prepared the v0.1.0 source candidate for Post-Quantum and Storage
 Modernization. It is not publication qualification and does not authorize
 native host mutation, merge, release, or production deployment.
 
@@ -55,14 +54,23 @@ rewritten.
 | Milestone | Commit | Result |
 | --- | --- | --- |
 | Verified Age 1.4 tooling and trusted executable paths | `7f02fe8f709c6f3dda2c1a3f17b1bbc9e5d76977` | Pushed and remote-verified; official amd64/arm64 archive and member checksums pinned with atomic publication |
-| Initial hybrid secret and custody boundaries (unqualified) | `506e6a5d2d9fd3b5a1ca530d9f64a9a31148462b` | `age1pq1` envelope validation, upstream Age mutation checks, exact two-recipient SOPS metadata/stanzas and hybrid private-key redaction implemented |
+| Initial hybrid secret and custody boundaries (unqualified) | `506e6a5d2d9fd3b5a1ca530d9f64a9a31148462b` | Reproduced regressions; superseded |
+| PSM-02R audit | `d44d8a1a9aa0aa2f859ed432826dd3a24bf9424a` | Baseline 1,149 tests; 97 failures, 41 errors |
+| Corrected implementation and fixture reconciliation | `c49a2b80c1ff03678b548cebe4984f50602ed57e` | 1,156 local and native CI unit tests PASS; both real crypto/provenance jobs PASS; documentation wording audit failed |
+| Exact qualified corrective candidate | `0e8e5886f62f4ede43e7ec53a269e9692cb79d99` | Documentation-only correction; all 12 exact-head CI jobs PASS |
 
 ## PSM-02R corrective cycle
 
-**PSM-02 HOLD pending exact-candidate qualification.** See the
-[corrective audit and findings register](PSM-02-CORRECTIVE.md) for reproduced
-regressions, the audit checkpoint, correction scope and actual validation.
-PSM-01 is still PASS_SCOPED; no historical acceptance was repeated or rewritten.
+**PSM-02=PASS.** The corrective cycle is closed at the qualified
+implementation checkpoint `0e8e5886f62f4ede43e7ec53a269e9692cb79d99`,
+[CI run 52179977397](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52179977397),
+all 12 jobs successful. Native Ubuntu 26.04 Python 3.14 unit suite: 1,156/1,156.
+Actual official Age 1.4.0/SOPS 3.13.3 interoperability, both architecture
+SOPS SLSA verifications, populated recovery and rekey, and AES-256 recovery-kit
+tests passed. The final record is documentation-only after that qualified
+checkpoint; it does not change the implementation. See the
+[corrective audit and findings register](PSM-02-CORRECTIVE.md). PSM-01 remains
+PASS_SCOPED. Native OCI acceptance NOT RUN; public release HOLD.
 
 ## Implemented PSM-01 contract
 
@@ -117,8 +125,12 @@ No weaker recipient mechanism is selected.
 SOPS official SLSA provenance metadata was downloaded from the v3.13.3
 release. Cryptographic verification with `slsa-verifier` 2.7.1 was attempted
 but did not complete because the local environment could not resolve
-`tuf-repo-cdn.sigstore.dev`. This exact provenance verification remains
-**HOLD** and is a PSM-02 entry gate, not a successful check.
+`tuf-repo-cdn.sigstore.dev`. The PSM-01 provenance check was HOLD, not a
+successful check. PSM-02R subsequently closed this gate with the pinned
+SLSA verifier on both Ubuntu 26.04 architectures in exact-head run
+[52179977397](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52179977397).
+Both official SOPS binary provenance checks passed against the upstream source
+repository and tag.
 
 ## Storage and TLS requirements
 
@@ -175,11 +187,8 @@ Candidate `07678112b5e907c378340ec9843e38191c58e638`:
 
 ## Unresolved work and blockers
 
-- Complete cryptographic verification of official SOPS 3.13.3 provenance in
-  a network environment with Sigstore TUF access.
-- Complete qualification of the implemented pinned Age 1.4 installer, strict
-  hybrid-recipient gate and fresh-install identity/custody validation in PSM-02R.
-  Run both architecture crypto integrations and the full required CI gate.
+- PSM-02R crypto qualification and official SOPS SLSA provenance are closed
+  PASS within the observed AMD64/ARM64 CI scope. Native OCI is a separate gate.
 - Implement bounded iSCSI ordering and transport tests in PSM-03 without
   acquiring target/credential ownership.
 - Run exact-candidate native ARM64 OCI acceptance only after separate
@@ -188,10 +197,24 @@ Candidate `07678112b5e907c378340ec9843e38191c58e638`:
 Native OCI acceptance, protected-host mutation, merge to `v3`, tagging,
 publication and production deployment are not run and remain HOLD.
 
-## Next actionable step
+## Next actionable step — PSM-03 handover
 
-PSM-02R must complete the exact candidate regression, native AMD64 and ARM64
-crypto integration, SOPS SLSA provenance and all applicable CI gates. Refer
-to the corrective register for the exact tested checkpoint and outstanding
-findings. Do not begin PSM-03 until PSM-02 passes. No merge or release without
-the separately required integration and native acceptance gates.
+The authoritative branch remains `release/0.1.0-psm`. Verify its current
+remote head and preserve the qualified PSM-02 implementation and all
+protected references. Read AGENTS.md, PSM-PLAN.md, PSM-STATUS.md,
+PROJECT-BOUNDARY.md and DECISIONS.md before editing.
+
+On explicit PSM-03 assignment, implement the bounded transport-aware
+storage behavior through the existing storage/installation owners. Prove
+paravirtualized and already-attached standard Linux iSCSI device admission,
+stable filesystem UUID and boot ordering as applicable. Preserve root-disk
+exclusion, fail-closed mount/device verification and protected-state
+boundaries. Do not acquire iSCSI target discovery, CHAP credential management,
+multipath or provider-specific ownership. Keep Ubuntu 26.04 AMD64/ARM64
+coverage and the qualified hybrid custody and diagnostics gates. Test and
+record coherent exact-source checkpoints; no native OCI host contact, merge,
+tag, public release or production mutation without separate authorization.
+
+PSM-03 was not begun during PSM-02R. The release remains fresh-install only;
+PSM-04 integrated qualification and PSM-05 release reconciliation remain
+separate stages.

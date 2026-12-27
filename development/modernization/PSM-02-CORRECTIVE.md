@@ -1,6 +1,6 @@
 # PSM-02R corrective development register
 
-**Disposition: PSM-02 HOLD; audit reproduced.** Native OCI acceptance NOT RUN; public release HOLD.
+**Disposition: PSM-02 PASS; corrective cycle closed.** Native OCI acceptance NOT RUN; public release HOLD.
 
 ## Verified baseline (2026-12-27)
 
@@ -67,8 +67,8 @@ coherent candidate checkpoint:
   both existing Age archive pins and both SOPS binary pins. The existing
   recovery-crypto CI matrix now carries an exact SHA-256-pinned SLSA verifier
   v2.7.1 and official provenance-file digest, verifies source repo/tag and
-  runs actual hybrid tests on each architecture. Verification remains HOLD
-  until the exact candidate's results are observed.
+  runs actual hybrid tests on each architecture. Exact candidate results are
+  recorded in the qualification section below.
 
 Focused local run: 109 tests PASS. Additional targeted run: 59 tests PASS,
 including new security regressions and administrator documentation. Full
@@ -98,3 +98,45 @@ documentation audit failed solely because the corrective evidence contained
 a literal historical generation-labelled branch name. The evidence line now
 retains the exact SHA without that label; the audit policy is unchanged.
 Exact corrected-head CI remains mandatory.
+
+## Final exact-source qualification and closure
+
+Qualified candidate: `0e8e5886f62f4ede43e7ec53a269e9692cb79d99`.
+Qualified tree: `c565b36bb9da097e63c28de44cdcf0f0a8ec23a2`.
+[Exact push CI run 52179977397](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52179977397),
+attempt 1: **SUCCESS, 12/12 jobs**.
+
+| Required CI gate | Result | Job |
+| --- | --- | --- |
+| Quality: native Python unit/integration, historical compatibility, artifact rehearsal, documentation audit | PASS | 161354841282 |
+| Ubuntu 26.04 AMD64 compatibility | PASS | 161354840721 |
+| Ubuntu 26.04 ARM64 compatibility | PASS | 161354841007 |
+| Actual AMD64 recovery crypto including SOPS official SLSA provenance | PASS | 161354840995 |
+| Actual ARM64 recovery crypto including SOPS official SLSA provenance | PASS | 161354841057 |
+| Independent ARM64 recovery-kit integration | PASS | 161354841037 |
+| Exact AMD64 Caddy build and configuration/security | PASS | 161354841031 |
+| Exact ARM64 Caddy build and configuration/security | PASS | 161354841102 |
+| Ubuntu 26.04 security integration | PASS | 161354841094 |
+| CrowdSec package integration | PASS | 161354841033 |
+| Origin packet integration | PASS | 161354841012 |
+| Exact Vaultwarden admin-image integration | PASS | 161354841026 |
+
+F01–F07 are closed within this bounded PSM-02 development and CI scope.
+The earlier action-required run with no executed jobs remains historical
+non-passing evidence; subsequent actual runs supersede it, without claiming
+a successful rerun of that obsolete candidate. The first corrective
+implementation run failed only the evidence wording audit with all other
+11 jobs passing; the corrected exact head passed all 12 jobs.
+
+The final closure record changes documentation only after the qualified
+candidate. It records the passing implementation/CI ref rather than
+pretending a self-referential commit ID was tested. No native OCI host
+acceptance, production deployment, tag, merge or public release was run.
+Preserve historical classical archives with their matching reviewed
+recovery implementation; no predecessor or archive migration support was
+introduced. Full integrated release and native OCI acceptance remain gates
+outside PSM-02.
+
+**PSM-02=PASS. Native OCI acceptance=NOT RUN. Public release=HOLD.**
+PSM-03 handover is in [PSM-STATUS.md](PSM-STATUS.md); no PSM-03 code was
+started during this cycle.
