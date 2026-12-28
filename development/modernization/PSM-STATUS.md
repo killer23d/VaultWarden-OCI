@@ -3,8 +3,9 @@
 ## Disposition
 
 **PSM-01 PASS_SCOPED; PSM-02 PASS; PSM-03 PASS_SCOPED (AUTOMATED QUALIFICATION;
-NATIVE OCI NOT RUN); PSM-04 IMPLEMENTATION AND LOCAL QUALIFICATION COMPLETE,
-EXACT-HEAD CI AND EXTERNAL QUALIFICATION HOLD; PSM RELEASE INTEGRATION HOLD.**
+NATIVE OCI NOT RUN); PSM-04 reviewed HOLD; [PSM-04R](#psm-04r-corrective-cycle)
+CORRECTIONS COMPLETE, EXACT-CANDIDATE CI HOLD (awaiting workflow approval);
+EXTERNAL AND NATIVE QUALIFICATION NOT RUN; PSM RELEASE INTEGRATION HOLD.**
 
 PSM-01 prepared the v0.1.0 source candidate for Post-Quantum and Storage
 Modernization. It is not publication qualification and does not authorize
@@ -496,3 +497,55 @@ authorized, execute and reconcile the exact-head AMD64/ARM64 Caddy/TLS jobs,
 then run the bounded Cloudflare/SSH cases in PSM-04-NATIVE-ACCEPTANCE.md.
 PSM-05/release reconciliation, native acceptance, merge, tag, publication
 and production deployment are not started.
+
+## PSM-04R corrective cycle
+
+Resolves [PSM-INDEPENDENT-REVIEW.md](PSM-INDEPENDENT-REVIEW.md), which is
+unchanged. Reviewed HEAD `f295c587f28c6df990b861f4ae090dd9dba52bdf`; starting
+commit (review record) `afc728321086f34f045f483427ae826e65d8eab5`.
+
+| Finding | Commit | Disposition |
+| --- | --- | --- |
+| RB-1 setup resumption | `b49de7177e26591b67d2aab90117b41dd62ea175` | Preflight treats empty root `0600` placeholders as incomplete installation. Symlink, type, owner and mode stay strict. Operational key publication is atomic. A `credentials-established` marker prevents regeneration on an established appliance. |
+| RB-2 Caddy TLS test | `33741af46bcee1baa1fcca812b862c8cf08c0370` | Declared the Go error variable, added the Caddyfile adapter, and print container logs on failure. |
+| RB-3 release-neutral audit | `461abd7422e1367806f482808e746d9ed9e91170` | Reworded both lines. Run `52184696570` (`adfe08c4`) failed only its quality-unit job (`161370155861`) on this audit. The audit is unchanged. |
+| M-1 dashboard clearing | `50afcc2d2de2c7b119e269d2e2b895c601c4599e` | Menus clear once on entry. Results, warnings and cancellations remain visible. |
+| m-1 hybrid identity | `c743564902393ec3ed7df65e9b535911bc1a9c17` | Added workstation download, checksum, generation, derivation, headless use, kit use and resume instructions; kit README states the Age requirement. |
+
+### Regression coverage and results
+
+Run at `c743564902393ec3ed7df65e9b535911bc1a9c17` (tree
+`6d96a0d4945b7878f0d4507a0c1f9aecbd286fa0`) in an Ubuntu 26.04 AMD64
+container, except Caddy, which ran on the AMD64 Docker host with the same
+Caddy acceptance file content:
+
+- `tests/test_setup_resume.py` (placeholder and credential matrix, three
+  interruption points, idempotency, refusals before storage mutation). Against
+  the reviewed source, with only the two new constants supplied at runtime, it
+  fails and reproduces the reported "non-empty" preflight error. That source
+  also generates the key directly at its final path; the new code does not.
+- The dashboard output test fails for both menus on the reviewed source.
+- Full discovery: **1,205 tests OK, 1 skipped**.
+- Real Age 1.4.0 / SOPS 3.13.3 recipient, recovery/rekey, secret-editor and
+  7-Zip recovery-kit acceptance: PASS.
+- `tests/acceptance_caddy_config.py`: PASS, including TLS 1.3 X25519MLKEM768,
+  classical TLS 1.3, TLS 1.2 and linked-module security floors.
+- Runbook Age commands executed verbatim against the checksum-verified binary.
+- Release-neutral audit, reproducible source artifact, compileall, shell
+  parse, CLI help and `git diff --check`: PASS.
+
+No existing assertion was removed. Secret-scanning, automated code-review and
+CodeQL tools were unavailable; a pattern count over changed files found no
+private keys or tokens.
+
+### Remaining limitations and gates
+
+- Appliances installed before this change receive the marker only after a
+  successful setup rerun.
+- There is no offline-recipient rotation command. A lost, never-exported
+  identity is handled by the procedure in the installation runbook.
+- Exact-candidate GitHub Actions: HOLD until the maintainer approves the run.
+- Cloudflare, OpenSSH, native ARM64 OCI (paravirtualized and iSCSI), populated
+  restore and independent off-host decryption: NOT RUN. See
+  [the next native stage](PSM-NATIVE-ARM64-ACCEPTANCE.md).
+- No merge, tag, release, protected-host or provider change was made.

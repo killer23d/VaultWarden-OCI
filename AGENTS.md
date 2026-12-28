@@ -2,8 +2,16 @@
 
 ## Current release objective
 
-Prepare the first public stable release (0.1.0), including the integrated
-operator diagnostics feature. The software refinement
+Prepare the first public stable release (0.1.0). The current line is
+`release/0.1.0-psm` (Ubuntu 26.04 only, hybrid Age/SOPS, paravirtualized or
+single-path iSCSI storage, hybrid-capable origin TLS and unified diagnostics).
+An independent review held it; the PSM-04R corrections and their CI state are
+in [PSM-STATUS](development/modernization/PSM-STATUS.md#psm-04r-corrective-cycle).
+Next: delta re-review, then the separately authorized
+[native ARM64 stage](development/modernization/PSM-NATIVE-ARM64-ACCEPTANCE.md).
+PSM-05 release reconciliation has not started.
+
+Earlier history: the software refinement
 was squash-integrated into the development branch at
 `30c501e654fa6341f960955c359de40bf556c459`. Documentation refinement was integrated into v3 at
 `c632e4bbd38b3740b0c675ba0353932d4b12959b`. Public release remains on HOLD;
