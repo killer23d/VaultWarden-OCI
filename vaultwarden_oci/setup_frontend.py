@@ -127,7 +127,7 @@ def _require_new_custody() -> None:
     if retained:
         raise SetupFrontendError(
             f"a previous transient offline recovery workspace exists ({', '.join(retained)}); do not generate another identity. "
-            "Before any reboot, rerun with --offline-recipient set to its public recipient (age-keygen -y "
+            "Before any reboot, rerun with --offline-recipient set to its public recipient (sudo /usr/local/bin/age-keygen -y "
             "offline-age-identity.txt), then export it with: sudo vwctl guide setup"
         )
 
@@ -295,6 +295,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         def provide_offline_recipient() -> str:
             nonlocal workspace, identity
+            # Repeat the preliminary check under the installer's mutation lock:
+            # another setup may have completed since the first observation.
+            _require_new_custody()
             ui.info("Generating the separate offline Age identity in root-only volatile /run storage.")
             ui.info("Its public recipient will be configured on the server; the private identity will only enter the encrypted recovery kit.")
             workspace, identity, recipient = _generate_offline_identity()
@@ -310,7 +313,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ui.action(
                     f"Setup did not complete. The generated offline identity remains temporarily at {identity}. "
                     "Before any reboot, rerun with --offline-recipient set to its public recipient "
-                    f"(sudo age-keygen -y {identity}), then export it with: sudo vwctl guide setup",
+                    f"(sudo /usr/local/bin/age-keygen -y {identity}), then export it with: sudo vwctl guide setup",
                     file=sys.stderr,
                 )
             return code

@@ -1,16 +1,34 @@
 # PSM workstream status
 
-## Disposition
+## Current authoritative checkpoint — PSM-04F
 
-**PSM-01 PASS_SCOPED; PSM-02 PASS; PSM-03 PASS_SCOPED (AUTOMATED QUALIFICATION;
-NATIVE OCI NOT RUN); PSM-04 reviewed HOLD; [PSM-04R](#psm-04r-corrective-cycle)
-PASS (CORRECTIVE DEVELOPMENT AND EXACT-CANDIDATE CI); INDEPENDENT DELTA
-RE-REVIEW PENDING; EXTERNAL AND NATIVE QUALIFICATION NOT RUN;
-PSM RELEASE INTEGRATION HOLD.**
+**HOLD pending exact final-candidate hosted qualification and reconciliation.
+Native OCI acceptance NOT RUN; publication HOLD.** Earlier PSM-01 through
+PSM-04R evidence remains historical and scoped. Do not use earlier "next"
+instructions to bypass this checkpoint or restart a completed corrective cycle.
 
-PSM-01 prepared the v0.1.0 source candidate for Post-Quantum and Storage
-Modernization. It is not publication qualification and does not authorize
-native host mutation, merge, release, or production deployment.
+Reviewed starting checkpoint: `b60345811eafb09b8ba7292dcb504d40d65a0819`,
+documentation-only descendant of `c0a651aa46ccedba32b6c9f3a9365981314a193f`.
+Both exact commits had 12 successful CI jobs
+([implementation](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52204736528)
+and [documentation](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52207016484)).
+The latter recorded 1,205 tests without skips.
+
+The PSM-04F changes and findings are in the [integrated review](PSM-04F-REVIEW.md).
+The current candidate is the remote `release/0.1.0-psm` commit containing this
+record, not the earlier reviewed SHA. Obtain its exact commit/tree from Git,
+verify the actual final CI results and artifact digest, and record them without
+treating earlier passing jobs as qualification of this delta. The record's
+own containing commit cannot be embedded in its bytes.
+
+Next, only after all mandatory development gates close: use the
+[consolidated native plan](PSM-NATIVE-ARM64-ACCEPTANCE.md) and
+[OneShot handover](native/README.md) on separately authorized disposable
+resources. No host contact or provider mutation was performed in PSM-04F.
+PSM-05, merge, tags, publication and deployment are not authorized.
+
+The remaining sections are retained workstream history, not current
+authorization or a substitute for exact-head CI.
 
 ## Decisions for this stage
 

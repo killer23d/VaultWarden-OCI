@@ -24,6 +24,9 @@ def new_custody_paths(root):
     with (
         mock.patch.object(setup, "CONFIG", root / "etc/config.toml"),
         mock.patch.object(setup, "ENCRYPTED", root / "etc/secrets.sops.yaml"),
+        mock.patch.object(setup, "AGE_KEY", root / "etc/age-key.txt"),
+        mock.patch.object(setup, "CREDENTIALS_ESTABLISHED", root / "etc/credentials-established"),
+        mock.patch.object(setup, "SETUP_LOCK_PATH", root / "locks/mutation.lock"),
         mock.patch.object(setup_frontend, "SENSITIVE_RUN", root / "run"),
     ):
         yield

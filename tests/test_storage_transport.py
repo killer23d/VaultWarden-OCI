@@ -307,6 +307,19 @@ class ProvisioningTests(unittest.TestCase):
             self.provision(acknowledge_format=True)
         self.assertEqual(self.calls, [])
 
+    def test_root_state_appearing_during_confirmation_is_not_hidden(self):
+        for filesystem in ("", "ext4"):
+            with self.subTest(filesystem=filesystem):
+                self.fs = filesystem
+                def confirm(*args, **kwargs):
+                    (self.root / "stray").write_text("preserve")
+                with mock.patch.object(storage, "_confirm", side_effect=confirm):
+                    with self.assertRaisesRegex(storage.StorageError, "unmounted state directory"):
+                        self.provision(acknowledge_format=True, acknowledge_existing=True)
+                self.assertEqual(self.calls, [])
+                self.assertEqual((self.root / "stray").read_text(), "preserve")
+                (self.root / "stray").unlink()
+
 
 class LifecycleStorageTests(unittest.TestCase):
     def test_device_rename_preserves_uuid_but_transport_drift_does_not(self):

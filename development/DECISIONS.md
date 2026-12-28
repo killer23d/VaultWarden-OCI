@@ -26,7 +26,7 @@ Do not introduce frameworks, dynamic plugin/provider registries, ORMs, daemons, 
 
 The setup/install path must validate this before accepting a production installation. Persistent application/recovery state must not silently fall back to root when the dedicated storage is unavailable. Host startup must fail safely rather than starting the application against the wrong filesystem.
 
-The exact mount path/device mechanics are implementation details, but there is only one supported production invariant: persistent application state is on dedicated storage.
+The exact mount path/device mechanics are implementation details, but there is only one supported production invariant: persistent application state is on dedicated storage. Before formatting or mounting an unmounted state directory, recheck that it is a real empty directory (or absent). Refuse unexpected root data rather than concealing it beneath a mount. Diagnostics classify malformed or missing transport evidence as UNKNOWN, not healthy; they do not reconnect or mount devices.
 
 ## 4. Configuration, secrets, and release authorities
 
@@ -67,7 +67,7 @@ Frontend decisions about recipient presence, `--auto`, and `--use-latest` must u
 
 `--use-latest` is a supported explicit operator choice, not a development-only feature. It resolves each remote version/image boundary once, freezes exact immutable values/digests, and records/uses only those values. It must never leave floating `latest` state behind.
 
-Normal production releases remain exact and immutable after resolution.
+Normal production releases remain exact and immutable after resolution. Setup serializes custody preflight, storage/layout and credential publication through the existing appliance mutation lock; nested layout acquisition is an explicit in-process reuse. Only a pristine factory config or an empty first-run placeholder may be initialized. Existing encrypted credentials require the matching private regular config before any storage provisioning; missing, unsafe or changed configuration calls for preserving and restoring the original, not silently reconstructing it.
 
 ## 6. Day-2 operator interface
 

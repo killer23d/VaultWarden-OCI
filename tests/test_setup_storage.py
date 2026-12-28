@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from argparse import Namespace
@@ -9,6 +10,7 @@ from unittest import mock
 
 from vaultwarden_oci import cli, setup, storage, update_cli
 from hybrid_recipients import OFFLINE, OPERATIONAL
+from fixture_recovery_state import new_custody_paths
 
 
 def result(argv, stdout="", rc=0, stderr=""):
@@ -242,8 +244,8 @@ class SetupContractTests(unittest.TestCase):
     def test_config_rerun_is_idempotent_and_does_not_overwrite_operator_changes(self) -> None:
         offline = OFFLINE
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "config.toml"; desired = setup._config_text("vault.example.com", "admin@example.com", offline); path.write_text(desired)
-            with mock.patch.object(setup, "CONFIG", path):
+            path = Path(directory) / "config.toml"; desired = setup._config_text("vault.example.com", "admin@example.com", offline); path.write_text(desired); path.chmod(0o600)
+            with mock.patch.object(setup, "CONFIG", path), mock.patch.object(setup, "CUSTODY_UID", os.geteuid()):
                 setup._ensure_config("vault.example.com", "admin@example.com", offline); path.write_text(desired.replace("signups_allowed = false", "signups_allowed = true"))
                 with self.assertRaisesRegex(setup.SetupError, "differs"): setup._ensure_config("vault.example.com", "admin@example.com", offline)
 
@@ -262,11 +264,14 @@ class SetupContractTests(unittest.TestCase):
         offline = OFFLINE
         argv = ["install", "--domain", "example.com", "--url", "https://vault.example.com", "--email", "admin@example.com", "--data-device", "/dev/vdb", "--offline-recipient", offline, "--accept-existing-filesystem", "--auto"]
         host = mock.Mock(distro="ubuntu", version="26.04", codename="resolute", architecture="amd64")
-        for exc in (setup.secret_owner.SecretsError("bad metadata"), setup.UpdateError("registry unavailable"), cli.LockBusyError("busy")):
-            with self.subTest(exc=type(exc).__name__), mock.patch.object(setup.os, "geteuid", return_value=0), mock.patch.object(setup.install, "validate_host", return_value=host), mock.patch.object(setup, "ensure_recovery_custody_tooling"), mock.patch.object(setup.secret_owner, "validate_recipient_with_tool"), mock.patch.object(setup, "_select_storage", return_value=setup.storage.StorageSelection("/dev/vdb", "/dev/vdb", "local", None, 123)), mock.patch.object(setup.storage, "provision", side_effect=exc), mock.patch("builtins.print") as printer:
-                self.assertEqual(setup.main(argv), 1)
-                rendered = "\n".join(" ".join(str(value) for value in call.args) for call in printer.call_args_list)
-                self.assertIn("FAIL", rendered); self.assertIn("ACTION", rendered)
+        with tempfile.TemporaryDirectory() as directory, new_custody_paths(Path(directory)):
+            for exc in (setup.secret_owner.SecretsError("bad metadata"), setup.UpdateError("registry unavailable"), cli.LockBusyError("busy")):
+                with self.subTest(exc=type(exc).__name__), mock.patch.object(setup.os, "geteuid", return_value=0), mock.patch.object(setup.install, "validate_host", return_value=host), mock.patch.object(setup, "ensure_recovery_custody_tooling"), mock.patch.object(setup.secret_owner, "validate_recipient_with_tool"), mock.patch.object(setup, "_select_storage", return_value=setup.storage.StorageSelection("/dev/vdb", "/dev/vdb", "local", None, 123)), mock.patch.object(setup.storage, "provision", side_effect=exc) as provision, mock.patch("builtins.print") as printer:
+                    self.assertEqual(setup.main(argv), 1)
+                    rendered = "\n".join(" ".join(str(value) for value in call.args) for call in printer.call_args_list)
+                    self.assertIn("FAIL", rendered); self.assertIn("ACTION", rendered)
+                    self.assertIn(str(exc), rendered)
+                    provision.assert_called_once()
 
     def test_secret_plaintext_is_stdin_only_not_argv(self) -> None:
         offline = OFFLINE; operational = OPERATIONAL; captured = {}

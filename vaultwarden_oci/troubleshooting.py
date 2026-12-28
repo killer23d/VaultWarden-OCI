@@ -191,7 +191,8 @@ def classify(payload: dict[str, object]) -> tuple[Issue, ...]:
         return (*_doctor_issues(payload), unavailable)
     operational = _object(payload.get("operational"))
     storage = _object(payload.get("storage"))
-    storage_ok = storage.get("state") in {"ok", "warning"}
+    state = storage.get("state")
+    storage_ok = isinstance(state, str) and state in {"ok", "warning"}
     guard = _object(operational.get("update_guard"))
     issues: list[Issue] = []
     if not storage_ok:
@@ -339,7 +340,8 @@ def allowed_guide(issue: Issue, payload: dict[str, object]) -> str | None:
     """Storage/guard restrictions override an otherwise useful workflow link."""
     if payload.get("presentation_error") or not isinstance(payload.get("operational"), dict):
         return None
-    if _object(payload.get("storage")).get("state") not in {"ok", "warning"}:
+    state = _object(payload.get("storage")).get("state")
+    if not isinstance(state, str) or state not in {"ok", "warning"}:
         return None
     guard = _object(_object(payload.get("operational")).get("update_guard"))
     if guard.get("state") != "absent":

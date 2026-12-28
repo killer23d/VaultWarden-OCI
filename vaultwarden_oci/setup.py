@@ -57,6 +57,7 @@ AGE_KEY = Path("/etc/vaultwarden-oci/age-key.txt")
 ENCRYPTED = Path("/etc/vaultwarden-oci/secrets.sops.yaml")
 # Written once first-run credentials exist; afterwards nothing may be regenerated.
 CREDENTIALS_ESTABLISHED = Path("/etc/vaultwarden-oci/credentials-established")
+SETUP_LOCK_PATH = cli.GLOBAL_LOCK_PATH
 CUSTODY_UID = 0
 _EMAIL = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
@@ -538,16 +539,21 @@ def _ensure_age_identity() -> str:
 
 def _config_is_current(desired: str) -> bool:
     """Return whether config already matches; refuse to overwrite operator-owned values."""
-    if not (CONFIG.exists() and CONFIG.stat().st_size):
+    info = _lstat(CONFIG)
+    if info is None:
+        return False
+    if not _private_regular(info):
+        raise SetupError(f"operator config must be a root-owned regular file with mode 0600: {CONFIG}")
+    if not info.st_size:
         return False
     current = CONFIG.read_text(encoding="utf-8")
     if current == desired:
         _validate_config_text(current); return True
-    if "vault.invalid" not in current and "admin@vault.invalid" not in current:
-        try: cli.validate_config(CONFIG)
-        except cli.ConfigError as exc: raise SetupError(f"existing operator config is invalid: {exc}") from exc
-        raise SetupError(f"existing operator config differs from requested first-run values: {CONFIG}; edit/validate it explicitly rather than overwriting")
-    return False
+    if current == install.CONFIG_TEMPLATE:
+        return False
+    try: cli.validate_config(CONFIG)
+    except cli.ConfigError as exc: raise SetupError(f"existing operator config is invalid: {exc}") from exc
+    raise SetupError(f"existing operator config differs from requested first-run values: {CONFIG}; edit/validate it explicitly rather than overwriting")
 
 
 def _ensure_config(host: str, email: str, offline: str) -> None:
@@ -567,6 +573,9 @@ def _preflight_credentials(host: str, email: str, offline: str) -> None:
         if encrypted == "material":
             secret_owner.require_crypto_tool(secret_owner.SOPS_BINARY)
             _validate_existing_secrets(existing, offline)
+            desired = _config_text(host, email, offline); _validate_config_text(desired)
+            if not _config_is_current(desired):
+                raise SetupError("encrypted credentials already exist but the operator config is missing or incomplete; restore the original config rather than regenerating it")
             return
     elif encrypted == "material":
         raise SetupError("encrypted secrets exist without the operational identity; refusing storage mutation")
@@ -576,9 +585,6 @@ def _preflight_credentials(host: str, email: str, offline: str) -> None:
             "refusing to regenerate them. Restore the originals from your recovery kit or .vwrec recovery point"
         )
     # Incomplete first-time installation: existing operator values must match this rerun.
-    info = _lstat(CONFIG)
-    if info is not None and not stat.S_ISREG(info.st_mode):
-        raise SetupError(f"operator config path is not a regular file: {CONFIG}")
     desired = _config_text(host, email, offline); _validate_config_text(desired)
     _config_is_current(desired)
 
@@ -664,31 +670,36 @@ def main(
         ui.header("Host and dedicated storage preflight"); ui.ok(f"Ubuntu {host.version} {host.codename.title()} {host.architecture}; canonical URL {normalized_url}")
         selected = _select_storage(args, ui); ui.info(f"selected dedicated storage: {selected.device} ({selected.transport}) -> {storage.STATE_ROOT}")
         offline = args.offline_recipient
-        tooling_verified = False
-        if offline is None and offline_recipient_factory is not None and not args.dry_run:
-            ui.header("Offline recovery custody")
-            ui.info("ensuring Age recovery tooling is available before generating custody material")
-            ensure_recovery_custody_tooling(host.architecture)
-            tooling_verified = True
-            offline = offline_recipient_factory()
-        if offline is None and not args.auto and sys.stdin.isatty(): offline = input("Offline recovery Age recipient (public age1pq1... value; keep its private key off-host): ").strip()
-        if offline is None: raise SetupError("an offline recovery public recipient is required; --auto cannot invent custody for an off-host private key")
-        secret_owner.validate_recipient(offline)
-        if not args.dry_run:
-            if not tooling_verified:
-                ensure_recovery_custody_tooling(host.architecture)
-            secret_owner.validate_recipient_with_tool(offline)
-            _preflight_credentials(domain, email, offline)
+        generate = offline is None and offline_recipient_factory is not None and not args.dry_run
+        if offline is None and not generate and not args.auto and sys.stdin.isatty():
+            offline = input("Offline recovery Age recipient (public age1pq1... value; keep its private key off-host): ").strip()
+        if offline is None and not generate:
+            raise SetupError("an offline recovery public recipient is required; --auto cannot invent custody for an off-host private key")
+        if offline is not None:
+            secret_owner.validate_recipient(offline)
         if args.dry_run:
             ui.warn("dry run: no filesystem, package, config, secret, or systemd changes were made"); ui.action("re-run without --dry-run after verifying the selected dedicated device"); return 0
-        _warn_host_maintenance(ui)
-        identity = storage.provision(selected.device, selection=selected, acknowledge_existing=args.accept_existing_filesystem, acknowledge_format=args.confirm_format, interactive=not args.auto and sys.stdin.isatty())
-        ui.ok(f"dedicated storage proven: UUID={identity.uuid} {identity.fs_type} transport={identity.transport} at {identity.mount}")
-        _install_dependencies(host, ui); ui.header("Immutable application install")
-        release = _install_release(Path(__file__).resolve().parents[1], use_latest=args.use_latest); ui.ok(f"installed exact immutable release at {release}")
-        storage.finalize_docker_guard(identity)
-        operational = _ensure_age_identity(); _ensure_config(domain, email, offline); _ensure_secret_start(operational, offline)
-        _record_credentials_established(); storage.verify()
+        # Serialize custody preflight, provisioning, install and publication
+        # with the existing appliance lock. The installer already acquires this
+        # same lock; its nested acquisition is deliberately allowed in-process.
+        with cli.mutation_lock(SETUP_LOCK_PATH, allow_nested=True):
+            if generate:
+                ui.header("Offline recovery custody")
+                ui.info("ensuring Age recovery tooling is available before generating custody material")
+            ensure_recovery_custody_tooling(host.architecture)
+            if generate:
+                assert offline_recipient_factory is not None
+                offline = offline_recipient_factory()
+            secret_owner.validate_recipient_with_tool(offline)
+            _preflight_credentials(domain, email, offline)
+            _warn_host_maintenance(ui)
+            identity = storage.provision(selected.device, selection=selected, acknowledge_existing=args.accept_existing_filesystem, acknowledge_format=args.confirm_format, interactive=not args.auto and sys.stdin.isatty())
+            ui.ok(f"dedicated storage proven: UUID={identity.uuid} {identity.fs_type} transport={identity.transport} at {identity.mount}")
+            _install_dependencies(host, ui); ui.header("Immutable application install")
+            release = _install_release(Path(__file__).resolve().parents[1], use_latest=args.use_latest); ui.ok(f"installed exact immutable release at {release}")
+            storage.finalize_docker_guard(identity)
+            operational = _ensure_age_identity(); _ensure_config(domain, email, offline); _ensure_secret_start(operational, offline)
+            _record_credentials_established(); storage.verify()
         ui.ok("operational Age identity, validated operator config, and decryptable encrypted-secrets starting point are present")
         if not defer_next_actions:
             ui.header("Next actions")
@@ -710,6 +721,7 @@ def main(
         UpdateError,
         OSError,
         ValueError,
+        RuntimeError,
     ) as exc:
         ui.fail(str(exc)); ui.action("correct the failed step above and re-run the same setup command; completed safe steps are idempotent"); return 1
 

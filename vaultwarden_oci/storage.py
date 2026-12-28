@@ -460,6 +460,16 @@ def _proven_prior_setup(identity: StorageIdentity) -> bool:
     return _same_identity(identity, expected) and _same_identity(identity, marker)
 
 
+def _require_empty_unmounted_state() -> None:
+    """Never conceal root-filesystem state, including after an operator prompt."""
+    if STATE_ROOT.is_symlink():
+        raise StorageError("dedicated state mountpoint must not be a symlink")
+    if STATE_ROOT.is_mount():
+        raise StorageError("dedicated state mounted unexpectedly; review storage before provisioning")
+    if STATE_ROOT.exists() and (not STATE_ROOT.is_dir() or any(STATE_ROOT.iterdir())):
+        raise StorageError("unmounted state directory is not empty or is unsafe; do not hide root-filesystem data")
+
+
 def provision(device: str, *, acknowledge_existing: bool = False, acknowledge_format: bool = False,
               interactive: bool = False, selection: StorageSelection | None = None,
               runner: Runner = run) -> StorageIdentity:
@@ -475,8 +485,8 @@ def provision(device: str, *, acknowledge_existing: bool = False, acknowledge_fo
     if STATE_ROOT.is_symlink():
         raise StorageError("dedicated state mountpoint must not be a symlink")
     mounted = _identity_from_mount(runner=runner) if STATE_ROOT.is_mount() else None
-    if not mounted and STATE_ROOT.exists() and (STATE_ROOT.is_symlink() or not STATE_ROOT.is_dir() or any(STATE_ROOT.iterdir())):
-        raise StorageError("unmounted state directory is not empty or is unsafe; do not hide root-filesystem data")
+    if not mounted:
+        _require_empty_unmounted_state()
     fs_type = _blkid(resolved, "TYPE", runner=runner)
     if fs_type:
         if fs_type not in _ALLOWED_FS:
@@ -519,6 +529,7 @@ def provision(device: str, *, acknowledge_existing: bool = False, acknowledge_fo
             _require_persistent_iscsi(session, runner=runner)
         if _blkid(resolved, "TYPE", runner=runner) or _signature_types(resolved, runner=runner):
             raise StorageError("selected device signatures changed during confirmation; refusing formatting")
+        _require_empty_unmounted_state()
         if not runner(["mkfs.ext4", "-L", "vwoci-data", resolved]).ok:
             raise StorageError("mkfs.ext4 failed")
         if not runner(["udevadm", "settle", "--timeout=10"]).ok:
@@ -536,6 +547,7 @@ def provision(device: str, *, acknowledge_existing: bool = False, acknowledge_fo
                 or _blkid(resolved, "UUID", runner=runner) != selected.uuid):
             raise StorageError("selected filesystem identity changed before mounting")
         _unique_uuid(resolved, selected.uuid, runner=runner)
+        _require_empty_unmounted_state()
         if not runner(["mount", "-o", "rw", resolved, str(STATE_ROOT)]).ok:
             raise StorageError("failed to mount selected filesystem; check authorized storage connectivity")
     actual = _identity_from_mount(runner=runner)

@@ -5,10 +5,11 @@
 Prepare the first public stable release (0.1.0). The current line is
 `release/0.1.0-psm` (Ubuntu 26.04 only, hybrid Age/SOPS, paravirtualized or
 single-path iSCSI storage, hybrid-capable origin TLS and unified diagnostics).
-An independent review held it; the PSM-04R corrections and their CI state are
-in [PSM-STATUS](development/modernization/PSM-STATUS.md#psm-04r-corrective-cycle).
-Next: delta re-review, then the separately authorized
-[native ARM64 stage](development/modernization/PSM-NATIVE-ARM64-ACCEPTANCE.md).
+Read the authoritative [PSM-STATUS](development/modernization/PSM-STATUS.md)
+and [PSM-04F integrated review](development/modernization/PSM-04F-REVIEW.md).
+Verify the exact remote checkpoint and required CI jobs before the separately
+authorized [native ARM64 stage](development/modernization/PSM-NATIVE-ARM64-ACCEPTANCE.md).
+Native instruments are prepared only; they must not be executed on protected hosts.
 PSM-05 release reconciliation has not started.
 
 Earlier history: the software refinement

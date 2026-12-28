@@ -46,7 +46,7 @@ Retrieve the archive independently through your provider or trusted workstation;
 2. On the trusted **off-host workstation** holding the existing identity, derive its public recipient:
 
 ```bash
-age-keygen -y /secure/offline-age-key.txt
+./age/age-keygen -y /secure/offline-age-key.txt
 ```
 
 Use the reviewed Age 1.4.0 tool on the trusted workstation ([obtain and verify it](02-INSTALLATION.md#create-an-offline-recovery-identity)). Replace the path and copy only the full public recipient beginning with `age1pq1`. Keep the matching private identity off-host; do not generate a replacement or paste a private key into setup. A classical `age1` recipient is not supported by this candidate.

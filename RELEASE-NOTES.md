@@ -9,6 +9,9 @@ commit and exact uploaded source artifact.
 
 - Fresh installation on Ubuntu 26.04 LTS, ARM64 or AMD64, with a
   dedicated ext4/xfs data filesystem and exact component/image pins.
+  Paravirtualized block attachment is recommended on OCI; a standard Linux
+  single-path iSCSI attachment is also supported. Ubuntu manages connectivity;
+  the appliance verifies filesystem UUID, marker, mount and safe lifecycle.
 - Vaultwarden, Caddy HTTPS and Cloudflare-only origin protection, CrowdSec,
   authenticated SMTP, explicit administration and guided operational workflows.
 - Encrypted Age/SOPS custody, local and optional offsite recovery points,
@@ -17,8 +20,15 @@ commit and exact uploaded source artifact.
   controllers may offer a stable version without understanding its policy;
   candidate preparation and activation refuse such updates. This is not
   retroactive authentication. Use fresh installation and verified recovery.
-- Strict canonical hybrid Age ML-KEM-768 + X25519 public recipient validation precedes destructive
-  provisioning. Encoding checks do not prove possession of private custody.
+- Native Age 1.4.0 hybrid ML-KEM-768 + X25519 and SOPS 3.13.3 use pinned
+  upstream tools. Strict public recipient validation precedes provisioning.
+  Operational and offline recovery identities are distinct; encoding checks
+  do not prove possession of independent private custody.
+- Exact custom Caddy supports hybrid TLS 1.3, classical TLS 1.3 and applicable
+  TLS 1.2 fallback. Capability is not evidence of Cloudflare origin hybrid
+  negotiation, visitor behavior or post-quantum certificate authentication.
+  Cloudflare Full (strict) and origin restrictions remain mandatory; native
+  OpenSSH retains Ubuntu policy and compatible fallback.
 
 ## Operator diagnostics
 
@@ -46,11 +56,19 @@ view is available in Configuration and Backup and disaster recovery.
 Vaultwarden 1.38.0 and Caddy 2.11.9 use exact reviewed image, Go module
 and Alpine runtime package pins. Host maintenance permits new dependencies
 but forbids removals, with a recovery safeguard and a separate reboot decision.
-Corrective development and native ARM64 qualification passed within their
-recorded scope. The exact corrective source passed 1,097 regression tests
-and ten hosted CI jobs; both corrected Caddy architecture scans reported
-zero findings at the time of scanning. This does not imply that Vaultwarden
-or the host is vulnerability-free.
+Historical pre-modernization corrective development and native ARM64
+qualification passed within their recorded scope (1,097 tests and ten hosted
+CI jobs). Both corrected Caddy architecture scans reported zero findings at
+that historical scan time; this does not imply vulnerability-free software.
+
+For the modernization line, the PSM-04R implementation and its documentation
+closure passed 1,205 regression tests without skips and 12 required CI jobs
+per exact checkpoint. See [current PSM status](development/modernization/PSM-STATUS.md)
+for the PSM-04F delta and final-candidate gate, and the
+[integrated review](development/modernization/PSM-04F-REVIEW.md). Prior CI
+cannot qualify changes made after that checkpoint. Native ARM64 acceptance
+of this integrated candidate is NOT RUN; AMD64 build and CI are maintained
+but real-host AMD64 acceptance is not established.
 
 See the [final readiness disposition](development/reports/RELEASE-REFINEMENT.md#j2c--j2d-final-readiness-disposition-2026-12-26)
 for historical scope and the [focused publication-risk review](development/reports/PUBLICATION-RISK-REVIEW.md)
@@ -76,8 +94,9 @@ explicit acceptance of the documented residual risks.
   at review time. Some fixes exist in newer Debian branches; this is not a
   claim of remote exploitability or absence of upstream fixes. Maintainers
   monitor supported image fixes; release risk acceptance remains separate.
-- Ubuntu 26.04 ARM64 has scoped native qualification; Ubuntu 26.04 AMD64
-  real-host acceptance was not performed.
+- Earlier Ubuntu 26.04 ARM64 native results are historical and scoped. Exact
+  modernization native acceptance is still required for both attachment paths.
+  Real-host Ubuntu 26.04 AMD64 acceptance was not performed.
 - Cloudflare account resource coexistence is not established. Verify the
   actual deployment's HTTPS, origin denial, private SSH, Worker Fail Open,
   recovery custody and restore drill. Worker boot activation is opt-in.

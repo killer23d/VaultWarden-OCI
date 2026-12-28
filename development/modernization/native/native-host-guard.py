@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Read-only disposable host guard, sent over the explicitly pinned SSH session."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import runpy
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+
+def check(ok, label):
+    if not ok:
+        raise RuntimeError(label)
+
+
+def main():
+    os.umask(0o077)
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--host-json", required=True)
+    p.add_argument("--candidate", required=True)
+    p.add_argument("--tree", required=True)
+    p.add_argument("--console-sha256", required=True)
+    p.add_argument("--mode", choices=("blank", "existing", "installed"), required=True)
+    p.add_argument("--uuid")
+    args = p.parse_args()
+    try:
+        host = json.loads(args.host_json)
+        source = Path(host["source"])
+        companion = source / "tests/host-acceptance/dashboard-console.py"
+        check(not companion.is_symlink() and hashlib.sha256(companion.read_bytes()).hexdigest() == args.console_sha256,
+              "companion source checksum mismatch")
+        console = runpy.run_path(str(companion))
+        account = console["native_host"](host["hostname"])
+        console["verified_source"](source, args.candidate, account)
+        tree = console["read_command"](["/usr/sbin/runuser", "-u", account.pw_name, "--", "/usr/bin/git", "-C", str(source), "rev-parse", "HEAD^{tree}"])
+        check(tree.returncode == 0 and tree.stdout.strip() == args.tree, "source tree mismatch")
+        check(Path("/etc/machine-id").read_text().strip() == host["machine_id"], "machine identity mismatch")
+        request = urllib.request.Request("http://169.254.169.254/opc/v2/instance/", headers={"Authorization": "Bearer Oracle"})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=5) as response:
+            check(json.loads(response.read(1048576)).get("id") == host["instance_id"], "OCI instance identity mismatch")
+        sys.path.insert(0, str(source))
+        from vaultwarden_oci import install, storage, update_versions
+        check(storage._real_device(host["boot_device"]) in storage.device_family(storage.root_source()), "approved boot block lineage differs")
+        selection = storage.preflight(host["data_device"])
+        check(selection.transport == host["transport"], "storage transport mismatch")
+        if args.mode in {"blank", "existing"}:
+            check(not storage.STATE_ROOT.is_mount() and not storage.HOST_IDENTITY_FILE.exists(), "state is not a fresh host")
+            if args.mode == "blank":
+                check(not args.uuid and not storage._blkid(selection.resolved, "TYPE", runner=storage.run) and not storage._signature_types(selection.resolved, runner=storage.run), "approved volume is not proven blank")
+            else:
+                check(args.uuid and storage._blkid(selection.resolved, "UUID", runner=storage.run) == args.uuid and storage._blkid(selection.resolved, "TYPE", runner=storage.run) in {"ext4", "xfs"}, "approved existing filesystem identity differs")
+            for path in (Path("/etc/vaultwarden-oci"), Path("/opt/vaultwarden-oci")):
+                check(not path.exists() and not path.is_symlink(), "appliance already exists")
+        else:
+            check(args.uuid, "recorded installed filesystem UUID is required")
+            identity = storage.verify()
+            check(identity.uuid == args.uuid and identity.source == selection.resolved and identity.transport == selection.transport,
+                  "installed data identity differs")
+            installed, kind, _ = console["verify_installation"](source, install, update_versions)
+            check(installed.is_dir() and kind == "exact_source_manifest", "installed manifest differs from exact reviewed source")
+        print(json.dumps({"verdict": "PASS_SCOPED", "mode": args.mode, "candidate": args.candidate,
+                          "tree": args.tree, "transport": selection.transport, "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+                          "volume_identity": "verified Linux block lineage; OCI volume resource IDs require separate console readback",
+                          "host_identity": "approved hostname, machine ID, instance ID, OS, ARM64 and SSH pin"}, sort_keys=True))
+        return 0
+    except (OSError, ValueError, RuntimeError, KeyError, ImportError, subprocess.SubprocessError) as error:
+        print(json.dumps({"verdict": "HOLD", "reason": type(error).__name__}))
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

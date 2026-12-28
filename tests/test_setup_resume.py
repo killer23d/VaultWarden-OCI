@@ -35,13 +35,15 @@ class SetupResumeTests(unittest.TestCase):
         self.key = self.etc / "age-key.txt"
         self.encrypted = self.etc / "secrets.sops.yaml"
         self.marker = self.etc / "credentials-established"
+        self.lock = Path(directory.name) / "locks" / "mutation.lock"
         self.fail_at: str | None = None
         uid = os.geteuid()
         host = SimpleNamespace(distro="ubuntu", version="26.04", codename="resolute", architecture="arm64")
         for target, name, value in (
             (setup, "CONFIG", self.config), (setup, "AGE_KEY", self.key),
             (setup, "ENCRYPTED", self.encrypted), (setup, "CREDENTIALS_ESTABLISHED", self.marker),
-            (setup, "CUSTODY_UID", uid), (setup_frontend, "SENSITIVE_RUN", self.run_dir),
+            (setup, "CUSTODY_UID", uid), (setup, "SETUP_LOCK_PATH", self.lock),
+            (setup_frontend, "SENSITIVE_RUN", self.run_dir),
         ):
             patcher = mock.patch.object(target, name, value)
             patcher.start()
@@ -100,6 +102,11 @@ class SetupResumeTests(unittest.TestCase):
 
     def _install_release(self, _source, *, use_latest):
         del use_latest
+        # The real installer takes the same lock within setup's transaction.
+        with setup.cli.mutation_lock(self.lock):
+            return self._install_release_locked()
+
+    def _install_release_locked(self):
         if self.fail_at == "release-preinstall":
             raise Interrupted("interrupted before release install")
         self.etc.mkdir(exist_ok=True)
@@ -238,6 +245,50 @@ class SetupResumeTests(unittest.TestCase):
                     self.provision.assert_not_called()
                     for child in self.etc.iterdir():
                         child.rmdir() if child.is_dir() and not child.is_symlink() else child.unlink()
+
+    def test_complete_credentials_with_missing_or_changed_config_refuse_before_storage(self):
+        desired = setup._config_text("vault.example.net", "admin@example.net", OFFLINE)
+        for config in (None, "", install.CONFIG_TEMPLATE,
+                       desired.replace("signups_allowed = false", "signups_allowed = true")):
+            with self.subTest(config=config):
+                self._seed(self.key, IDENTITY)
+                self._seed(self.encrypted, f"sops {OPERATIONAL} {OFFLINE}\n")
+                self._seed(self.marker, "established")
+                if config is not None:
+                    self._seed(self.config, config)
+                before = self._snapshot()
+                code, output = self._main()
+                self.assertEqual(code, 1, output)
+                self.provision.assert_not_called()
+                self.assertEqual(self._snapshot(), before)
+                for path in self.etc.iterdir():
+                    path.unlink()
+
+    def test_unsafe_config_mode_refuses_before_storage(self):
+        self._seed(self.config, install.CONFIG_TEMPLATE)
+        self.config.chmod(0o644)
+        before = self._snapshot()
+        code, output = self._main()
+        self.assertEqual(code, 1, output)
+        self.assertIn("mode 0600", output)
+        self.provision.assert_not_called()
+        self.assertEqual(self._snapshot(), before)
+
+    def test_modified_install_template_is_not_a_factory_placeholder(self):
+        self._seed(self.config, install.CONFIG_TEMPLATE.replace("port = 587", "port = 465"))
+        before = self._snapshot()
+        code, output = self._main()
+        self.assertEqual(code, 1, output)
+        self.provision.assert_not_called()
+        self.assertEqual(self._snapshot(), before)
+
+    def test_existing_mutation_lock_refuses_setup_before_provisioning(self):
+        with setup.cli.mutation_lock(self.lock):
+            code, output = self._main()
+        self.assertEqual(code, 1, output)
+        self.assertIn("mutation", output)
+        self.provision.assert_not_called()
+        self.assertFalse(self.etc.exists())
 
     def test_frontend_generates_custody_only_while_first_run_is_unbound(self):
         setup_frontend._require_new_custody()

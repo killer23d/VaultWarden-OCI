@@ -247,13 +247,14 @@ def _platform_and_storage_results(payload: dict[str, object]) -> list[Diagnostic
     storage = _object(payload.get("storage"))
     state = storage.get("state")
     transport = storage.get("transport")
+    valid_transport = isinstance(transport, str) and transport in {"local", "iscsi"}
     transport_detail = {
         "local": " Linux reports a non-iSCSI block device.",
         "iscsi": " The device is backed by a logged-in Linux iSCSI session; this is current evidence, not a reboot test.",
     }.get(transport, "") if isinstance(transport, str) else ""
-    if state == "ok":
+    if state == "ok" and valid_transport:
         status, observed = "PASS", "The dedicated state filesystem is mounted and verified." + transport_detail
-    elif state == "warning":
+    elif state == "warning" and valid_transport:
         percent = storage.get("used_percent")
         detail = f" It is {percent}% full." if type(percent) in {int, float} else ""
         status, observed = "WARN", "The dedicated state filesystem is verified but has a capacity warning." + detail + transport_detail
@@ -272,7 +273,7 @@ def _platform_and_storage_results(payload: dict[str, object]) -> list[Diagnostic
             "Check the expected volume, Ubuntu session (if iSCSI), and UUID mount. Follow the storage guidance; do not initialize replacement state or bypass mount guards.",
         )
     ]
-    if state in {"ok", "warning"} and transport in {"local", "iscsi"}:
+    if (state == "ok" or state == "warning") and valid_transport:
         attachment_status = "PASS"
         attachment_observed = (
             "The verified data mount is a directly attached Linux block device."

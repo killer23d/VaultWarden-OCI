@@ -143,7 +143,7 @@ it, then export the kit (choose EXPORT):
 
 ```bash
 sudo ls -d /run/vaultwarden-oci/setup-offline-recovery-*
-sudo age-keygen -y /run/vaultwarden-oci/YOUR_WORKSPACE/offline-age-identity.txt
+sudo /usr/local/bin/age-keygen -y /run/vaultwarden-oci/YOUR_WORKSPACE/offline-age-identity.txt
 sudo ./setup.sh install --offline-recipient YOUR_PUBLIC_AGE_RECIPIENT
 sudo vwctl guide setup
 ```
@@ -162,7 +162,9 @@ sudo stat -c %s /etc/vaultwarden-oci/secrets.sops.yaml
 - Otherwise stop and follow [disaster recovery](06-DISASTER-RECOVERY.md).
 
 If setup reports that credentials were already established but a file is
-missing or empty, it will not regenerate them. Do not delete
+missing or empty, or that the saved configuration differs from your setup
+inputs, it refuses before changing storage. Preserve the existing files.
+Use the original site values and configuration; do not reset them to a template. Do not delete
 `/etc/vaultwarden-oci/credentials-established`; follow
 [disaster recovery](06-DISASTER-RECOVERY.md) with your recovery kit or
 `.vwrec` recovery point.

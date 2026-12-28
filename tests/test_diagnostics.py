@@ -129,6 +129,23 @@ class DiagnosticCollectionTests(unittest.TestCase):
             self.assertIn(report["overall"], {"WARN", "UNKNOWN"})
             self.assertTrue(any(row["status"] == "UNKNOWN" for row in report["results"]))
 
+    def test_malformed_storage_state_or_transport_does_not_crash_or_pass(self) -> None:
+        for storage in (
+            {"state": ["ok"], "transport": "local"},
+            {"state": {}, "transport": "iscsi"},
+            {"state": "ok", "transport": ["local"]},
+            {"state": "warning", "transport": {}},
+            {"state": "ok"},
+        ):
+            with self.subTest(storage=storage):
+                payload = status_fixture()
+                payload["storage"] = storage
+                report = self.collect_quick(payload)
+                rows = {row["result_id"]: row for row in report["results"]}
+                self.assertEqual(rows["storage.attachment"]["status"], "UNKNOWN")
+                self.assertEqual(rows["storage.dedicated"]["status"], "UNKNOWN")
+                self.assertNotEqual(report["overall"], "PASS")
+
     def test_additional_structured_fields_and_unknown_optional_values_are_safe(self) -> None:
         payload = status_fixture()
         payload["future_extension"] = {"new": "value"}
