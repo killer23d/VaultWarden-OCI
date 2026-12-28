@@ -319,6 +319,27 @@ class DashboardInteractionTests(unittest.TestCase):
         handler.assert_not_called()
         self.assertIn("invalid", output.getvalue().lower())
 
+    def test_results_cancellations_and_warnings_survive_menu_redraw(self) -> None:
+        clear = "\033[2J\033[H"
+        for menu, inputs, evidence in (
+            (dashboard.diagnostics_menu, ["g", "b"], ["TROUBLESHOOTING INSTRUCTIONS"]),
+            (dashboard.security_menu, ["4", "", "bogus", "b"], ["CANCELLED", "invalid selection"]),
+        ):
+            output = Terminal()
+            with self.subTest(menu=menu.__name__):
+                with mock.patch.dict(os.environ, {"TERM": "xterm"}), \
+                     mock.patch.object(dashboard, "_ensure_selected"), \
+                     mock.patch.object(dashboard, "guide",
+                                       side_effect=lambda *_a, **_k: print("TROUBLESHOOTING INSTRUCTIONS")), \
+                     mock.patch("builtins.input", side_effect=inputs), redirect_stdout(output):
+                    os.environ.pop("NO_COLOR", None)
+                    menu()
+                text = output.getvalue()
+                self.assertTrue(text.startswith(clear), "menu entry still clears once")
+                self.assertEqual(text.count(clear), 1, "redraw must not erase prior output")
+                for message in evidence:
+                    self.assertIn(message, text)
+
     def test_direct_guide_refuses_nonterminal_before_dispatch(self) -> None:
         output = io.StringIO()
         with mock.patch.object(dashboard.os, "geteuid", return_value=0), \

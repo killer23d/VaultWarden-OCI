@@ -471,8 +471,10 @@ def _menu_selection(
     options: Sequence[tuple[str, str]],
     *,
     return_label: str = "Back",
+    clear: bool = True,
 ) -> str | None:
-    _clear()
+    if clear:
+        _clear()
     while True:
         _ensure_selected()
         print(STYLE.header(f" {title} "))
@@ -496,10 +498,13 @@ def _menu_selection(
 
 
 def _menu(title: str, options: Sequence[tuple[str, str]], handler: Callable[[str], None]) -> None:
+    # Clear only on entry so action results, warnings and cancellations stay visible.
+    clear = True
     while True:
-        choice = _menu_selection(title, options)
+        choice = _menu_selection(title, options, clear=clear)
         if choice is None:
             return
+        clear = False
         handler(choice)
 
 
