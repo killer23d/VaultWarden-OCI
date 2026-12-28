@@ -89,6 +89,7 @@ func main() {
   panic("unsupported probe mode")
  }
  var raw net.Conn
+ var err error
  deadline := time.Now().Add(10*time.Second)
  for {
   raw, err = net.DialTimeout("tcp", address, time.Second)
@@ -120,7 +121,7 @@ func main() {
             "docker", "run", "-d", "--name", name, "--network", network,
             "-v", f"{caddyfile}:/etc/caddy/tls-Caddyfile:ro",
             "--entrypoint", "caddy", image,
-            "run", "--config", "/etc/caddy/tls-Caddyfile",
+            "run", "--config", "/etc/caddy/tls-Caddyfile", "--adapter", "caddyfile",
         ])
         builder = update_versions.resolve_pinned(ROOT).caddy_builder_image.reference
         address = f"{name}:{port}"
@@ -145,6 +146,14 @@ func main() {
         assert "CURVE=X25519MLKEM768" not in evidence["classical"]
         assert "VERSION=TLS 1.2" in evidence["tls12"]
         print("PASS: exact custom Caddy negotiated X25519MLKEM768 and retained classical TLS 1.3/TLS 1.2 compatibility")
+    except (AssertionError, SystemExit) as exc:
+        logs = subprocess.run(
+            ["docker", "logs", "--tail", "200", name],
+            check=False, text=True, capture_output=True,
+        )
+        raise SystemExit(
+            f"TLS qualification failed: {exc}\n--- Caddy container logs ---\n{logs.stdout}{logs.stderr}"
+        ) from exc
     finally:
         subprocess.run(
             ["docker", "rm", "-f", name],
