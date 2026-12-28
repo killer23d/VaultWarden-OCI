@@ -4,8 +4,9 @@
 
 **PSM-01 PASS_SCOPED; PSM-02 PASS; PSM-03 PASS_SCOPED (AUTOMATED QUALIFICATION;
 NATIVE OCI NOT RUN); PSM-04 reviewed HOLD; [PSM-04R](#psm-04r-corrective-cycle)
-CORRECTIONS COMPLETE, EXACT-CANDIDATE CI HOLD (awaiting workflow approval);
-EXTERNAL AND NATIVE QUALIFICATION NOT RUN; PSM RELEASE INTEGRATION HOLD.**
+PASS (CORRECTIVE DEVELOPMENT AND EXACT-CANDIDATE CI); INDEPENDENT DELTA
+RE-REVIEW PENDING; EXTERNAL AND NATIVE QUALIFICATION NOT RUN;
+PSM RELEASE INTEGRATION HOLD.**
 
 PSM-01 prepared the v0.1.0 source candidate for Post-Quantum and Storage
 Modernization. It is not publication qualification and does not authorize
@@ -544,8 +545,66 @@ private keys or tokens.
   successful setup rerun.
 - There is no offline-recipient rotation command. A lost, never-exported
   identity is handled by the procedure in the installation runbook.
-- Exact-candidate GitHub Actions: HOLD until the maintainer approves the run.
+- Exact-candidate GitHub Actions: PASS; see the qualification record below.
 - Cloudflare, OpenSSH, native ARM64 OCI (paravirtualized and iSCSI), populated
   restore and independent off-host decryption: NOT RUN. See
   [the next native stage](PSM-NATIVE-ARM64-ACCEPTANCE.md).
 - No merge, tag, release, protected-host or provider change was made.
+
+### Exact-candidate CI qualification and corrective closure
+
+The final corrective candidate `c0a651aa46ccedba32b6c9f3a9365981314a193f`
+includes all five corrections and the documentation, acceptance plan and
+repository map updates. Its initial workflow attempt was `action_required`
+with zero executed jobs. After maintainer approval, [CI run 52204736528,
+attempt 2](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52204736528)
+completed **SUCCESS: 12/12 required jobs passed** at that exact SHA.
+
+| Gate | Result | Job ID |
+| --- | --- | --- |
+| Quality-unit, including release-neutral audit and source artifact rehearsal | PASS | 161439951219 |
+| Ubuntu 26.04 AMD64 compatibility | PASS | 161439951221 |
+| Ubuntu 26.04 ARM64 compatibility | PASS | 161439950867 |
+| AMD64 Caddy configuration, TLS and linked-module security | PASS | 161439951233 |
+| ARM64 Caddy configuration, TLS and linked-module security | PASS | 161439951167 |
+| AMD64 real Age/SOPS recovery crypto and SOPS provenance | PASS | 161439951350 |
+| ARM64 real Age/SOPS recovery crypto and SOPS provenance | PASS | 161439952120 |
+| ARM64 recovery-kit integration | PASS | 161439951218 |
+| Ubuntu 26.04 security integration | PASS | 161439951159 |
+| CrowdSec package integration | PASS | 161439951391 |
+| Origin packet integration | PASS | 161439951199 |
+| Vaultwarden admin-image integration | PASS | 161439951719 |
+
+The quality-unit and Ubuntu 26.04 AMD64 compatibility logs each report
+**1,205/1,205 tests passed, no skips** (19.350 and 33.314 seconds,
+respectively). The preceding local run's one skip is historical, not a
+skip in these exact-candidate CI runs. Both Caddy jobs report actual
+TLS 1.3 `X25519MLKEM768`, TLS 1.3 `X25519` with the hybrid group disabled,
+and ECDHE AES-GCM TLS 1.2 fallback. Both recovery-crypto jobs report
+successful official SOPS SLSA verification, real Age 1.4/SOPS 3.13.3
+hybrid custody, recovery, verification, rekey and prune acceptance.
+
+The remote candidate was verified to descend from the original independent
+review record by six commits; the CI workflow itself was unchanged.
+Protected development, legacy, main and DXI references were reconciled
+against their previously recorded immutable values; no GitHub releases
+exist. This closure entry records the qualified candidate, not a claim
+that its subsequent documentation-only record was part of that exact run.
+
+**PSM-04R=PASS (corrective development and automated CI scope).**
+The independent reviewer should re-review only the corrective delta from
+`afc728321086f34f045f483427ae826e65d8eab5` through
+`c0a651aa46ccedba32b6c9f3a9365981314a193f`, plus this closure record.
+Check the original five findings, established-versus-interrupted credential
+custody boundary, the current exact CI evidence and the stated limitations.
+Do not repeat the earlier modernization cycle. The original independent
+review remains intact.
+
+Independent delta re-review, native disposable ARM64 OCI qualification
+(including both attachment paths and actual reboot/missing/wrong-volume
+cases), independent off-host decryptability, populated recovery, Cloudflare
+and OpenSSH acceptance are outstanding. Follow
+[the native ARM64 acceptance plan](PSM-NATIVE-ARM64-ACCEPTANCE.md) only
+under separate authorization. PSM-05, merge, tag, publication, and
+production deployment remain HOLD.
+
