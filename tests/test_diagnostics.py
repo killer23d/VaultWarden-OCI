@@ -523,12 +523,27 @@ class DiagnosticCommandTests(unittest.TestCase):
         ):
             self.assertEqual(diagnostics.interactive(), 0)
         command.assert_called_once_with(
-            mode="quick",
+            mode=None,
             subsystem=None,
             machine=False,
             support_bundle=True,
         )
         self.assertIn("sanitized local support archive", output.getvalue())
+
+    def test_interactive_support_reporting_reaches_owner_without_mode(self) -> None:
+        with (
+            mock.patch.object(
+                dashboard,
+                "_menu_selection",
+                side_effect=["s"],
+            ),
+            mock.patch.object(diagnostics.operations, "support_bundle") as bundle,
+            mock.patch.object(diagnostics, "collect") as collect,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(diagnostics.interactive(), 0)
+        bundle.assert_called_once_with()
+        collect.assert_not_called()
 
     def test_interactive_return_requires_no_diagnostic_collection(self) -> None:
         with (

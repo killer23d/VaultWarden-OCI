@@ -1086,7 +1086,7 @@ def interactive() -> int:
             if choice == "s":
                 print("INFO: creates a protected, sanitized local support archive; review it before sharing.")
                 return command(
-                    mode="quick",
+                    mode=None,
                     subsystem=None,
                     machine=False,
                     support_bundle=True,
