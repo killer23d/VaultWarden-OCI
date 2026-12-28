@@ -660,6 +660,27 @@ class DiagnosticCommandTests(unittest.TestCase):
         bundle.assert_called_once_with()
         collect.assert_not_called()
 
+    def test_support_bundle_rejects_explicit_diagnostic_selection(self) -> None:
+        for mode, subsystem in (("complete", None), (None, "website"),
+                                ("complete", "website")):
+            with (
+                self.subTest(mode=mode, subsystem=subsystem),
+                mock.patch.object(diagnostics.operations, "support_bundle") as bundle,
+                mock.patch.object(diagnostics, "collect") as collect,
+                redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(
+                    diagnostics.command(
+                        mode=mode,
+                        subsystem=subsystem,
+                        machine=False,
+                        support_bundle=True,
+                    ),
+                    2,
+                )
+            bundle.assert_not_called()
+            collect.assert_not_called()
+
     def test_report_export_is_protected_redacted_and_refuses_overwrite(self) -> None:
         payload = {
             "overall": "UNKNOWN",

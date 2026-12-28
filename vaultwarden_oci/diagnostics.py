@@ -998,6 +998,13 @@ def command(
     if support_bundle and machine:
         print("FAIL: --support-bundle does not provide JSON output; use vwctl support-bundle.", file=sys.stderr)
         return 2
+    if support_bundle and (mode is not None or subsystem is not None):
+        print(
+            "FAIL: --support-bundle must be used by itself; "
+            "mode and subsystem diagnostics are separate commands.",
+            file=sys.stderr,
+        )
+        return 2
     if support_bundle:
         try:
             operations.support_bundle()
