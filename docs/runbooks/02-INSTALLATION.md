@@ -80,12 +80,92 @@ Setup can finish with the vault stopped. Docker, SOPS, Age and other
 dependencies are managed by setup. Setup uses reviewed Age 1.4.0 hybrid
 recovery tooling; a supplied offline public recipient must begin with
 `age1pq1`. Keep its matching private identity off-host. Classical Age
-recipients are refused before storage provisioning. The separate recovery-kit
+recipients are refused before storage provisioning. To supply your own,
+follow [create an offline recovery identity](#create-an-offline-recovery-identity);
+if setup stops early, follow [resume an interrupted setup](#resume-an-interrupted-setup). The separate recovery-kit
 ZIP remains AES-256 encrypted, with its own interactively entered passphrase.
 Setup installs a verified, project-pinned 7-Zip for recovery kits; no separate
 download or Ubuntu Pro subscription is required. This protects project-managed
 archives and credentials; it does not change Vaultwarden client encryption or
 establish complete end-to-end quantum safety.
+
+### Create an offline recovery identity
+
+Required for headless (`--auto` without a terminal) setup; optional otherwise.
+Do this on a **trusted workstation, not the server**, in a protected folder
+that is not cloud-synced. These commands are verified on Linux with the
+official Age 1.4.0 release. On ARM64 use the `linux-arm64` file name and hash.
+
+```bash
+curl -fLO https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age-v1.4.0-linux-amd64.tar.gz" | sha256sum -c -
+# ARM64 SHA-256: 2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
+```
+
+Continue only if the check prints `OK`. Upstream also publishes
+[Sigsum proofs](https://github.com/FiloSottile/age/blob/v1.4.0/SIGSUM.md)
+for every platform; other operating systems are not verified by this project.
+
+```bash
+tar -xzf age-v1.4.0-linux-amd64.tar.gz
+./age/age-keygen --version
+./age/age-keygen -o offline-age-identity.txt
+./age/age-keygen -y -o offline-age-recipient.txt offline-age-identity.txt
+```
+
+The version must be `v1.4.0`; older distribution packages may not create or
+read hybrid keys. `age-keygen` never overwrites an existing file.
+`offline-age-identity.txt` is **private**: keep it, with a second protected
+copy, off the server. Copy only `offline-age-recipient.txt` (one long public
+`age1pq1...` line) to the server, then run setup from the approved source. Replace
+the placeholders; `--confirm-format` erases the selected blank disk (use
+`--accept-existing-filesystem` instead to adopt an approved ext4/xfs volume):
+
+```bash
+sudo ./setup.sh install --auto --domain YOUR_DOMAIN --url YOUR_HTTPS_URL --email YOUR_EMAIL --data-device YOUR_DATA_DEVICE --confirm-format --offline-recipient "$(cat offline-age-recipient.txt)"
+```
+
+To use a recovery kit, open the AES-256 ZIP on a trusted machine with a tool
+such as 7-Zip. `./age/age-keygen -y offline-recovery-identity.txt` must print
+the recipient named in the kit's README. Delete extracted private files
+afterwards.
+
+### Resume an interrupted setup
+
+If setup stops part way (lost SSH session, error, Ctrl+C), fix the reported
+cause and rerun from the same approved source with the same site values. Do
+not delete credential files or reformat. Empty placeholder files are expected.
+
+If setup generated the offline identity, the failure message names a
+`/run/vaultwarden-oci/setup-offline-recovery-...` directory. It **does not
+survive a reboot**. Before rebooting, print its public recipient, rerun with
+it, then export the kit (choose EXPORT):
+
+```bash
+sudo ls -d /run/vaultwarden-oci/setup-offline-recovery-*
+sudo age-keygen -y /run/vaultwarden-oci/YOUR_WORKSPACE/offline-age-identity.txt
+sudo ./setup.sh install --offline-recipient YOUR_PUBLIC_AGE_RECIPIENT
+sudo vwctl guide setup
+```
+
+If that private identity is already lost, check the size of the secrets file:
+
+```bash
+sudo stat -c %s /etc/vaultwarden-oci/secrets.sops.yaml
+```
+
+- `0` or missing, and the appliance never started: move
+  `/etc/vaultwarden-oci/config.toml` aside, then rerun with your own
+  [offline recipient](#create-an-offline-recovery-identity).
+- Larger than `0` and the appliance has never stored data: rebuild the server
+  and reinstall with a new identity.
+- Otherwise stop and follow [disaster recovery](06-DISASTER-RECOVERY.md).
+
+If setup reports that credentials were already established but a file is
+missing or empty, it will not regenerate them. Do not delete
+`/etc/vaultwarden-oci/credentials-established`; follow
+[disaster recovery](06-DISASTER-RECOVERY.md) with your recovery kit or
+`.vwrec` recovery point.
 
 ## 4. Continue guided first start
 

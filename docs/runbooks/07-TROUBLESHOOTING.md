@@ -126,7 +126,7 @@ root filesystem as temporary application storage.
 
 ### Configuration and custody
 
-If config or secrets validation fails, use the validated editors; preserve the original encrypted file and matching custody. If setup stops during recovery handoff, secure the retained private identity before reboot and resume with it.
+If config or secrets validation fails, use the validated editors; preserve the original encrypted file and matching custody. If setup stops during recovery handoff, secure the retained private identity before reboot and [resume the interrupted setup](02-INSTALLATION.md#resume-an-interrupted-setup).
 
 If another mutation owns the lock, wait for it to finish, review state and retry only if no partial operation remains. Do not kill the owner or delete the lock. If an ordinary restore is interrupted, see [restore reconciliation](06-DISASTER-RECOVERY.md#5-interrupted-ordinary-restore).
 

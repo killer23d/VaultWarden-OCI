@@ -22,6 +22,7 @@ The following advanced reference includes additional implementation paths.
 | Operator config | `/etc/vaultwarden-oci/config.toml` |
 | Encrypted secret authority | `/etc/vaultwarden-oci/secrets.sops.yaml` |
 | Operational Age private identity | `/etc/vaultwarden-oci/age-key.txt` (root-only) |
+| First-run credential marker (never delete) | `/etc/vaultwarden-oci/credentials-established` |
 | Expected storage identity | `/etc/vaultwarden-oci/storage-identity.json` |
 | Dedicated persistent data mount | `/var/lib/vaultwarden-oci` |
 | Historical Vaultwarden Admin config during bounded reconciliation | `/var/lib/vaultwarden-oci/data/config.json` |

@@ -1019,6 +1019,8 @@ def _kit_readme(config: runtime.RuntimeConfig) -> str:
         "- credentials.txt: all current top-level SOPS-managed credential values\n"
         "- operational-age-identity.txt: server operational Age private identity\n"
         "- offline-recovery-identity.txt: matching off-host recovery Age private identity\n\n"
+        "Both Age identities are hybrid ML-KEM-768 + X25519 keys. Using them requires\n"
+        "Age 1.4.0 or a later hybrid-capable release; older packages cannot read them.\n\n"
         "Store this encrypted ZIP away from the server. Store its ZIP passphrase separately.\n"
     )
 

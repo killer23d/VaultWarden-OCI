@@ -173,6 +173,14 @@ class AdministratorDocumentationTests(unittest.TestCase):
                     if anchor and resolved.suffix == ".md":
                         self.assertIn(anchor, anchors(resolved))
 
+    def test_offline_identity_instructions_match_pinned_age_tooling(self) -> None:
+        manual = (ROOT / "docs/runbooks/02-INSTALLATION.md").read_text(encoding="utf-8")
+        for arch in ("amd64", "arm64"):
+            self.assertIn(setup.AGE_ASSETS[arch]["archive"], manual)
+        self.assertIn(setup.AGE_URL.format(version=setup.AGE_VERSION, arch="amd64"), manual)
+        config = mock.Mock(domain="vault.example.com", offline_recovery_recipient=FIXTURE_OFFLINE)
+        self.assertIn(f"Age {setup.AGE_VERSION} or a later hybrid-capable release", recovery_ux._kit_readme(config))
+
     def test_reference_vaultwarden_catalog_defaults_and_ranges(self) -> None:
         manual = active_manual("docs/reference/CONFIGURATION.md")
         for setting in operator_settings.VAULTWARDEN_SETTINGS:

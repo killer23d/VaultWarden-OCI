@@ -127,7 +127,7 @@ for safe sharing.
 
 ## Advanced installer options
 
-The recommended source-checkout command is `sudo ./setup.sh install`. Interactive setup prompts for missing site values. Explicit options include --domain, --url, --email, --data-device, --offline-recipient, --confirm-format (blank disk) or --accept-existing-filesystem (approved ext4/xfs), --auto and --dry-run. Headless --auto needs the existing canonical public recipient and mandatory site inputs. Terminal --auto still requires recovery custody interaction if no recipient is supplied. --use-latest is a separate developer override, not recommended for stable deployment. Never assume dry run validates possession of the offline private key.
+The recommended source-checkout command is `sudo ./setup.sh install`. Interactive setup prompts for missing site values. Explicit options include --domain, --url, --email, --data-device, --offline-recipient, --confirm-format (blank disk) or --accept-existing-filesystem (approved ext4/xfs), --auto and --dry-run. Headless --auto needs the existing canonical public recipient ([how to create one](../runbooks/02-INSTALLATION.md#create-an-offline-recovery-identity)), --data-device, a storage consent flag and mandatory site inputs. Terminal --auto still requires recovery custody interaction if no recipient is supplied. --use-latest is a separate developer override, not recommended for stable deployment. Never assume dry run validates possession of the offline private key.
 
 ## Other explicit interfaces for an experienced administrator
 
