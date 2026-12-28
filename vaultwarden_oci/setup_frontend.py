@@ -110,14 +110,11 @@ def _collect_site_args(args: Sequence[str]) -> list[str]:
 
 def _require_new_custody() -> None:
     """Never generate another offline identity over existing or uncertain custody."""
-    for path in (setup.CONFIG, setup.ENCRYPTED):
-        try:
-            path.lstat()
-        except FileNotFoundError:
-            continue
+    if not setup.first_run_custody_unbound():
         raise SetupFrontendError(
-            "existing configuration or encrypted secrets found; do not generate a replacement offline identity. "
-            "Continue with the existing recovery identity/recipient and the documented recovery-kit handoff."
+            "existing configuration, encrypted secrets or established credentials found; do not generate a replacement "
+            "offline identity. Rerun with --offline-recipient set to the public recipient of your existing identity "
+            "(installation guide: resume an interrupted setup)."
         )
     try:
         info = SENSITIVE_RUN.lstat()
@@ -126,11 +123,13 @@ def _require_new_custody() -> None:
     if not stat.S_ISDIR(info.st_mode):
         raise SetupFrontendError("offline recovery workspace location is not a real directory; inspect custody")
     with os.scandir(SENSITIVE_RUN) as entries:
-        if any(entry.name.startswith("setup-offline-recovery-") for entry in entries):
-            raise SetupFrontendError(
-                "a previous transient offline recovery workspace exists; secure its existing identity before reboot "
-                "and complete the documented recovery-kit handoff; do not generate another identity"
-            )
+        retained = sorted(entry.path for entry in entries if entry.name.startswith("setup-offline-recovery-"))
+    if retained:
+        raise SetupFrontendError(
+            f"a previous transient offline recovery workspace exists ({', '.join(retained)}); do not generate another identity. "
+            "Before any reboot, rerun with --offline-recipient set to its public recipient (age-keygen -y "
+            "offline-age-identity.txt), then export it with: sudo vwctl guide setup"
+        )
 
 
 def _should_generate(args: Sequence[str]) -> bool:
@@ -309,8 +308,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if code != 0:
             if identity is not None and identity.exists():
                 ui.action(
-                    f"Setup did not complete. The generated offline identity remains temporarily at {identity}; "
-                    "secure it before reboot if config/secrets were already written.",
+                    f"Setup did not complete. The generated offline identity remains temporarily at {identity}. "
+                    "Before any reboot, rerun with --offline-recipient set to its public recipient "
+                    f"(sudo age-keygen -y {identity}), then export it with: sudo vwctl guide setup",
                     file=sys.stderr,
                 )
             return code

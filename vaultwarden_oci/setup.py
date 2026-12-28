@@ -55,6 +55,9 @@ DOCKER_KEYRING = Path("/etc/apt/keyrings/docker.asc")
 CONFIG = Path("/etc/vaultwarden-oci/config.toml")
 AGE_KEY = Path("/etc/vaultwarden-oci/age-key.txt")
 ENCRYPTED = Path("/etc/vaultwarden-oci/secrets.sops.yaml")
+# Written once first-run credentials exist; afterwards nothing may be regenerated.
+CREDENTIALS_ESTABLISHED = Path("/etc/vaultwarden-oci/credentials-established")
+CUSTODY_UID = 0
 _EMAIL = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
 
@@ -491,28 +494,115 @@ def _install_release(source: Path, *, use_latest: bool) -> str:
     record_frozen(frozen, RESOLVED_STATE); return release
 
 
+def _lstat(path: Path) -> os.stat_result | None:
+    try:
+        return path.lstat()
+    except FileNotFoundError:
+        return None
+
+
+def _private_regular(info: os.stat_result) -> bool:
+    return stat.S_ISREG(info.st_mode) and info.st_uid == CUSTODY_UID and stat.S_IMODE(info.st_mode) == 0o600
+
+
+def _custody_state(path: Path) -> str:
+    """Classify a credential path as absent, an empty installer placeholder, or material."""
+    info = _lstat(path)
+    if info is None:
+        return "absent"
+    if not _private_regular(info):
+        raise SetupError(f"credential path must be a regular uid {CUSTODY_UID} mode 0600 file: {path}; inspect custody, do not regenerate")
+    return "material" if info.st_size else "placeholder"
+
+
+def _derive_operational(identity: Path) -> str:
+    return secret_owner.validate_recipient(_must([str(secret_owner.AGE_KEYGEN_BINARY), "-y", str(identity)], "operational Age recipient derivation").stdout.strip())
+
+
 def _ensure_age_identity() -> str:
-    if AGE_KEY.exists() or AGE_KEY.is_symlink():
-        if AGE_KEY.is_symlink() or not AGE_KEY.is_file(): raise SetupError(f"operational Age identity path is unsafe: {AGE_KEY}")
-        if AGE_KEY.stat().st_size:
-            os.chmod(AGE_KEY, 0o600)
-            return secret_owner.validate_recipient(_must([str(secret_owner.AGE_KEYGEN_BINARY), "-y", str(AGE_KEY)], "operational Age recipient derivation").stdout.strip())
-        AGE_KEY.unlink()
-    _must([str(secret_owner.AGE_KEYGEN_BINARY), "-o", str(AGE_KEY)], "operational Age identity generation"); os.chmod(AGE_KEY, 0o600)
-    return secret_owner.validate_recipient(_must([str(secret_owner.AGE_KEYGEN_BINARY), "-y", str(AGE_KEY)], "operational Age recipient derivation").stdout.strip())
+    if _custody_state(AGE_KEY) == "material":
+        return _derive_operational(AGE_KEY)
+    if _custody_state(ENCRYPTED) == "material":
+        raise SetupError("encrypted secrets exist without the operational identity; refusing to generate a replacement")
+    # Publish only a complete, derivable identity; an interrupted keygen keeps the placeholder.
+    AGE_KEY.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".vwoci-age-key-", dir=str(AGE_KEY.parent)) as directory:
+        candidate = Path(directory) / "age-key.txt"
+        _must([str(secret_owner.AGE_KEYGEN_BINARY), "-o", str(candidate)], "operational Age identity generation")
+        os.chmod(candidate, 0o600)
+        recipient = _derive_operational(candidate)
+        durability.fsync_file(candidate)
+        durability.replace(candidate, AGE_KEY)
+    return recipient
+
+
+def _config_is_current(desired: str) -> bool:
+    """Return whether config already matches; refuse to overwrite operator-owned values."""
+    if not (CONFIG.exists() and CONFIG.stat().st_size):
+        return False
+    current = CONFIG.read_text(encoding="utf-8")
+    if current == desired:
+        _validate_config_text(current); return True
+    if "vault.invalid" not in current and "admin@vault.invalid" not in current:
+        try: cli.validate_config(CONFIG)
+        except cli.ConfigError as exc: raise SetupError(f"existing operator config is invalid: {exc}") from exc
+        raise SetupError(f"existing operator config differs from requested first-run values: {CONFIG}; edit/validate it explicitly rather than overwriting")
+    return False
 
 
 def _ensure_config(host: str, email: str, offline: str) -> None:
     desired = _config_text(host, email, offline); _validate_config_text(desired)
-    if CONFIG.exists() and CONFIG.stat().st_size:
-        current = CONFIG.read_text(encoding="utf-8")
-        if current == desired:
-            _validate_config_text(current); return
-        if "vault.invalid" not in current and "admin@vault.invalid" not in current:
-            try: cli.validate_config(CONFIG)
-            except cli.ConfigError as exc: raise SetupError(f"existing operator config is invalid: {exc}") from exc
-            raise SetupError(f"existing operator config differs from requested first-run values: {CONFIG}; edit/validate it explicitly rather than overwriting")
+    if _config_is_current(desired):
+        return
     _write_atomic(CONFIG, desired); cli.validate_config(CONFIG)
+
+
+def _preflight_credentials(host: str, email: str, offline: str) -> None:
+    """Before storage mutation, allow resuming first-time setup but never replacing credentials."""
+    key, encrypted = _custody_state(AGE_KEY), _custody_state(ENCRYPTED)
+    if key == "material":
+        existing = secret_owner.derive_recipient(AGE_KEY)
+        if existing == offline:
+            raise SetupError("operational and offline recovery Age identities must differ")
+        if encrypted == "material":
+            secret_owner.require_crypto_tool(secret_owner.SOPS_BINARY)
+            _validate_existing_secrets(existing, offline)
+            return
+    elif encrypted == "material":
+        raise SetupError("encrypted secrets exist without the operational identity; refusing storage mutation")
+    if _lstat(CREDENTIALS_ESTABLISHED) is not None:
+        raise SetupError(
+            "this appliance already established credentials, but age-key.txt or secrets.sops.yaml is now missing or empty; "
+            "refusing to regenerate them. Restore the originals from your recovery kit or .vwrec recovery point"
+        )
+    # Incomplete first-time installation: existing operator values must match this rerun.
+    info = _lstat(CONFIG)
+    if info is not None and not stat.S_ISREG(info.st_mode):
+        raise SetupError(f"operator config path is not a regular file: {CONFIG}")
+    desired = _config_text(host, email, offline); _validate_config_text(desired)
+    _config_is_current(desired)
+
+
+def _record_credentials_established() -> None:
+    if _lstat(CREDENTIALS_ESTABLISHED) is None:
+        durability.atomic_write(
+            CREDENTIALS_ESTABLISHED,
+            b"First-run credentials exist. Restore missing credential files; setup must never regenerate them.\n",
+            0o600,
+        )
+
+
+def first_run_custody_unbound() -> bool:
+    """Whether no existing config or secret can depend on a previous offline identity."""
+    if _lstat(CREDENTIALS_ESTABLISHED) is not None:
+        return False
+    config, encrypted = _lstat(CONFIG), _lstat(ENCRYPTED)
+    # The installer writes config before the secrets placeholder; a lone secrets file is not a fresh install.
+    if config is None:
+        return encrypted is None
+    if not (_private_regular(config) and CONFIG.read_text(encoding="utf-8") == install.CONFIG_TEMPLATE):
+        return False
+    return encrypted is None or (_private_regular(encrypted) and encrypted.st_size == 0)
 
 
 def _validate_existing_secrets(operational: str, offline: str, *, encrypted: Path | None = None) -> None:
@@ -588,17 +678,7 @@ def main(
             if not tooling_verified:
                 ensure_recovery_custody_tooling(host.architecture)
             secret_owner.validate_recipient_with_tool(offline)
-            if AGE_KEY.exists() or AGE_KEY.is_symlink():
-                secret_owner._secure_file(AGE_KEY, 0)
-                existing = secret_owner.derive_recipient(AGE_KEY)
-                if existing == offline:
-                    raise SetupError("operational and offline recovery Age identities must differ")
-                if ENCRYPTED.exists() or ENCRYPTED.is_symlink():
-                    secret_owner._secure_file(ENCRYPTED, 0)
-                    secret_owner.require_crypto_tool(secret_owner.SOPS_BINARY)
-                    _validate_existing_secrets(existing, offline)
-            elif ENCRYPTED.exists() or ENCRYPTED.is_symlink():
-                raise SetupError("encrypted secrets exist without the operational identity; refusing storage mutation")
+            _preflight_credentials(domain, email, offline)
         if args.dry_run:
             ui.warn("dry run: no filesystem, package, config, secret, or systemd changes were made"); ui.action("re-run without --dry-run after verifying the selected dedicated device"); return 0
         _warn_host_maintenance(ui)
@@ -607,7 +687,8 @@ def main(
         _install_dependencies(host, ui); ui.header("Immutable application install")
         release = _install_release(Path(__file__).resolve().parents[1], use_latest=args.use_latest); ui.ok(f"installed exact immutable release at {release}")
         storage.finalize_docker_guard(identity)
-        operational = _ensure_age_identity(); _ensure_config(domain, email, offline); _ensure_secret_start(operational, offline); storage.verify()
+        operational = _ensure_age_identity(); _ensure_config(domain, email, offline); _ensure_secret_start(operational, offline)
+        _record_credentials_established(); storage.verify()
         ui.ok("operational Age identity, validated operator config, and decryptable encrypted-secrets starting point are present")
         if not defer_next_actions:
             ui.header("Next actions")
