@@ -457,17 +457,23 @@ admission:
   (tree `935e8f44a83d6e11fa90c7abed347346b441df4a`) passed
   **1,195/1,195** full local discovery tests in 25.308 seconds. Compileall,
   shell syntax and `git diff --check` passed again at this exact source.
-- Final review found that `--support-bundle` could silently ignore an explicit
+- Review found that `--support-bundle` could silently ignore an explicit
   diagnostic mode/subsystem. Corrective checkpoint
   `fd142e0d439ae892c3bf75ee6f821666913568d6`
   (tree `9034ab7fe6b3e7ddda80935ce428930738a83098`) now refuses that
-  ambiguous combination with exit 2 before invoking either owner. The clean
-  corrective source passed **1,196/1,196** full local discovery tests in
-  25.010 seconds; compileall and `git diff --check` passed.
+  ambiguous combination with exit 2 before invoking either owner. Follow-up
+  review caught the new menu passing an implied Quick mode to its support
+  route. Final corrective checkpoint
+  `82c9b3f16f2f59dcfa1ccc5a09c0ecff9110bd10`
+  (tree `c180e797d6bf9519b131ea0e801634cc3e2ad002`) calls the support owner
+  with no diagnostic selection and adds an actual route-to-owner test. The
+  clean final source passed **1,197/1,197** full local discovery tests in
+  25.220 seconds; compileall and `git diff --check` passed.
 - GitHub push runs `52189507716` (`2d0108db`), `52189554662`
   (`be21de3b`), `52189835093` (`de6dea6c`), `52190467067`
   (`167cb1c7`), `52190687897` (`86f9d5eb`), `52191276699`
-  (`0f92f3d4`) and `52192959456` (`fd142e0d`) all ended
+  (`0f92f3d4`), `52192959456` (`fd142e0d`), `52193038472`
+  (`148e4270`) and `52194856859` (`82c9b3f1`) all ended
   `action_required` without executed qualification. They are HOLD evidence,
   not PASS; no jobs/results are invented.
 - Remote protected refs remained unchanged: main
