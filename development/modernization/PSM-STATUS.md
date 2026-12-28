@@ -331,7 +331,7 @@ completed successfully: **12/12 jobs passed**.
   configuration and security scan jobs passed; ARM64 recovery kit, edge
   packet, CrowdSec, admin image and security integration passed.
 - Remote protected refs verified unchanged: v3
-  `330553e52b81d3895ad87e0397902750f80a345f`, v2
+  `330553e52b81d3895ad87e0397902750f80a345f`, legacy protected development ref
   `03c3437b2191b052534718d94e2ce96f129c62aa`, main
   `16dc4c82a57234f8de8b54aa709a8ef32831f4e6` and DXI
   `0861dd5df604ea949493930818851b7c635ba1f8`. Public GitHub releases: zero.
@@ -478,9 +478,9 @@ admission:
   not PASS; no jobs/results are invented.
 - Remote protected refs remained unchanged: main
   `16dc4c82a57234f8de8b54aa709a8ef32831f4e6`, v3
-  `330553e52b81d3895ad87e0397902750f80a345f` and v2
-  `03c3437b2191b052534718d94e2ce96f129c62aa`. Public releases remained
-  absent.
+  `330553e52b81d3895ad87e0397902750f80a345f` and the legacy protected
+  development ref `03c3437b2191b052534718d94e2ce96f129c62aa`. Public releases
+  remained absent.
 
 No isolated hybrid handshake, Ubuntu 26.04 exact-head CI, real Cloudflare
 origin negotiation, native OpenSSH session negotiation, OCI storage acceptance,
