@@ -88,6 +88,13 @@ At the stopped first-start checkpoint, CrowdSec can create one required log dire
 
 ### Dedicated storage unavailable
 
+A hardened scheduled service may see an additional writable mount at
+`/var/lib/vaultwarden-oci/state`. The appliance checks the host mount and
+kernel mount relationships before allowing that exact namespace-local view.
+Do not create bind mounts, edit service hardening or disable storage checks
+to clear an error. A genuine wrong, read-only or unavailable volume still
+blocks operations.
+
 On the Ubuntu server, check the expected attachment and mounted source:
 
 ```bash

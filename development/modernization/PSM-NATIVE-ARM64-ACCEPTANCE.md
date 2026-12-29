@@ -1,7 +1,9 @@
 # PSM — Native ARM64 acceptance runbook
 
-**NOT RUN. Publication HOLD.** This is the consolidated PSM-04H handover,
-not host acceptance. Start only after the exact remote commit and all required
+**Corrected-candidate native acceptance NOT RUN. Publication HOLD.** This
+is the consolidated single-slot handover. Original P-A is closed, P-B is
+open; preserve the evidence as provenance. Read the
+[PSM-04I corrective review](PSM-04I-REVIEW.md) before any new chain. Start only after the exact remote commit and all required
 CI jobs are verified and the operator separately authorizes disposable testing.
 Use the [checksum-pinned OneShot instructions](native/README.md) with this
 runbook. The detailed [storage cases](PSM-03-NATIVE-ACCEPTANCE.md) and
@@ -79,6 +81,14 @@ The following order supersedes the earlier install-then-interrupt order.
    N2/R2/R3/interactive; both prove N1/R4, kit, inventory and their respective
    headless/interactive path. The union retains every original B case. N3 remains mandatory on both distinct
    replacements during E, before any restore. It is not a B prerequisite.
+6. For each new original, record the actual installed unit, hardening,
+   canonical host mount and matching sandbox storage check as
+   `storage-service-namespace`. Let the real update-check timer execute
+   naturally; record timer trigger, manager completion, successful current
+   update-check receipt and unchanged storage identity as
+   `natural-update-check`. Do not start the service manually to satisfy this
+   case. A pending first run is HOLD, not FAIL or PASS; a failed invocation
+   is FAIL. See the corrective review for the evidence scope.
 
 ## Batch C — Populated application, protection and transport
 

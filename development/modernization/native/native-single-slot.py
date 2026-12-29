@@ -53,7 +53,7 @@ def required_cases(step):
         return ()
     if batch == "B":
         excluded = {"N2", "R2", "R3"} if role == "P" else {"R1"}
-        return tuple(c for c in CASES["B"] if c not in excluded)
+        return tuple(c for c in CASES["B"] if c not in excluded) + ("storage-service-namespace", "natural-update-check")
     if batch == "E":
         return ("N3", "D4") if role in SOURCE else tuple(c for c in CASES["E"] if c not in {"N3", "D4"})
     return CASES[batch]

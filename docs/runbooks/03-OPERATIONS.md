@@ -26,6 +26,9 @@ sudo vwctl handover
 ```
 
 Check running/healthy application services, Doctor FAIL or WARN, backup freshness, notification status, and scheduled work. A WARN can be an intentionally disabled optional feature; investigate unexpected warnings. A PASS is local evidence, not proof of offsite access, key custody or security from outside the host.
+A newly enabled timer may be waiting for its first execution. A failed
+service is different: check the reported job and troubleshoot rather than
+assuming its next run will fix the problem.
 
 ## Operator diagnostics
 

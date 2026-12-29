@@ -1,9 +1,17 @@
-# PSM-04H native acceptance OneShot handover
+# Native acceptance OneShot handover
 
 **Prepared, NOT RUN; publication HOLD.** Exactly two OCI VMs total: one fixed
 dedicated custody VM K and one appliance slot. Use the [case runbook](../PSM-NATIVE-ARM64-ACCEPTANCE.md).
 Do not run the superseded dual-appliance CLI. All stages require exact hosted
 CI-qualified candidate and independent source/instrument pins.
+
+**PSM-04I continuity:** the original P-A is closed and original P-B remains
+open due to F01. Do not reuse the approval, event pins, source receipts or
+evidence base for a different candidate. See [the corrective review](../PSM-04I-REVIEW.md)
+for the original-host read-only probe and fresh-chain prerequisite. On
+each new original, B additionally requires the `storage-service-namespace`
+and `natural-update-check` cases. Do not use a transient comparison on the
+old installation as corrected-candidate qualification.
 
 ## 1. Prepare the exact checkout and private inputs
 

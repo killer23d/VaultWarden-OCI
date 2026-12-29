@@ -1,6 +1,25 @@
 # PSM workstream status
 
-## Current authoritative checkpoint — PSM-04H
+## Current authoritative checkpoint — PSM-04I
+
+**Publication HOLD. Native corrected candidate NOT RUN.** Original PSM-04H
+candidate commit `f9b6370458fda3193e87b235735c5526d626efb8` tree
+`d0fa277bf7381bcd8ef300330f390561d86fc310`, [CI 52443817742](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52443817742)
+12/12 success. Original P-A closed; P-B open with confirmed production
+storage namespace defect PSM-04H-NATIVE-F01. See
+[PSM-04I corrective review](PSM-04I-REVIEW.md) for root cause, caller audit,
+original evidence manifests, correction and continuity decision.
+
+The exact descendant containing this record must pass every hosted job
+including real systemd mount tests on both architectures before native
+use. No VM contact during engineering. VM2 is original P, VM3 is K.
+The prepared VM2 comparison does not install the correction. Preserve
+the original ledger, volumes and independent encrypted custody; a new
+candidate requires a fresh separately authorized acceptance chain, not
+relabeling receipts or unsupported in-place upgrade. No PSM-05, merge,
+tag, publication or production mutation.
+
+## Historical checkpoint — PSM-04H
 
 **Publication HOLD. Native A NOT OPENED.** PSM-04G exact commit
 `035b1f420a3b759296d6a9ce7da3651f7a7a6072` tree

@@ -206,7 +206,136 @@ def _require_persistent_iscsi(session: str, *, runner: Runner) -> None:
         raise StorageError(f"Ubuntu open-iscsi.service is not active; enable and start it before setup. {_ISCSI_ACTION}")
 
 
-def _selected_device(device: str, *, runner: Runner) -> tuple[str, str, str | None]:
+@dataclass(frozen=True)
+class _Mount:
+    mount_id: int
+    parent_id: int
+    device: tuple[int, int]
+    root: str
+    target: str
+    options: frozenset[str]
+    fs_type: str
+    super_options: frozenset[str]
+
+
+def _mount_path(value: str) -> str:
+    # mountinfo encodes space, tab, newline and backslash as octal escapes.
+    if re.search(r"\\(?!040|011|012|134)", value):
+        raise ValueError("invalid mountinfo escape")
+    path = re.sub(r"\\(040|011|012|134)", lambda m: chr(int(m[1], 8)), value)
+    if not path.startswith("/") or str(Path(path)) != path or ".." in Path(path).parts:
+        raise ValueError("invalid mountinfo path")
+    return path
+
+
+def _parse_mountinfo(text: str) -> list[_Mount]:
+    mounts = []
+    ids = set()
+    try:
+        for line in text.splitlines():
+            fields = line.split()
+            divider = fields.index("-", 6)
+            if len(fields) != divider + 4:
+                raise ValueError("invalid mountinfo record")
+            mount_id, parent_id = map(int, fields[:2])
+            major, minor = map(int, fields[2].split(":"))
+            options = frozenset(fields[5].split(","))
+            super_options = frozenset(fields[divider + 3].split(","))
+            if (mount_id <= 0 or parent_id <= 0 or mount_id in ids or min(major, minor) < 0
+                    or len(options & {"ro", "rw"}) != 1 or len(super_options & {"ro", "rw"}) != 1):
+                raise ValueError("ambiguous mountinfo record")
+            ids.add(mount_id)
+            mounts.append(_Mount(mount_id, parent_id, (major, minor), _mount_path(fields[3]),
+                                 _mount_path(fields[4]), options, fields[divider + 1], super_options))
+        if not mounts:
+            raise ValueError("empty mountinfo")
+    except (ValueError, IndexError) as exc:
+        raise StorageError("mount namespace evidence is malformed or ambiguous") from exc
+    return mounts
+
+
+def _mountinfo(pid: str) -> list[_Mount]:
+    try:
+        return _parse_mountinfo(Path(f"/proc/{pid}/mountinfo").read_text(encoding="utf-8", errors="surrogateescape"))
+    except OSError as exc:
+        raise StorageError("mount namespace evidence is unavailable") from exc
+
+
+def _mount_namespace(pid: str) -> tuple[int, int]:
+    try:
+        info = os.stat(f"/proc/{pid}/ns/mnt")
+        return info.st_dev, info.st_ino
+    except OSError as exc:
+        raise StorageError("mount namespace identity is unavailable") from exc
+
+
+def _block_number(device: str) -> tuple[int, int]:
+    info = os.stat(device)
+    if not stat.S_ISBLK(info.st_mode):
+        raise StorageError("selected device is no longer a block device")
+    return os.major(info.st_rdev), os.minor(info.st_rdev)
+
+
+def _verify_mount_topology(device: str, targets: set[str], *, runtime: bool) -> None:
+    """Check the host mount and the actual namespace, not lsblk path prefixes.
+
+    Only the existing writable state directory can be a namespace-local
+    self-bind. Setup/adoption never permits aliases. The host filesystem
+    must remain fully mounted, exclusive and writable in all cases.
+    """
+    root = str(STATE_ROOT)
+    alias = str(STATE_ROOT / "state")
+    number = _block_number(device)
+    host_namespace = _mount_namespace("1")
+    local_namespace = _mount_namespace("self")
+    host = _mountinfo("1")
+    local = _mountinfo("self")
+
+    def relevant(rows: list[_Mount]) -> list[_Mount]:
+        # Include foreign-device mounts under the volume as well as every
+        # occurrence of the selected block device anywhere in the namespace.
+        return [m for m in rows if m.device == number or
+                Path(m.target).is_relative_to(STATE_ROOT)]
+
+    def primary(rows: list[_Mount]) -> _Mount:
+        candidates = [m for m in rows if m.target == root]
+        if len(candidates) != 1:
+            raise StorageError("dedicated state mount is absent or ambiguous")
+        mount, = candidates
+        if (mount.device != number or mount.root != "/" or mount.fs_type not in _ALLOWED_FS
+                or "rw" not in mount.super_options):
+            raise StorageError("dedicated state mount is not the full writable selected filesystem")
+        return mount
+
+    host_rows, local_rows = relevant(host), relevant(local)
+    host_root = primary(host_rows)
+    local_root = primary(local_rows)
+    if host_rows != [host_root] or "rw" not in host_root.options:
+        raise StorageError("dedicated storage has unauthorized host mounts or is read-only")
+    if local_root.fs_type != host_root.fs_type or targets != {m.target for m in local_rows}:
+        raise StorageError("selected device mount inspection disagrees with namespace evidence")
+    if local_rows == [local_root] and "rw" in local_root.options:
+        return
+
+    # ProtectSystem=strict plus ReadWritePaths=<volume>/state can remount the
+    # primary mount read-only in the service namespace and self-bind its
+    # state directory writable. Require the exact kernel mount parent, fs
+    # root, device, type and access mode; no foreign or stacked mount.
+    if not runtime or host_namespace == local_namespace or len(local_rows) != 2:
+        raise StorageError("dedicated storage has unauthorized namespace mounts or is read-only")
+    child, = [m for m in local_rows if m is not local_root]
+    if (child.target != alias or child.root != "/state" or child.parent_id != local_root.mount_id
+            or child.device != number or child.fs_type != local_root.fs_type
+            or "rw" not in child.options or "rw" not in child.super_options):
+        raise StorageError("dedicated storage has an unauthorized namespace alias")
+    # Do not trust an alias over a symlink or different directory. Compare
+    # actual inode identity against the host view of that directory.
+    if (Path(alias).is_symlink() or not Path(alias).is_dir()
+            or not os.path.samestat(os.stat(alias), os.stat("/proc/1/root" + alias))):
+        raise StorageError("namespace alias does not preserve the host state directory identity")
+
+
+def _selected_device(device: str, *, runner: Runner, runtime: bool = False, require_mount: bool = False) -> tuple[str, str, str | None]:
     resolved = _real_device(device)
     reject_boot_related(resolved, runner=runner)
     raw = _required(runner(["lsblk", "-J", "-p", "--tree", "-o", "PATH,TYPE,RO,MOUNTPOINTS", resolved]),
@@ -214,13 +343,25 @@ def _selected_device(device: str, *, runner: Runner) -> tuple[str, str, str | No
     try:
         rows = json.loads(raw)["blockdevices"]
         row, = rows
-        valid = (_real_device(row["path"]) == resolved and row["type"] in {"disk", "part", "lvm", "crypt"}
-                 and row["ro"] is False and not row.get("children")
-                 and all(mount in (None, str(STATE_ROOT)) for mount in row["mountpoints"]))
+        valid = (isinstance(rows, list) and isinstance(row, dict)
+                 and _real_device(row["path"]) == resolved and row["type"] in {"disk", "part", "lvm", "crypt"}
+                 and row["ro"] is False and ("children" not in row or row["children"] == [])
+                 and isinstance(row["mountpoints"], list)
+                 and (row["mountpoints"] == [None] or (
+                     bool(row["mountpoints"]) and all(isinstance(mount, str) for mount in row["mountpoints"])
+                     and len(set(row["mountpoints"])) == len(row["mountpoints"])
+                     and str(STATE_ROOT) in row["mountpoints"])))
     except (KeyError, TypeError, ValueError, StorageError):
         valid = False
     if not valid:
         raise StorageError("selected device is ambiguous, read-only, has child devices or is mounted elsewhere")
+    if row["mountpoints"] != [None]:
+        try:
+            _verify_mount_topology(resolved, set(row["mountpoints"]), runtime=runtime)
+        except OSError as exc:
+            raise StorageError("selected device mount evidence became unavailable") from exc
+    elif runtime or require_mount:
+        raise StorageError("dedicated state mount is absent from selected device inspection")
     transport, session = _transport(resolved, runner=runner)
     return resolved, transport, session
 
@@ -297,17 +438,13 @@ def _atomic_write(path: Path, text: str, mode: int) -> None:
     except Exception: tmp.unlink(missing_ok=True); raise
 
 
-def _identity_from_mount(*, runner: Runner) -> StorageIdentity:
+def _identity_from_mount(*, runner: Runner, runtime: bool = False) -> StorageIdentity:
     if STATE_ROOT.is_symlink() or not STATE_ROOT.is_mount():
         raise StorageError(f"required dedicated state mount is absent: {STATE_ROOT}; reconnect the expected data volume and mount it by UUID")
     source = _mounted_source(STATE_ROOT, runner=runner)
     if not source.startswith("/dev/"):
         raise StorageError(f"state mount source is not a supported block device: {source}")
-    resolved, transport, _ = _selected_device(source, runner=runner)
-    options = _required(runner(["findmnt", "-n", "-o", "OPTIONS", "--mountpoint", str(STATE_ROOT)]),
-                        "state mount access mode")
-    if "rw" not in options.split(",") or "ro" in options.split(","):
-        raise StorageError("dedicated state mount is not proven read-write")
+    resolved, transport, _ = _selected_device(source, runner=runner, runtime=runtime, require_mount=True)
     fs_type, uuid = _blkid(resolved, "TYPE", runner=runner), _blkid(resolved, "UUID", runner=runner)
     if fs_type not in _ALLOWED_FS: raise StorageError(f"state filesystem must be ext4 or xfs, got {fs_type or 'unknown'}")
     if not _UUID.fullmatch(uuid): raise StorageError("state filesystem has no stable UUID")
@@ -340,7 +477,7 @@ def _same_identity(left: StorageIdentity, right: StorageIdentity) -> bool: retur
 
 def verify(*, runner: Runner = run, require_marker: bool = True) -> StorageIdentity:
     try:
-        actual = _identity_from_mount(runner=runner)
+        actual = _identity_from_mount(runner=runner, runtime=True)
     except OSError as exc:
         raise StorageError("state mount or block-device evidence became unavailable; reconnect the expected data volume and verify its mount") from exc
     expected = load_identity()

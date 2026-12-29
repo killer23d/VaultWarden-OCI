@@ -355,6 +355,8 @@ jobs:
           mount_unit="$work/normal/var-lib-vaultwarden\\x2doci.mount"
           test -f "$mount_unit"
           systemd-analyze verify "$mount_unit" systemd/*.service systemd/*.timer systemd/*.target
+      - name: Real storage mount namespace under systemd hardening
+        run: sudo bash tests/acceptance_storage_namespace.sh
       - name: Exercise OS-sensitive read-only command forms
         run: |
           lsblk -J -b -p -o PATH,TYPE,SIZE,FSTYPE,MOUNTPOINTS,UUID,MODEL >/dev/null
@@ -396,9 +398,12 @@ jobs:
           PYTHONPATH=. python3 tests/test_install.py -v
           PYTHONPATH=. python3 tests/test_setup_storage.py -v
           PYTHONPATH=. python3 tests/test_storage_transport.py -v
+          PYTHONPATH=. python3 tests/test_storage_namespace.py -v
           PYTHONPATH=. python3 tests/test_systemd_runtime_contract.py -v
           PYTHONPATH=. python3 tests/test_update_workflow.py -v
           PYTHONPATH=. python3 tests/test_immutable_vwctl_bytecode.py -v
+      - name: Real storage mount namespace under systemd hardening
+        run: sudo bash tests/acceptance_storage_namespace.sh
       - name: Exercise software origin fail-closed startup on native ARM64
         run: python3 -B -m unittest discover -s tests -p 'test_edge_origin_startup_contract.py' -v
       - name: Exercise clean and installed host acceptance source contracts on native ARM64

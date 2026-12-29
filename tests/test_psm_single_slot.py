@@ -20,6 +20,13 @@ Hold = H["Hold"]
 
 
 class SingleSlotTests(unittest.TestCase):
+    def test_originals_require_new_namespace_and_natural_timer_cases(self):
+        for role in ("P", "I"):
+            cases = H["required_cases"](role + "-B")
+            self.assertIn("storage-service-namespace", cases)
+            self.assertIn("natural-update-check", cases)
+            self.assertIn("R4", cases)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

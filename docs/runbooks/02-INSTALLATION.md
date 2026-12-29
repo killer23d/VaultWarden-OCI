@@ -135,6 +135,11 @@ afterwards.
 If setup stops part way (lost SSH session, error, Ctrl+C), fix the reported
 cause and rerun from the same approved source with the same site values. Do
 not delete credential files or reformat. Empty placeholder files are expected.
+If the earlier attempt formatted the dedicated volume, verify that it is the
+same approved filesystem, then rerun the original setup command with
+`--accept-existing-filesystem` instead of `--confirm-format`. This acknowledges
+adoption of the existing filesystem, not formatting. If the UUID or attachment
+differs, stop; do not acknowledge an unexpected volume.
 
 If setup generated the offline identity, the failure message names a
 `/run/vaultwarden-oci/setup-offline-recovery-...` directory. It **does not
@@ -144,7 +149,7 @@ it, then export the kit (choose EXPORT):
 ```bash
 sudo ls -d /run/vaultwarden-oci/setup-offline-recovery-*
 sudo /usr/local/bin/age-keygen -y /run/vaultwarden-oci/YOUR_WORKSPACE/offline-age-identity.txt
-sudo ./setup.sh install --offline-recipient YOUR_PUBLIC_AGE_RECIPIENT
+sudo ./setup.sh install --accept-existing-filesystem --offline-recipient YOUR_PUBLIC_AGE_RECIPIENT
 sudo vwctl guide setup
 ```
 
@@ -189,6 +194,15 @@ The guide observes existing state and skips already-completed steps. Read each p
 | Automation | ENABLE only after the local prerequisites and backup succeed; recurring DNS can move public traffic |
 
 For OCI, before approving PUBLISH, ensure the reviewed HTTPS transport rule is in place after the host origin filter has been verified. Do not move a live hostname to a host that cannot receive protected HTTPS. If the guide reports HOLD or FAIL, resolve the identified condition and resume. If certificate issuance is pending, wait for TLS instead of restarting a healthy app. The activation check can remain incomplete until scheduled jobs have actually run.
+After START, run `sudo vwctl doctor` again: missing runtime paths before
+start may clear when supported startup creates them. Do not manually create
+the paths; investigate any remaining FAIL.
+
+Use `sudo vwctl timers` and `sudo vwctl readiness` to distinguish pending
+first executions (HOLD until records exist) from failed jobs (FAIL; diagnose
+the reported service). A manual service execution is not proof of a natural
+timer run. Review pending Ubuntu package maintenance separately using the
+[weekly maintenance guide](04-UPDATES.md#1-weekly-ubuntu-packages).
 
 For an administrator resuming a separately reviewed manual activation with the same storage, security, HTTPS, backup and DNS prerequisites, use the automation guide (skip if the first-start guide already enabled schedules):
 

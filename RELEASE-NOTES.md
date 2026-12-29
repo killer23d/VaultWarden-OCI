@@ -12,6 +12,9 @@ commit and exact uploaded source artifact.
   Paravirtualized block attachment is recommended on OCI; a standard Linux
   single-path iSCSI attachment is also supported. Ubuntu manages connectivity;
   the appliance verifies filesystem UUID, marker, mount and safe lifecycle.
+  Hardened service storage checks recognize the exact namespace-local
+  writable state-directory view without allowing additional host mounts
+  or relaxing the read-only, UUID, marker and device checks.
 - Vaultwarden, Caddy HTTPS and Cloudflare-only origin protection, CrowdSec,
   authenticated SMTP, explicit administration and guided operational workflows.
 - Encrypted Age/SOPS custody, local and optional offsite recovery points,
