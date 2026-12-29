@@ -52,9 +52,9 @@ approved hosts through their authorized access route. Keep private SSH files
 at mode 0600. No native command is authorized by the preparation itself.
 
 Create the approval JSON with `chmod 600` and a private editor. The following
-is one role example; repeat with distinct actual values for I, RP and RI.
-Use "local" for P/RP and "iscsi" for I/RI. Preapprove all four roles if
-cross-attachment recovery is to be performed. Never reuse a protected resource.
+is one role example; repeat with distinct actual values for I only.
+Use "local" for P and "iscsi" for I. Do not add replacements to the original
+approval; they require the append-only E events below. Never reuse a protected resource.
 Record additional wrong/clone/other fixtures in a private approved inventory
 and verify Console IDs at each change.
 
@@ -79,8 +79,10 @@ and verify Console IDs at each change.
 ```
 
 Record the approval file digest after independent resource review. Keep it
-constant across the evidence chain; changing approved resources requires
-reconciliation and a new chain, not editing a past receipt.
+constant across the evidence chain. Retain the original file and independently
+record each printed manifest/event pin outside the evidence directory (for
+example in the operator acceptance transcript). Never edit past approvals or
+receipts. The same private evidence base is required throughout A–G.
 
 ```bash
 chmod 600 "$APPROVAL" "$SSH_KEY" "$KNOWN_HOSTS"
@@ -100,16 +102,17 @@ Do not set shell-wide `set -e` when expecting this marker.
 run_psm A begin
 BEGIN=REPLACE_WITH_PRINTED_EVIDENCE_DIR
 BEGIN_SHA=REPLACE_WITH_PRINTED_MANIFEST_SHA256
-run_psm A observe --begin "$BEGIN" --begin-manifest-sha256 "$BEGIN_SHA" --role P --mode blank --ssh-key "$SSH_KEY" --known-hosts "$KNOWN_HOSTS"
-run_psm A observe --begin "$BEGIN" --begin-manifest-sha256 "$BEGIN_SHA" --role I --mode blank --ssh-key "$SSH_KEY" --known-hosts "$KNOWN_HOSTS"
+KNOWN_SHA=$(sha256sum "$KNOWN_HOSTS" | cut -d' ' -f1)
+run_psm A observe --begin "$BEGIN" --begin-manifest-sha256 "$BEGIN_SHA" --role P --mode blank --ssh-key "$SSH_KEY" --known-hosts "$KNOWN_HOSTS" --known-hosts-sha256 "$KNOWN_SHA"
+run_psm A observe --begin "$BEGIN" --begin-manifest-sha256 "$BEGIN_SHA" --role I --mode blank --ssh-key "$SSH_KEY" --known-hosts "$KNOWN_HOSTS" --known-hosts-sha256 "$KNOWN_SHA"
 ```
 
-Record each printed observation directory and manifest digest. For B–G use
-`--mode installed --uuid REPLACE_WITH_RECORDED_UUID` after restoring safe
-normal state, not during a fault. On N3 before adoption, an additional
-`--mode existing --uuid ...` guard can observe the approved replacement.
-E requires installed observations for all four roles; other batches require
-P and I. The installed guard verifies Linux/source/inventory, not a provider
+Record every `PSM_OBSERVATION=PASS_SCOPED` receipt directory and manifest
+digest. For B–G use `--mode installed --uuid REPLACE_WITH_RECORDED_UUID`
+after restoring safe normal state, not during a fault. A–D require P/I.
+E requires the sealed P/I and adoption/recovery observations plus new RP/RI
+installed observations; F/G require only live RP/RI guards and the full E
+chain. The installed guard verifies Linux/source/inventory, not provider
 attachment readback or the reported test itself.
 
 Read `$BEGIN/begin.json` privately for the exact required case names. Create a
@@ -146,16 +149,17 @@ run_psm B begin "${CHAIN[@]}"
 ```
 Use the new begin and observation pins for B; append `"${CHAIN[@]}"` to B's
 observe/close commands. Repeat through G, updating the batch letter and all
-paths/digests. E close needs additional `--observation DIR SHA256` for RP
-and RI. Verify each returned directory with:
+paths/digests. E has an additional ordered lifecycle described below; F/G
+must supply the complete six-event pin list. Verify each returned directory with:
 ```bash
 (cd REPLACE_WITH_EVIDENCE_DIR && sha256sum -c --strict SHA256SUMS)
 ```
 PASS_SCOPED is a closed, scoped receipt; HOLD or incomplete evidence is a stop.
 C2 alone UNKNOWN is REVIEW_REQUIRED, permitting later unrelated cases while
 retaining G HOLD. Preserve every directory; do not overwrite or recalculate a
-failed prior manifest. Reopen a fresh scoped batch only after investigating and
-reconciling state; do not blindly repeat a mutation.
+failed prior manifest. Do not blindly repeat a mutation. E has one begin and write-once event
+directories in its evidence base; an incomplete ledger event or stale prefix
+holds the chain for reconciliation, never automatic overwrite or rewind.
 
 ## 3. Controlled interruption (B only, on the authorized native host)
 
@@ -181,21 +185,129 @@ an operator action.
 
 ## 4. Independent off-host recovery (E only)
 
-On the separately trusted Linux workstation: clean exact checkout, instrument
-pins verified again, PyYAML, independently verified pinned `age`, `age-keygen`,
-`age-inspect` and `sops` executables in TOOLS_DIR, only the correct private
-offline identity (0600), independently retrieved encrypted archive and expected
-archive digest. Use private volatile scratch with sufficient capacity, no
-unencrypted swap. Run as the non-root identity owner. Keep the archive and
-identity; omit all credentials/operational keys from evidence.
+Use a separately trusted Linux custody environment: clean exact checkout,
+instrument pins verified again, PyYAML, independently pinned Age/SOPS binaries,
+only the designated private offline identity (0600), independently retrieved
+encrypted archive and expected digest. No active swap; no persistent plaintext.
+
+For disposable acceptance only, a managed Cloud Shell session is conditional:
+the operator must explicitly trust the managed tenancy/session distinct from
+both appliance instances. Verify 0700 private home/custody, tool checksums,
+no active swap, private volatile identity/staging and adequate space/inodes
+each session. Keep only encrypted recovery points and passphrase-encrypted
+test identity custody persistently; verify encrypted identity recovery to
+volatile storage before sealing a source. Do not store plaintext identities
+in Cloud Shell home, expose them in the transcript or use production keys.
+Session interruption can destroy volatile state: retain independently
+recoverable encrypted custody and re-verify after restarting. A separate
+operator-controlled disposable Linux test custody VM with enough RAM-backed
+staging outside the OCI two-instance quota is the alternative when Cloud Shell
+cannot qualify. Connect through its trusted console, preserve encrypted custody
+and run the same verifier. Do not retire an original to free a slot before
+independent verification. If no independent environment can qualify, HOLD.
+No disk-backed plaintext staging, no oversized/sparse/compressed archive
+expansion and no bypass of independent verification.
+
+The verifier prints the pre-decryption budget and holds if unavailable:
+for ciphertext size A and filesystem allocation block B, reserve
+`2*A + 2*(floor(A/512)+1)*B + 8 MiB` bytes and
+`2*(floor(A/512)+1)+32` free inodes. The source format is an uncompressed tar;
+the conservative allocation includes simultaneous decrypted tar and extraction
+plus member allocation and metadata. The actual archive size and current
+space/inodes must be checked independently for each source. With 65,536,000
+available bytes and 4096-byte blocks the largest admissible ciphertext is
+approximately 3.0 MiB, assuming sufficient inodes. A larger point or active
+swap means HOLD; increase approved volatile capacity, not persistent scratch.
 
 ```bash
-python3 -B -I development/modernization/native/native-offhost.py --candidate "$CANDIDATE" --archive "$ARCHIVE" --archive-sha256 "$ARCHIVE_SHA" --identity "$OFFLINE_IDENTITY" --tools "$TOOLS_DIR" --volatile-root /dev/shm --receipt "$PRIVATE_RECEIPT"
+python3 -B -I development/modernization/native/native-offhost.py \
+  --candidate "$CANDIDATE" --tree "$TREE" --artifact "$ARTIFACT" --artifact-sha256 "$ARTIFACT_SHA" \
+  --approval-sha256 "$APPROVAL_SHA" --begin-manifest-sha256 "$BEGIN_SHA" --source-role P \
+  --archive "$ARCHIVE" --archive-sha256 "$ARCHIVE_SHA" --identity "$OFFLINE_IDENTITY" \
+  --tools "$TOOLS_DIR" --volatile-root /dev/shm --custody managed-disposable-session --receipt "$PRIVATE_RECEIPT"
 ```
 
-Expected: PSM_OFFHOST=PASS_SCOPED and RECEIPT_SHA256. The verifier checks the
-archive and internal manifest, matching hybrid offline SOPS custody and SQLite
-integrity, not populated client behavior; separately prove that on the
-cross-attachment replacement host. Preserve original encrypted sources,
-private identities and provider data. Native qualification and publication are
-separate gates.
+Use `trusted-workstation` for an independently trusted workstation instead.
+Expected: PSM_OFFHOST=PASS_SCOPED and RECEIPT_SHA256, bound to exact E begin,
+candidate, archive and source role. Repeat for I with its own archive and
+identity. The verifier checks the archive/manifest, hybrid offline SOPS
+custody and SQLite integrity; actual populated restoration is separate.
+
+## 5. Sequential replacement events (E only)
+
+Keep the original approval and D closure pins unchanged. E uses a single begin
+and six write-once events in this exact order:
+
+| Event | Required secure evidence | Further operator action |
+|---|---|---|
+| retire-P | P terminal guard, retained encrypted point, independently pinned off-host and retirement receipts | Terminate only P after sealing |
+| authorize-RI | Independent Console termination/readback, distinct RI host/volumes, role-specific SSH known-hosts pin | N3 existing guard, adoption, D4 restore P on RI |
+| recover-RI | Existing and installed guard, populated client/attachment receipt | Proceed to I only after PASS |
+| retire-I | I terminal guard, independently verified separate archive and offline recipient | Terminate only I after sealing |
+| authorize-RP | Independent Console termination/readback, distinct RP host/volumes and SSH pin | N3 and D4 restore I on RP |
+| recover-RP | Existing and installed guard; populated restored client receipt | Fresh RP/RI installed guards, then E close |
+
+All commands use `"${CHAIN[@]}"` for D, `--begin "$BEGIN" --begin-manifest-sha256 "$BEGIN_SHA"`,
+and `"${EVENTS[@]}"`, initially an empty Bash array. After each successful event
+append its printed pin to the array, e.g. `EVENTS+=(--event-sha256 ACTUAL_PIN)`.
+The independently pinned event list must exactly match the ledger; the tool
+does not trust a recomputed manifest alone. Store all directories and separate
+pins. Reuse these six pins for F/G. Every event receipt is private JSON; store
+only sanitized operator-reviewed attestation, not credentials.
+
+Each receipt contains these exact common fields from the command and prior
+event output: `candidate`, `tree`, `artifact_sha256`, `approval_sha256`,
+`batch` ("E"), `begin_manifest_sha256`, `sequence` (1 through 6),
+`previous_event_sha256` (null for event 1, otherwise actual prior pin), and
+`step` (table above).
+
+- **retire:** also `source_role`, `instance_id`, `archive_sha256`,
+  `authorization` ("SEAL-DISPOSABLE-SOURCE-ONLY"), and
+  `scheduled_backup`, `independent_retrieval`, `retention`, `original_health`,
+  `source_quiesced` (all actual PASS). Confirm preserved encrypted custody.
+- **authorize:** also `authorization`
+  ("AUTHORIZE-INDEPENDENT-DISPOSABLE-REPLACEMENT"), `role`, `host` (same exact
+  fields as initial host), `retired_role`, `retired_instance_id`,
+  `retired_state` ("TERMINATED"), `independent_review`
+  ("INSTANCE-BOOT-DATA-MACHINE-SSH-VERIFIED"), and `known_hosts_sha256` (pin of
+  the independently verified **role-specific** known-hosts file). Keep the
+  replacement's known-hosts file unchanged through G.
+- **recover:** also `role`, `instance_id`, `archive_sha256`,
+  `offline_recipient_sha256` (from respective off-host receipt), `uuid`,
+  `attachment_source_sha256`, `attachment_restored_sha256` (must match), and
+  `checks` object with exact keys `adoption_refusal`, `marker_preserved`,
+  `adoption_rerun`, `account_login`, `folder_items`, `send`, `two_factor`,
+  `destination_volume`, `local_operational_recipient`, `isolated_routing`
+  (all actual PASS).
+
+For each receipt compute its SHA-256 only after independently reviewing the
+observations and schema. The operator supplies true evidence, not prefilled
+PASS values. Example invocation using the actual P inputs:
+
+```bash
+EVENTS=()
+EARGS=(--begin "$BEGIN" --begin-manifest-sha256 "$BEGIN_SHA")
+run_psm E retire "${CHAIN[@]}" "${EARGS[@]}" "${EVENTS[@]}" --role P \
+  --observation "$P_TERMINAL" "$P_TERMINAL_SHA" --archive "$ARCHIVE" --archive-sha256 "$ARCHIVE_SHA" \
+  --offhost-receipt "$PRIVATE_RECEIPT" --offhost-receipt-sha256 "$OFFHOST_SHA" \
+  --retirement-receipt "$RETIRE_RECEIPT" --retirement-receipt-sha256 "$RETIRE_SHA"
+# Append the returned EVENT_SHA256 only after verifying the receipt.
+run_psm E authorize "${CHAIN[@]}" "${EARGS[@]}" "${EVENTS[@]}" --role RI \
+  --replacement-receipt "$REPLACEMENT_RECEIPT" --replacement-receipt-sha256 "$REPLACEMENT_SHA"
+# Append event pin, then guard RI with mode existing before N3, and installed
+# after D4. Use RI's specifically approved known-hosts file and its pin.
+run_psm E recover "${CHAIN[@]}" "${EARGS[@]}" "${EVENTS[@]}" --role RI \
+  --observation "$EXISTING_OBS" "$EXISTING_SHA" --observation "$INSTALLED_OBS" "$INSTALLED_SHA" \
+  --restore-receipt "$RESTORE_RECEIPT" --restore-receipt-sha256 "$RESTORE_SHA"
+```
+
+Repeat in the specified order for I and RP. After event 6, close E using
+fresh installed observation pins for RP and RI, the E case index, and all
+event pins. F and G use their own begin/previous pins and the same EVENTS
+array; no P/I SSH access after retirement. The complete historical closure
+chain, terminal guards, event manifests, role approvals and retained archive
+digests are reverified. The evidence base and independently retained pins are
+the trust boundary; the coordinator cannot independently attest OCI control
+plane operations or protect against an operator who deliberately replaces
+all evidence and its external pins. No automatic retirement, provisioning,
+restore, encryption change or release action is performed.

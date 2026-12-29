@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import fcntl
 import json
 import os
 import re
@@ -27,10 +28,10 @@ DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z")
 CASES = {
     "A": ("source", "disposable-hosts", "boot-data-attachments", "blank-media", "hybrid-custody"),
-    "B": ("N1", "N2", "N3", "R1", "R2", "R3", "R4", "headless-interactive", "kit", "inventory"),
+    "B": ("N1", "N2", "R1", "R2", "R3", "R4", "headless-interactive", "kit", "inventory"),
     "C": ("application", "crowdsec", "C1", "C2", "C3", "C4-scope", "S1", "S2", "S3", "S4"),
     "D": ("N4", "N5", "N6", "N7", "N8", "N10"),
-    "E": ("N9", "D1", "D2", "D3", "D4", "natural-backup", "retention"),
+    "E": ("N3", "N9", "D1", "D2", "D3", "D4", "natural-backup", "retention"),
     "F": ("entrypoints", "interactive", "quick-complete", "subsystems", "json-export", "support-redaction",
           "nonmutation", "quick-network", "unavailable-evidence", "update-refusal"),
     "G": ("inventory", "doctor", "health", "manifests", "limitations"),
@@ -60,8 +61,16 @@ def private_file(path: Path, digest: str | None = None) -> Path:
     return path
 
 
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def read_json(path: Path, digest: str) -> dict:
-    result = json.loads(private_file(path, digest).read_text(encoding="utf-8"))
+    result = json.loads(private_file(path, digest).read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     require(isinstance(result, dict), "input JSON must be an object")
     return result
 
@@ -103,10 +112,10 @@ def source_guard(candidate: str, tree: str, artifact: Path, artifact_sha: str) -
     release_artifact.verified_contents(artifact.read_bytes(), release_artifact.Proof(candidate, tree, artifact_sha, inventory))
 
 
-def approved_hosts(approval: dict) -> dict:
-    require(approval.get("authorization") == "DISPOSABLE-PSM-NATIVE-ONLY", "explicit disposable authorization required")
+def approved_hosts(approval: dict, *, historical=False) -> dict:
+    require(set(approval) == {"authorization", "hosts"} and approval.get("authorization") == "DISPOSABLE-PSM-NATIVE-ONLY", "explicit disposable authorization required")
     hosts = approval.get("hosts")
-    require(isinstance(hosts, dict) and {"P", "I"} <= hosts.keys() <= {"P", "I", "RP", "RI"}, "explicit P/I and optional replacement host definitions required")
+    require(isinstance(hosts, dict) and ({"P", "I"} <= hosts.keys() <= {"P", "I", "RP", "RI"} if historical else set(hosts) == {"P", "I"}), "initial approval must contain only P/I; replacements require chained authorization")
     ids, names, boot, data, machines = set(), set(), set(), set(), set()
     for role, host in hosts.items():
         require(isinstance(host, dict) and set(host) == {"hostname", "instance_id", "boot_volume_id", "data_volume_id",
@@ -121,8 +130,9 @@ def approved_hosts(approval: dict) -> dict:
         require(host["source"].startswith("/") and host["ssh_address"].startswith("ubuntu@")
                 and re.fullmatch(r"ubuntu@[A-Za-z0-9.:-]+", host["ssh_address"]), "invalid SSH/source input")
         for field, used in (("instance_id", ids), ("hostname", names), ("boot_volume_id", boot), ("data_volume_id", data), ("machine_id", machines)):
-            require(host[field] not in used, "duplicate resource in host approval")
-            used.add(host[field])
+            value = host[field].lower() if field == "hostname" else host[field]
+            require(value not in used, "duplicate resource in host approval")
+            used.add(value)
     require(not boot & data, "boot and data resource IDs overlap")
     return hosts
 
@@ -152,6 +162,9 @@ def manifest(folder: Path) -> str:
 
 
 def verify_manifest(folder: Path, expected: str) -> None:
+    info = folder.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+            and not stat.S_IMODE(info.st_mode) & 0o077, "evidence directory must be private and owned")
     path = private_file(folder / "SHA256SUMS", expected)
     names = set()
     for line in path.read_text(encoding="ascii").splitlines():
@@ -195,115 +208,486 @@ def reconcile(batch: str, case_rows: dict, begin: dict, evidence: Path) -> dict:
             "scope": "operator-attested case results and verified evidence bytes; not automated proof of the reported human observations"}
 
 
-def main() -> int:
-    os.umask(0o077)
+# The two-slot lifecycle is deliberately fixed: P -> RI, then I -> RP.
+# Each source is sealed while still online; its retirement and the independently
+# admitted destination are authorized in a separate, write-once event.
+STEPS = ("retire-P", "authorize-RI", "recover-RI", "retire-I", "authorize-RP", "recover-RP")
+PAIRS = {"P": "RI", "I": "RP"}
+SCOPE = ("candidate", "tree", "artifact_sha256", "approval_sha256")
+
+
+def load_record(directory, name):
+    path = private_file(directory / name)
+    return read_json(path, sha(path))
+
+
+def same_scope(left, right):
+    return all(left.get(key) == right[key] for key in SCOPE)
+
+
+def within_base(base, directory):
+    require(directory.parent.resolve() == base.resolve() and directory.name not in {".", ".."},
+            "evidence must remain in the same private evidence base")
+    return directory
+
+
+def verify_history(base, directory, pin, scope, expected_batch):
+    """Reverify every historical closure, not just its immediate successor."""
+    while directory is not None:
+        within_base(base, directory)
+        verify_manifest(directory, pin)
+        row = load_record(directory, "completion.json")
+        require(same_scope(row, scope) and row.get("batch") == expected_batch
+                and row.get("disposition") in {"PASS_SCOPED", "REVIEW_REQUIRED"},
+                "previous closure scope or disposition differs")
+        name = row.get("previous_directory")
+        pin = row.get("previous_manifest_sha256")
+        if expected_batch == "A":
+            require(name is None and pin is None, "unexpected predecessor of A")
+            return
+        require(isinstance(name, str) and Path(name).name == name and isinstance(pin, str),
+                "missing prior closure link")
+        directory = base / name
+        expected_batch = chr(ord(expected_batch) - 1)
+
+
+def recovery_begin(base, previous_pin):
+    require(isinstance(previous_pin, str) and DIGEST.fullmatch(previous_pin), "E requires pinned D closure")
+    return base / ("PSM-E-begin-" + previous_pin)
+
+
+def event_root(base, begin_pin):
+    require(isinstance(begin_pin, str) and DIGEST.fullmatch(begin_pin), "invalid E begin pin")
+    return base / ("PSM-E-events-" + begin_pin)
+
+
+def event_scope(scope, begin_pin, pins, step):
+    return {**{key: scope[key] for key in SCOPE}, "batch": "E",
+            "begin_manifest_sha256": begin_pin, "sequence": len(pins) + 1,
+            "previous_event_sha256": pins[-1] if pins else None, "step": step}
+
+
+def offhost_verified(row, scope, begin_pin, role, archive_sha):
+    require(same_scope(row, scope) and row.get("begin_manifest_sha256") == begin_pin
+            and row.get("source_role") == role and row.get("archive_sha256") == archive_sha
+            and row.get("verdict") == "PASS_SCOPED"
+            and all(row.get(key) == "PASS" for key in ("hybrid_archive", "offline_sops", "sqlite_integrity"))
+            and row.get("operational_identity_supplied") is False
+            and row.get("custody") in {"trusted-workstation", "managed-disposable-session"}
+            and row.get("volatile_staging_and_swap_guard") == "PASS"
+            and type(row.get("staging_required_bytes")) is int and row["staging_required_bytes"] > 0
+            and type(row.get("manifest_file_count")) is int and row["manifest_file_count"] > 0
+            and isinstance(row.get("offline_recipient_sha256"), str)
+            and DIGEST.fullmatch(row["offline_recipient_sha256"]),
+            "independent off-host recovery receipt is absent, incomplete or mismatched")
+
+
+def guard_witness(row, scope, begin_pin, role, host, mode, pins):
+    observed = row.get("observation", {})
+    require(same_scope(row, scope) and row.get("batch") == scope["batch"]
+            and row.get("begin_manifest_sha256") == begin_pin
+            and row.get("event_sha256") == pins and row.get("role") == role
+            and isinstance(row.get("known_hosts_sha256"), str) and DIGEST.fullmatch(row["known_hosts_sha256"])
+            and row.get("disposition") == "PASS_SCOPED" and row.get("approved_host") == host
+            and observed.get("verdict") == "PASS_SCOPED" and observed.get("candidate") == scope["candidate"]
+            and observed.get("tree") == scope["tree"] and observed.get("mode") == mode
+            and observed.get("transport") == host["transport"]
+            and (mode == "blank" or isinstance(observed.get("uuid"), str) and bool(observed["uuid"])),
+            "required native host guard scope differs")
+
+
+def retirement_receipt(row, scope, role, host, archive_sha):
+    require(set(row) == set(scope) | {"source_role", "instance_id", "archive_sha256", "scheduled_backup",
+                         "independent_retrieval", "retention", "original_health", "source_quiesced",
+                         "authorization"}
+            and all(row.get(k) == v for k, v in scope.items())
+            and row["source_role"] == role and row["instance_id"] == host["instance_id"]
+            and row["archive_sha256"] == archive_sha
+            and row["authorization"] == "SEAL-DISPOSABLE-SOURCE-ONLY"
+            and all(row[k] == "PASS" for k in ("scheduled_backup", "independent_retrieval", "retention",
+                                                "original_health", "source_quiesced")),
+            "source retirement requires explicit reviewed recovery and quiescence evidence")
+
+
+def replacement_receipt(row, scope, role, original, hosts):
+    require(set(row) == set(scope) | {"authorization", "role", "host", "retired_role",
+                                     "retired_instance_id", "retired_state", "independent_review", "known_hosts_sha256"}
+            and all(row.get(k) == v for k, v in scope.items())
+            and row["authorization"] == "AUTHORIZE-INDEPENDENT-DISPOSABLE-REPLACEMENT"
+            and row["role"] == role and row["retired_role"] == original
+            and row["retired_instance_id"] == hosts[original]["instance_id"]
+            and row["retired_state"] == "TERMINATED"
+            and row["independent_review"] == "INSTANCE-BOOT-DATA-MACHINE-SSH-VERIFIED"
+            and isinstance(row["known_hosts_sha256"], str) and DIGEST.fullmatch(row["known_hosts_sha256"]),
+            "replacement requires explicit independent identity and retirement authorization")
+    return approved_hosts({"authorization": "DISPOSABLE-PSM-NATIVE-ONLY",
+                           "hosts": {**hosts, role: row["host"]}}, historical=True)
+
+
+def restore_receipt(row, scope, role, host, offhost, uuid):
+    checks = {"adoption_refusal", "marker_preserved", "adoption_rerun", "account_login", "folder_items",
+              "send", "two_factor", "destination_volume", "local_operational_recipient", "isolated_routing"}
+    require(set(row) == set(scope) | {"role", "instance_id", "archive_sha256", "offline_recipient_sha256",
+                                     "uuid", "checks", "attachment_source_sha256", "attachment_restored_sha256"}
+            and all(row.get(k) == v for k, v in scope.items())
+            and row["role"] == role and row["instance_id"] == host["instance_id"] and row["uuid"] == uuid
+            and row["archive_sha256"] == offhost["archive_sha256"]
+            and row["offline_recipient_sha256"] == offhost["offline_recipient_sha256"]
+            and isinstance(row["checks"], dict) and set(row["checks"]) == checks
+            and all(v == "PASS" for v in row["checks"].values())
+            and DIGEST.fullmatch(row["attachment_source_sha256"])
+            and row["attachment_source_sha256"] == row["attachment_restored_sha256"],
+            "replacement adoption or populated cross-attachment recovery evidence incomplete")
+
+
+def preserved_witness(base, directory, name, pin, scope, begin_pin, role, host, mode, pins):
+    witness = load_record(directory, name)
+    guard_witness(witness, {**scope, "batch": "E"}, begin_pin, role, host, mode, pins)
+    observation = within_base(base, base / witness["evidence_directory"])
+    verify_manifest(observation, pin)
+    require(sha(observation / "observation.json") == sha(directory / name), "preserved observation changed")
+    return witness
+
+
+def replacement_ssh_pin(events, role):
+    n = 1 if role == "RI" else 4
+    require(role in PAIRS.values() and len(events) > n, "replacement SSH pin not authorized")
+    return load_record(events[n], "replacement.json")["known_hosts_sha256"]
+
+
+def replay_events(base, begin_pin, pins, scope, original_hosts):
+    """Only the complete, independently pinned prefix in this evidence base is usable."""
+    root = event_root(base, begin_pin)
+    require(len(pins) <= len(STEPS) and len(set(pins)) == len(pins), "invalid or repeated event pin")
+    expected = {f"{n+1:02d}-{step}" for n, step in enumerate(STEPS[:len(pins)])}
+    if root.exists() or root.is_symlink():
+        info = root.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+                and not stat.S_IMODE(info.st_mode) & 0o077, "unsafe authorization ledger")
+        require({x.name for x in root.iterdir()} == expected, "missing, stale or unpinned authorization event")
+    else:
+        require(not pins, "authorization ledger missing")
+    hosts, retired, records = dict(original_hosts), {}, []
+    archive_shas, recipients = set(), set()
+    for n, pin in enumerate(pins):
+        step = STEPS[n]
+        directory = root / f"{n+1:02d}-{step}"
+        verify_manifest(directory, pin)
+        row = load_record(directory, "event.json")
+        expected_scope = event_scope(scope, begin_pin, pins[:n], step)
+        require(all(row.get(k) == v for k, v in expected_scope.items()), "authorization chain scope mismatch")
+        role = step.split("-")[1]
+        if step.startswith("retire"):
+            require(set(row) == set(expected_scope) | {"archive", "archive_sha256", "terminal_manifest_sha256",
+                                                       "offhost_receipt_sha256", "retirement_receipt_sha256"},
+                    "invalid retirement event")
+            archive = Path(row["archive"])
+            require(archive.is_absolute() and archive.suffix == ".vwrec", "retain a private encrypted recovery point")
+            private_file(archive, row["archive_sha256"])
+            preserved_witness(base, directory, "terminal.json", row["terminal_manifest_sha256"], scope,
+                              begin_pin, role, hosts[role], "installed", pins[:n])
+            offhost = read_json(directory / "offhost.json", row["offhost_receipt_sha256"])
+            offhost_verified(offhost, scope, begin_pin, role, row["archive_sha256"])
+            retirement_receipt(read_json(directory / "retirement.json", row["retirement_receipt_sha256"]),
+                               expected_scope, role, hosts[role], row["archive_sha256"])
+            recipient = offhost["offline_recipient_sha256"]
+            require(row["archive_sha256"] not in archive_shas and recipient not in recipients,
+                    "reused archive or offline recipient across source hosts")
+            archive_shas.add(row["archive_sha256"])
+            recipients.add(recipient)
+            retired[role] = directory
+        elif step.startswith("authorize"):
+            original = next(k for k, v in PAIRS.items() if v == role)
+            require(original in retired and role not in hosts
+                    and set(row) == set(expected_scope) | {"approval_receipt_sha256"}, "replacement event is out of order")
+            hosts = replacement_receipt(read_json(directory / "replacement.json", row["approval_receipt_sha256"]),
+                                        expected_scope, role, original, hosts)
+        else:
+            original = next(k for k, v in PAIRS.items() if v == role)
+            require(set(row) == set(expected_scope) | {"existing_manifest_sha256", "installed_manifest_sha256",
+                                                        "restore_receipt_sha256"}, "invalid recovery event")
+            existing = preserved_witness(base, directory, "existing.json", row["existing_manifest_sha256"],
+                                         scope, begin_pin, role, hosts[role], "existing", pins[:n])
+            installed = preserved_witness(base, directory, "installed.json", row["installed_manifest_sha256"],
+                                          scope, begin_pin, role, hosts[role], "installed", pins[:n])
+            require(existing["known_hosts_sha256"] == installed["known_hosts_sha256"] ==
+                    replacement_ssh_pin(records, role), "replacement SSH pin changed")
+            uuid = existing["observation"]["uuid"]
+            require(uuid == installed["observation"]["uuid"], "replacement adopted filesystem identity changed")
+            restore_receipt(read_json(directory / "restore.json", row["restore_receipt_sha256"]), expected_scope,
+                            role, hosts[role], load_record(retired[original], "offhost.json"), uuid)
+        records.append(directory)
+    return hosts, retired, records
+
+
+def save_event(base, begin_pin, pins, record, inputs):
+    root = event_root(base, begin_pin)
+    root.mkdir(mode=0o700, exist_ok=True)
+    directory = root / f"{len(pins)+1:02d}-{record['step']}"
+    directory.mkdir(mode=0o700)  # never overwrite a previous or incomplete event
+    for name, source in inputs.items():
+        shutil.copyfile(source, directory / name)
+    write_json(directory / "event.json", record)
+    return directory, manifest(directory)
+
+
+def parse():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("batch", choices=tuple(CASES))
-    p.add_argument("phase", choices=("begin", "observe", "close"))
-    p.add_argument("--candidate", required=True)
-    p.add_argument("--tree", required=True)
-    p.add_argument("--artifact", required=True, type=Path)
-    p.add_argument("--artifact-sha256", required=True)
-    p.add_argument("--approval", required=True, type=Path)
-    p.add_argument("--approval-sha256", required=True)
-    p.add_argument("--evidence-base", required=True, type=Path)
-    p.add_argument("--previous", type=Path)
-    p.add_argument("--previous-manifest-sha256")
-    p.add_argument("--begin", type=Path)
-    p.add_argument("--begin-manifest-sha256")
-    p.add_argument("--cases", type=Path)
-    p.add_argument("--cases-sha256")
+    p.add_argument("phase", choices=("begin", "observe", "close", "retire", "authorize", "recover"))
+    for name in ("candidate", "tree", "artifact-sha256", "approval-sha256"):
+        p.add_argument("--" + name, required=True)
+    for name in ("artifact", "approval", "evidence-base"):
+        p.add_argument("--" + name, required=True, type=Path)
+    for name in ("previous", "begin", "cases", "ssh-key", "known-hosts", "archive", "offhost-receipt",
+                 "retirement-receipt", "replacement-receipt", "restore-receipt"):
+        p.add_argument("--" + name, type=Path)
+    for name in ("previous-manifest-sha256", "begin-manifest-sha256", "cases-sha256",
+                 "known-hosts-sha256", "archive-sha256", "offhost-receipt-sha256",
+                 "retirement-receipt-sha256", "replacement-receipt-sha256", "restore-receipt-sha256", "uuid"):
+        p.add_argument("--" + name)
     p.add_argument("--role", choices=("P", "I", "RP", "RI"))
-    p.add_argument("--ssh-key", type=Path)
-    p.add_argument("--known-hosts", type=Path)
     p.add_argument("--mode", choices=("blank", "existing", "installed"))
-    p.add_argument("--uuid")
+    p.add_argument("--event-sha256", action="append", default=[])
     p.add_argument("--observation", nargs=2, metavar=("DIR", "MANIFEST_SHA256"), action="append", default=[])
-    args = p.parse_args()
-    folder = None
-    try:
-        source_guard(args.candidate, args.tree, args.artifact, args.artifact_sha256)
-        approval = read_json(args.approval, args.approval_sha256)
-        hosts = approved_hosts(approval)
-        prior = None
-        if args.previous is not None:
-            require(args.previous_manifest_sha256, "previous manifest pin is required")
-            verify_manifest(args.previous, args.previous_manifest_sha256)
-            prior = json.loads((args.previous / "completion.json").read_text())
-        next_batch(args.batch, prior, args.candidate, args.approval_sha256)
-        require(prior is None or (prior.get("tree") == args.tree and prior.get("artifact_sha256") == args.artifact_sha256), "previous source artifact scope mismatch")
-        folder = evidence_dir(args.evidence_base, args.batch)
-        record = {"batch": args.batch, "candidate": args.candidate, "tree": args.tree,
-                  "artifact_sha256": args.artifact_sha256, "approval_sha256": args.approval_sha256,
-                  "previous_manifest_sha256": args.previous_manifest_sha256,
-                  "prior_limitation": bool(prior and prior.get("prior_limitation"))}
-        if args.phase == "begin":
-            record.update(disposition="HOLD_OPERATOR_CASES", required_cases=list(CASES[args.batch]), approved_roles=sorted(hosts))
-            write_json(folder / "begin.json", record)
-            outcome = "HOLD_OPERATOR_CASES"
-        elif args.phase == "observe":
-            require(args.role in hosts and args.ssh_key and args.known_hosts and args.mode, "explicit role, SSH key, known-hosts pin and guard mode required")
-            private_file(args.ssh_key)
-            private_file(args.known_hosts)
-            require(args.begin and args.begin_manifest_sha256, "batch begin manifest required")
-            verify_manifest(args.begin, args.begin_manifest_sha256)
-            start = json.loads((args.begin / "begin.json").read_text())
-            require(all(start.get(key) == record[key] for key in record), "begin scope mismatch")
-            host = hosts[args.role]
-            argv = ["sudo", "-n", "/usr/bin/python3", "-B", "-I", "-", "--host-json", json.dumps(host),
-                    "--candidate", args.candidate, "--tree", args.tree, "--mode", args.mode,
-                    "--console-sha256", sha(ROOT / "tests/host-acceptance/dashboard-console.py")]
-            if args.uuid:
-                argv += ["--uuid", args.uuid]
-            output = command(["ssh", "-F", "/dev/null", "-o", "ClearAllForwardings=yes", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes",
-                              "-o", f"UserKnownHostsFile={args.known_hosts.resolve()}", "-o", "GlobalKnownHostsFile=/dev/null",
-                              "-o", "ConnectTimeout=12", "-i", str(args.ssh_key.resolve()), host["ssh_address"], shlex.join(argv)],
-                             input_bytes=(HERE / "native-host-guard.py").read_bytes(), timeout=240)
-            observed = json.loads(output)
-            require(observed.get("verdict") == "PASS_SCOPED" and observed.get("candidate") == args.candidate
-                    and observed.get("tree") == args.tree and observed.get("mode") == args.mode, "remote guard did not pass")
-            record.update(role=args.role, observation=observed, disposition="PASS_SCOPED", begin_manifest_sha256=args.begin_manifest_sha256)
-            write_json(folder / "observation.json", record)
-            outcome = "PASS_SCOPED"
+    return p.parse_args()
+
+
+def emit(batch, outcome, folder, pin):
+    print(f"PSM_BATCH_{batch}={outcome}\nEVIDENCE_DIR={folder}\nMANIFEST_SHA256={pin}")
+    return 0 if outcome == "PASS_SCOPED" else 2
+
+
+def run(args):
+    source_guard(args.candidate, args.tree, args.artifact, args.artifact_sha256)
+    original_hosts = approved_hosts(read_json(args.approval, args.approval_sha256))
+    scope = {"batch": args.batch, "candidate": args.candidate, "tree": args.tree,
+             "artifact_sha256": args.artifact_sha256, "approval_sha256": args.approval_sha256}
+    base = args.evidence_base.resolve()
+    prior = None
+    require(bool(args.previous) == bool(args.previous_manifest_sha256), "previous closure and pin must be paired")
+    if args.previous:
+        previous = within_base(base, args.previous.absolute())
+        verify_history(base, previous, args.previous_manifest_sha256, scope, chr(ord(args.batch)-1))
+        prior = load_record(previous, "completion.json")
+    next_batch(args.batch, prior, args.candidate, args.approval_sha256)
+    record = {**scope, "previous_directory": args.previous.name if args.previous else None,
+              "previous_manifest_sha256": args.previous_manifest_sha256,
+              "prior_limitation": bool(prior and prior.get("prior_limitation"))}
+    pins = args.event_sha256
+    e_pin = None
+    e_start = None
+    if args.batch == "E":
+        e_start = recovery_begin(base, args.previous_manifest_sha256)
+        if args.phase != "begin":
+            require(args.begin and args.begin.resolve() == e_start and args.begin_manifest_sha256,
+                    "E requires its unique pinned begin")
+            e_pin = args.begin_manifest_sha256
+    elif args.batch in ("F", "G"):
+        e_start = base / prior["recovery_begin_directory"]
+        within_base(base, e_start)
+        e_pin = prior["recovery_begin_sha256"]
+        require(pins == prior.get("event_sha256") and len(pins) == len(STEPS), "closed replacement chain required")
+    else:
+        require(not pins, "replacement events are only applicable to E-G")
+    if e_pin:
+        verify_manifest(e_start, e_pin)
+        e_record = load_record(e_start, "begin.json")
+        require(same_scope(e_record, scope) and e_record.get("batch") == "E"
+                and e_record.get("disposition") == "HOLD_OPERATOR_CASES", "invalid E begin scope")
+        hosts, retired, events = replay_events(base, e_pin, pins, scope, original_hosts)
+    else:
+        require(not pins, "events require an existing pinned E begin")
+        hosts, retired, events = original_hosts, {}, []
+    if args.batch in ("F", "G"):
+        record.update(recovery_begin_directory=e_start.name, recovery_begin_sha256=e_pin, event_sha256=pins)
+    if args.phase == "begin":
+        require(not args.begin and not args.begin_manifest_sha256, "unexpected begin input")
+        if args.batch == "E":
+            require(not any(base.glob("PSM-E-begin-*")) and not any(base.glob("PSM-E-events-*")),
+                    "E already started in this evidence base; preserve and reconcile its chain")
+            folder = e_start
+            folder.mkdir(mode=0o700)  # a second begin for the same D closure is a replay
         else:
-            require(args.begin and args.begin_manifest_sha256 and args.cases and args.cases_sha256,
-                    "closing requires independently pinned begin manifest and case index")
-            verify_manifest(args.begin, args.begin_manifest_sha256)
-            start = json.loads((args.begin / "begin.json").read_text())
-            require(all(start.get(key) == record[key] for key in record) and start.get("disposition") == "HOLD_OPERATOR_CASES", "begin scope mismatch")
-            needed = {"P", "I"} if args.batch != "E" else {"P", "I", "RP", "RI"}
-            require(needed <= hosts.keys(), "replacement hosts must be approved explicitly before recovery acceptance")
-            seen = set()
+            folder = evidence_dir(base, args.batch)
+        write_json(folder / "begin.json", {**record, "disposition": "HOLD_OPERATOR_CASES",
+                   "required_cases": list(CASES[args.batch]), "approved_roles": sorted(hosts)})
+        write_json(folder / "exit.json", {"exit_code": 2, "disposition": "HOLD_OPERATOR_CASES"})
+        return emit(args.batch, "HOLD_OPERATOR_CASES", folder, manifest(folder))
+    require(args.begin and args.begin_manifest_sha256, "batch begin manifest required")
+    verify_manifest(within_base(base, args.begin.absolute()), args.begin_manifest_sha256)
+    start = load_record(args.begin, "begin.json")
+    require(all(start.get(k) == v for k, v in record.items()) and start.get("disposition") == "HOLD_OPERATOR_CASES",
+            "begin scope mismatch")
+    if args.phase in ("retire", "authorize", "recover"):
+        require(args.batch == "E" and len(pins) < len(STEPS), "replacement transition is outside E or already complete")
+        step = STEPS[len(pins)]
+        require(step == args.phase + "-" + str(args.role), "replacement transition is out of order")
+        transition = event_scope(scope, e_pin, pins, step)
+        if args.phase == "retire":
+            require(len(args.observation) == 1 and args.archive and args.archive_sha256 and args.offhost_receipt
+                    and args.offhost_receipt_sha256 and args.retirement_receipt and args.retirement_receipt_sha256,
+                    "retirement requires terminal guard, retained encrypted archive and independent recovery receipts")
+            directory, pin = args.observation[0]
+            directory = within_base(base, Path(directory).absolute())
+            verify_manifest(directory, pin)
+            witness = load_record(directory, "observation.json")
+            guard_witness(witness, scope, e_pin, args.role, hosts[args.role], "installed", pins)
+            require(witness.get("evidence_directory") == directory.name, "observation location differs")
+            archive = args.archive.absolute()
+            require(archive.suffix == ".vwrec", "retain a private encrypted recovery point")
+            private_file(archive, args.archive_sha256)
+            offhost = read_json(args.offhost_receipt, args.offhost_receipt_sha256)
+            offhost_verified(offhost, scope, e_pin, args.role, args.archive_sha256)
+            retirement_receipt(read_json(args.retirement_receipt, args.retirement_receipt_sha256),
+                               transition, args.role, hosts[args.role], args.archive_sha256)
+            for previous_role, old in retired.items():
+                old_event = load_record(old, "event.json")
+                old_offhost = load_record(old, "offhost.json")
+                require(old_event["archive_sha256"] != args.archive_sha256
+                        and old_offhost["offline_recipient_sha256"] != offhost["offline_recipient_sha256"],
+                        "reused archive or offline recipient across source hosts")
+            transition.update(archive=str(archive), archive_sha256=args.archive_sha256,
+                              terminal_manifest_sha256=pin, offhost_receipt_sha256=args.offhost_receipt_sha256,
+                              retirement_receipt_sha256=args.retirement_receipt_sha256)
+            inputs = {"terminal.json": directory / "observation.json", "offhost.json": args.offhost_receipt,
+                      "retirement.json": args.retirement_receipt}
+        elif args.phase == "authorize":
+            require(args.replacement_receipt and args.replacement_receipt_sha256, "explicit replacement receipt and independent pin required")
+            original = next(k for k, v in PAIRS.items() if v == args.role)
+            replacement_receipt(read_json(args.replacement_receipt, args.replacement_receipt_sha256),
+                                transition, args.role, original, hosts)
+            transition.update(approval_receipt_sha256=args.replacement_receipt_sha256)
+            inputs = {"replacement.json": args.replacement_receipt}
+        else:
+            require(len(args.observation) == 2 and args.restore_receipt and args.restore_receipt_sha256,
+                    "recovery checkpoint requires adoption and installed guards and a populated restore receipt")
+            inputs = {}
+            uuids = {}
             for directory, pin in args.observation:
-                location = Path(directory)
-                verify_manifest(location, pin)
-                witness = json.loads((location / "observation.json").read_text())
-                role = witness.get("role")
-                require(role in needed and role not in seen and all(witness.get(key) == record[key] for key in record)
-                        and witness.get("begin_manifest_sha256") == args.begin_manifest_sha256
-                        and witness.get("disposition") == "PASS_SCOPED"
-                        and witness.get("observation", {}).get("mode") == ("blank" if args.batch == "A" else "installed"),
-                        "required native host guard scope differs")
-                seen.add(role)
-                shutil.copyfile(location / "observation.json", folder / ("host-" + role + ".json"))
-            require(seen == needed, "missing required guarded host observations")
-            case_rows = read_json(args.cases, args.cases_sha256)
-            completed = reconcile(args.batch, case_rows, start, args.cases.parent)
-            # Preserve the sanitized operator evidence without copying any private
-            # identity, raw credentials, plaintext archives or provider tokens.
-            for name in sorted({row["file"] for row in completed["cases"].values()}):
-                shutil.copyfile(args.cases.parent / name, folder / ("case-" + name))
-            write_json(folder / "completion.json", completed)
-            outcome = completed["disposition"]
-        write_json(folder / "exit.json", {"exit_code": 0 if outcome == "PASS_SCOPED" else 2, "disposition": outcome})
-        digest = manifest(folder)
-        print(f"PSM_BATCH_{args.batch}={outcome}\nEVIDENCE_DIR={folder}\nMANIFEST_SHA256={digest}")
-        return 0 if outcome == "PASS_SCOPED" else 2
+                directory = within_base(base, Path(directory).absolute())
+                verify_manifest(directory, pin)
+                witness = load_record(directory, "observation.json")
+                mode = witness["observation"]["mode"]
+                require(mode in {"existing", "installed"} and mode + ".json" not in inputs, "duplicate recovery observation")
+                guard_witness(witness, scope, e_pin, args.role, hosts[args.role], mode, pins)
+                require(witness.get("evidence_directory") == directory.name and
+                        witness["known_hosts_sha256"] == replacement_ssh_pin(events, args.role),
+                        "observation location or replacement SSH pin differs")
+                inputs[mode + ".json"] = directory / "observation.json"
+                uuids[mode] = witness["observation"]["uuid"]
+                transition[mode + "_manifest_sha256"] = pin
+            require(uuids.keys() == {"existing", "installed"} and uuids["existing"] == uuids["installed"],
+                    "replacement adopted filesystem identity changed")
+            original = next(k for k, v in PAIRS.items() if v == args.role)
+            restore_receipt(read_json(args.restore_receipt, args.restore_receipt_sha256),
+                            event_scope(scope, e_pin, pins, step), args.role, hosts[args.role],
+                            load_record(retired[original], "offhost.json"), uuids["installed"])
+            transition.update(restore_receipt_sha256=args.restore_receipt_sha256)
+            inputs["restore.json"] = args.restore_receipt
+        folder, digest = save_event(base, e_pin, pins, transition, inputs)
+        replay_events(base, e_pin, [*pins, digest], scope, original_hosts)
+        print(f"PSM_REPLACEMENT_EVENT={step}\nEVENT_STATUS=PASS_SCOPED\nEVIDENCE_DIR={folder}\nEVENT_SHA256={digest}")
+        return 0
+    folder = evidence_dir(base, args.batch)
+    if args.phase == "observe":
+        require(args.role in hosts and args.role not in retired and args.ssh_key and args.known_hosts
+                and args.known_hosts_sha256 and args.mode, "explicit live role, SSH key, known-hosts pin and guard mode required")
+        allowed = {"RP", "RI"} if args.batch in ("F", "G") else {"P", "I"} if args.batch != "E" else set(hosts) - set(retired)
+        require(args.role in allowed and args.mode in ({"blank"} if args.batch == "A" else
+                {"blank", "existing", "installed"} if args.batch == "E" and args.role in PAIRS.values() else {"installed"}),
+                "role or guard mode is not authorized at this stage")
+        private_file(args.ssh_key)
+        private_file(args.known_hosts, args.known_hosts_sha256)
+        if args.role in PAIRS.values():
+            require(args.known_hosts_sha256 == replacement_ssh_pin(events, args.role), "replacement SSH pin differs")
+        host = hosts[args.role]
+        argv = ["sudo", "-n", "/usr/bin/python3", "-B", "-I", "-", "--host-json", json.dumps(host),
+                "--candidate", args.candidate, "--tree", args.tree, "--mode", args.mode,
+                "--console-sha256", sha(ROOT / "tests/host-acceptance/dashboard-console.py")]
+        if args.uuid:
+            argv += ["--uuid", args.uuid]
+        output = command(["ssh", "-F", "/dev/null", "-o", "ClearAllForwardings=yes", "-o", "BatchMode=yes",
+                          "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes",
+                          "-o", f"UserKnownHostsFile={args.known_hosts.resolve()}", "-o", "GlobalKnownHostsFile=/dev/null",
+                          "-o", "ConnectTimeout=12", "-i", str(args.ssh_key.resolve()), host["ssh_address"], shlex.join(argv)],
+                         input_bytes=(HERE / "native-host-guard.py").read_bytes(), timeout=240)
+        observed = json.loads(output)
+        witness = {**record, "event_sha256": pins, "role": args.role, "approved_host": host,
+                   "observation": observed, "disposition": "PASS_SCOPED", "evidence_directory": folder.name,
+                   "known_hosts_sha256": args.known_hosts_sha256,
+                   "begin_manifest_sha256": args.begin_manifest_sha256}
+        guard_witness(witness, scope, args.begin_manifest_sha256, args.role, host, args.mode, pins)
+        write_json(folder / "observation.json", witness)
+        outcome = "PASS_SCOPED"
+    else:
+        require(args.cases and args.cases_sha256, "closing requires pinned case index")
+        needed = {("P", "blank"), ("I", "blank")} if args.batch == "A" else (
+            {("RP", "installed"), ("RI", "installed")} if args.batch in ("E", "F", "G") else {("P", "installed"), ("I", "installed")})
+        if args.batch == "E":
+            require(len(pins) == len(STEPS) and set(retired) == {"P", "I"}, "both sealed originals and authorized replacements required")
+            for role, directory in retired.items():
+                shutil.copyfile(directory / "terminal.json", folder / ("host-" + role + ".json"))
+            for n, role in ((2, "RI"), (5, "RP")):
+                for mode in ("existing", "installed"):
+                    shutil.copyfile(events[n] / (mode + ".json"), folder / f"recovery-{role}-{mode}.json")
+        seen = {}
+        for directory, pin in args.observation:
+            location = within_base(base, Path(directory).absolute())
+            verify_manifest(location, pin)
+            witness = load_record(location, "observation.json")
+            role, mode = witness.get("role"), witness.get("observation", {}).get("mode")
+            require((role, mode) in needed and (role, mode) not in seen, "unexpected or duplicate host observation")
+            observed_pins = witness.get("event_sha256")
+            require(observed_pins == pins, "observation authorization scope differs")
+            guard_witness(witness, scope, args.begin_manifest_sha256, role, hosts[role], mode, observed_pins)
+            require(all(witness.get(k) == v for k, v in record.items()), "observation predecessor scope differs")
+            if role in PAIRS.values():
+                require(witness["known_hosts_sha256"] == replacement_ssh_pin(events, role), "replacement SSH pin changed")
+            seen[role, mode] = witness["observation"].get("uuid")
+            shutil.copyfile(location / "observation.json", folder / f"host-{role}-{mode}.json")
+        require(seen.keys() == needed, "missing required guarded host observations")
+        if args.batch == "E":
+            for n, role in ((2, "RI"), (5, "RP")):
+                require(seen[role, "installed"] == load_record(events[n], "installed.json")["observation"]["uuid"],
+                        "recovered destination filesystem identity changed")
+            record.update(recovery_begin_directory=e_start.name, recovery_begin_sha256=e_pin, event_sha256=pins)
+        completed = {**record, **reconcile(args.batch, read_json(args.cases, args.cases_sha256), start, args.cases.parent),
+                     "begin_manifest_sha256": args.begin_manifest_sha256}
+        for name in sorted({row["file"] for row in completed["cases"].values()}):
+            destination = folder / ("case-" + name)
+            shutil.copyfile(args.cases.parent / name, destination)
+            require(all(sha(destination) == row["evidence_sha256"] for row in completed["cases"].values()
+                        if row["file"] == name), "case receipt changed while copying")
+        write_json(folder / "completion.json", completed)
+        outcome = completed["disposition"]
+    write_json(folder / "exit.json", {"exit_code": 0 if outcome == "PASS_SCOPED" else 2, "disposition": outcome})
+    pin = manifest(folder)
+    if args.phase == "observe":
+        print(f"PSM_OBSERVATION=PASS_SCOPED\nEVIDENCE_DIR={folder}\nMANIFEST_SHA256={pin}")
+        return 0
+    return emit(args.batch, outcome, folder, pin)
+
+
+def main():
+    os.umask(0o077)
+    args = parse()
+    try:
+        args.evidence_base.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = args.evidence_base.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+                and not stat.S_IMODE(info.st_mode) & 0o077, "evidence base must be private and owned")
+        # Serialize all ledger reads and writes. A partial event is a HOLD, not
+        # permission to overwrite history or retry against an earlier prefix.
+        descriptor = os.open(args.evidence_base / ".native-lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(descriptor, "rb") as lock:
+            info = os.fstat(lock.fileno())
+            require(stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid()
+                    and not stat.S_IMODE(info.st_mode) & 0o077, "unsafe evidence lock")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return run(args)
     except (Hold, OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
-        # Only fixed Hold messages are safe for operator output.
         print("HOLD: " + (str(error) if isinstance(error, Hold) else type(error).__name__), file=sys.stderr)
-        if folder:
-            print(f"INCOMPLETE_EVIDENCE_DIR={folder}")
         return 2
 
 

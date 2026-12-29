@@ -64,7 +64,7 @@ def main():
             installed, kind, _ = console["verify_installation"](source, install, update_versions)
             check(installed.is_dir() and kind == "exact_source_manifest", "installed manifest differs from exact reviewed source")
         print(json.dumps({"verdict": "PASS_SCOPED", "mode": args.mode, "candidate": args.candidate,
-                          "tree": args.tree, "transport": selection.transport, "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+                          "tree": args.tree, "transport": selection.transport, "uuid": args.uuid, "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
                           "volume_identity": "verified Linux block lineage; OCI volume resource IDs require separate console readback",
                           "host_identity": "approved hostname, machine ID, instance ID, OS, ARM64 and SSH pin"}, sort_keys=True))
         return 0

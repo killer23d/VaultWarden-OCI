@@ -1,6 +1,6 @@
 # PSM — Native ARM64 acceptance runbook
 
-**NOT RUN. Publication HOLD.** This is the consolidated PSM-04F handover,
+**NOT RUN. Publication HOLD.** This is the consolidated PSM-04G handover,
 not host acceptance. Start only after the exact remote commit and all required
 CI jobs are verified and the operator separately authorizes disposable testing.
 Use the [checksum-pinned OneShot instructions](native/README.md) with this
@@ -17,18 +17,23 @@ The following order supersedes the earlier install-then-interrupt order.
   data volume. Verify each instance, boot volume, attached approved data volume
   and persistent Linux device alias independently in OCI Console. Never infer
   an OCI volume ID from a Linux device name. Use private SSH and console access.
-- For full recovery qualification, separately designate replacement VM-RP
-  (paravirtualized) and VM-RI (iSCSI), their own boot/data volumes, and approved
-  harmless existing, wrong, clone, delayed and read-only fixtures. No protected
-  hosts or volumes may be reused. Record the resource allowlist privately before
-  the first operation; if unavailable, affected cases remain HOLD.
+- Approve only P and I initially. Never keep more than two disposable instances
+  concurrently. Prepare independently approved harmless wrong, clone, delayed
+  and read-only volume fixtures before the applicable operation. Batch E seals P,
+  retires it and admits RI; after recovery of P on RI it seals I, retires it and
+  admits RP. Each replacement needs distinct historical instance, hostname,
+  machine, boot and data identities and independent Console/SSH review. Never
+  reuse a protected resource or an original volume. Missing resources hold E.
 - Use isolated non-production Cloudflare hostname(s), SMTP mailbox, CrowdSec
   integration and independent rclone test destination(s). Keep distinct source
   and restore test destinations so that restoration cannot overwrite originals.
   Keep all provider credentials and private SSH inputs out of case receipts.
-- Prepare a trusted off-host Linux workstation with the pinned Age 1.4.0,
-  SOPS 3.13.3 and their independently verified binaries, sufficient private
-  volatile scratch and protected offline storage. Follow
+- Prepare a separately trusted Linux custody environment with pinned Age 1.4.0
+  and SOPS 3.13.3, independently verified binaries, sufficient private volatile
+  scratch, no active swap and protected offline storage. For disposable test
+  credentials only, operator-approved OCI Cloud Shell may be considered if it
+  passes the [managed custody checks](native/README.md#4-independent-off-host-recovery-e-only).
+  This is not a qualification of Cloud Shell for production offline keys. Follow
   [installation custody preparation](../../docs/runbooks/02-INSTALLATION.md#create-an-offline-recovery-identity).
   Generate P's offline identity there; prove actual hybrid encryption/decryption
   and SOPS independently. Keep its private key off the appliance. I receives
@@ -66,16 +71,9 @@ The following order supersedes the earlier install-then-interrupt order.
    delete the established marker, recreate custody or move both files together.
    Exercise changed/missing configuration refusal using the same preservation
    rules. If any file cannot be restored exactly, stop.
-5. N3: on RP/RI, use only a separately approved dedicated existing ext4/xfs
-   volume containing a recorded harmless marker. Guard the existing UUID
-   before adoption. Verify refusal without adoption consent and preservation
-   after consent and identical rerun. Never format this volume. If these will
-   be the recovery destinations, deliberately use the **source** offline public
-   recipient for the later restore (P to RI, I to RP); keep destinations stopped,
-   unpopulated except the adoption fixture and isolated. Use distinct isolated
-   temporary site values; do not point them at active source/provider state.
-6. P/I installed guard, exact immutable inventory, Doctor, healthy service
-   startup and kit receipts; close B. Record N3 fixture-specific evidence.
+5. P/I installed guard, exact immutable inventory, Doctor, healthy service
+   startup and kit receipts; close B. N3 remains mandatory on both distinct
+   replacements during E, before any restore. It is not a B prerequisite.
 
 ## Batch C — Populated application, protection and transport
 
@@ -105,32 +103,55 @@ UUID, marker, health and installed guard before resuming. If an original volume
 cannot be verified, stop. Close D only when fault cases and restored state
 are reconciled. N3 is deliberately earlier to avoid destructive repetition.
 
-## Batch E — Independent populated recovery
+## Batch E — Independent populated recovery (two-slot sequence)
 
-- N9/D1: use C's data; allow normal scheduled backup on both witnesses (actual
-  systemd timer receipt, not a manual invocation described as scheduled).
-  Verify local encrypted points and retention policy. Record storage fault
-  refusal for backup, prune, update and restore reconciliation as applicable.
-- D2: publish selected points to the isolated rclone destination; independent
-  workstation retrieval without either server, match recorded SHA-256. Preserve
-  copies of the original encrypted archive and relevant manifest.
-- D3: run the off-host verifier in [OneShot instructions](native/README.md)
-  separately for each archive with only its own offline identity. Prove archive
-  format/internal manifest, independent SOPS decryption and SQLite integrity.
-  Do not transfer operational identity to the workstation verifier, log
-  plaintext or submit offline keys in evidence. No archive is rewritten.
-- D4: use [replacement-host recovery](../../docs/runbooks/06-DISASTER-RECOVERY.md#3-replacement-host-after-total-loss)
-  with P's archive/identity on RI and I's on RP. Verify new destination volume
-  identities, correct local operational recipient and original offline recipient.
-  Verify both populated accounts, folder/items, downloaded attachment hash,
-  Send and applicable two-factor login. Use only approved isolated test site
-  configuration; if the restore requires a source hostname, arrange a guarded
-  isolated cutover with original source stopped and a reversible plan, not
-  simultaneous writers or production DNS changes. Preserve originals, archives,
-  identity and provider objects. Restore the original test routing if changed.
-- Observe all four installed hosts and close E. Missing replacement resources,
-  independent readback/decryption, or populated cross-attachment restoration
-  holds the batch; never substitute a same-attachment restore.
+Open E after D closes. Use one immutable E begin and six chained events; retain
+every event manifest, encrypted point and original guard. A successful event is
+not a batch closure. The operator, not the coordinator, controls OCI resources.
+
+1. P: N9/D1 (natural systemd timer receipt, retention, local encrypted point,
+   storage-fault refusals); D2 independent retrieval from isolated rclone,
+   matching original digest; D3 independent off-host hybrid archive, SOPS and
+   SQLite verification with only P's offline identity. Record health and
+   quiesce P. Obtain the installed terminal witness. Seal P with `E retire`.
+   Verify the seal and retain the original encrypted archive and protected
+   offline identity before terminating the **approved disposable P instance**.
+   Preserve original data/boot volumes and provider objects; do not delete
+   original test data or archives. Read back TERMINATED in Console.
+2. Create and independently inspect fresh RI with distinct boot/data resources
+   and persistent iSCSI. Verify its identity, attachment and SSH fingerprint.
+   Approve RI using `E authorize` linked to P's seal. No fixture preparation,
+   installation or restore before approval. If the approved disposable
+   data volume is initially blank, first use its blank guard before deliberately
+   preparing the harmless existing filesystem fixture. Do not format a volume
+   already containing the adoption fixture or original data.
+3. N3 on RI: existing UUID guard, refusal without adoption consent, preservation
+   of recorded marker/UUID, same installed identity and one fstab entry after
+   consent and identical rerun. Never format the adopted volume. Use P's exact
+   offline public recipient and distinct isolated temporary site values. D4:
+   [restore P on RI](../../docs/runbooks/06-DISASTER-RECOVERY.md#3-replacement-host-after-total-loss).
+   Verify local operational and original offline recipients, actual populated
+   client login, folder/items, attachment digest, Send and two-factor login,
+   storage identity, healthy service and isolated test routing. Record both
+   existing and installed witnesses and close `E recover` for RI. Only then
+   proceed to I; a failed RI recovery stops the chain.
+4. Repeat N9/D1–D3 on I; quiesce and observe it, then seal I. Independently read
+   back termination before creating and approving fresh RP (paravirtualized).
+   Use I's own independent archive and offline identity, N3 adoption, D4
+   populated recovery and `E recover` for RP. No reused host or volume.
+5. Observe the two live recovered replacements against the complete event chain
+   and close E with all required case receipts. The sealed terminal P/I
+   observations and both adoption/restore checkpoints are preserved and
+   reverified; they are not new live observations. Original archives remain
+   private, encrypted and independently hash-verified throughout F/G.
+   Missing evidence, failed restore or archive tampering holds the chain.
+
+Retain separate source and restore provider destinations. If original site
+routing is needed, use an isolated reversible cutover with the original source
+quiesced/retired and no simultaneous writers. Do not overwrite original provider
+state. Never replace independent cross-attachment restoration with same-attachment
+recovery. For full event receipt schemas and commands see
+[OneShot handover](native/README.md#5-sequential-replacement-events-e-only).
 
 ## Batch F — Installed diagnostics and updater safety
 
@@ -149,16 +170,19 @@ makes no external requests; Complete may make only its documented bounded
 requests. Use installed diagnostic console acceptance companion as applicable.
 Check empty public predecessor manifest and updater refusal; exercise applicable
 transaction/recovery guards without inventing an eligible predecessor. Do not
-force a real upgrade or rollback to unsupported code. P/I installed guard;
-close F.
+force a real upgrade or rollback to unsupported code. Run this complete case set
+on RP and RI, both exact-candidate populated recovered installations, covering
+both transports. Use fresh installed observations for RP/RI, retaining the
+sealed original P/I observations. Do not contact retired originals. Close F.
 
 ## Batch G — Reconcile, do not publish
 
 Record exact candidate/artifact, final immutable files/units, Doctor, storage,
 host and app health, verified evidence manifests and each actual completion
 receipt. Every required case must PASS for a scoped native acceptance; FAIL,
-NOT RUN or UNKNOWN is explicitly held, not waived. P/I and recovery destination
-evidence must be preserved. Earlier C2 UNKNOWN is a final HOLD pending separate
+NOT RUN or UNKNOWN is explicitly held, not waived. Fresh RP/RI installed observations and the archived P/I terminal evidence,
+independently verified archives and complete six-event chain are mandatory.
+No connection to retired sources is expected. Earlier C2 UNKNOWN is a final HOLD pending separate
 review of the real provider limitation. Record additional native limitations
 (e.g. AMD64 real-host not qualified, no production risk acceptance) rather
 than promoting historical scope. Do not merge, tag, publish, deploy or start

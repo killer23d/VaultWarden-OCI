@@ -24,13 +24,16 @@ class NativePreparationTests(unittest.TestCase):
     def test_approval_identity_transport_and_duplicates(self):
         approval = dict(authorization="DISPOSABLE-PSM-NATIVE-ONLY",
                         hosts={role: host(role, n) for n, role in enumerate(("P", "I", "RP", "RI"), 1)})
-        self.assertEqual(set(CHECK["approved_hosts"](approval)), {"P", "I", "RP", "RI"})
+        self.assertEqual(set(CHECK["approved_hosts"](approval, historical=True)), {"P", "I", "RP", "RI"})
+        with self.assertRaises(Hold):
+            CHECK["approved_hosts"](approval)
+        self.assertEqual(set(CHECK["approved_hosts"]({**approval, "hosts": {k: approval["hosts"][k] for k in ("P", "I")}})), {"P", "I"})
         for field in ("data_volume_id", "boot_volume_id", "instance_id", "machine_id", "hostname", "transport"):
             with self.subTest(field=field):
                 original = approval["hosts"]["I"][field]
                 approval["hosts"]["I"][field] = approval["hosts"]["P"][field]
                 with self.assertRaises(Hold):
-                    CHECK["approved_hosts"](approval)
+                    CHECK["approved_hosts"](approval, historical=True)
                 approval["hosts"]["I"][field] = original
 
     def test_prior_scope_and_no_unclosed_advance(self):

@@ -10,6 +10,12 @@ and [PSM-04F integrated review](development/modernization/PSM-04F-REVIEW.md).
 Verify the exact remote checkpoint and required CI jobs before the separately
 authorized [native ARM64 stage](development/modernization/PSM-NATIVE-ARM64-ACCEPTANCE.md).
 Native instruments are prepared only; they must not be executed on protected hosts.
+PSM-04G fixes the two-disposable-instance acceptance lifecycle: immutable P/I
+approval, sealed original recovery evidence, independently approved RI then RP
+and append-only event pins. Do not contact retired originals; F/G use recovered
+destinations and verified historical observations. Managed Cloud Shell custody
+is conditional for test credentials only, with no active swap, bounded volatile
+staging, independent encrypted custody and actual per-archive verification.
 PSM-05 release reconciliation has not started.
 
 Earlier history: the software refinement

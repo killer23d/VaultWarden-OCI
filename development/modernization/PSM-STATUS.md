@@ -1,6 +1,43 @@
 # PSM workstream status
 
-## Current authoritative checkpoint — PSM-04F
+## Current authoritative checkpoint — PSM-04G
+
+**Publication HOLD. Native Batch A NOT OPENED.** Starting remote commit
+`e8166a1de0ecb7b9334c9f69ec3f1cf857b02b2c`, tree
+`72abbda6bdab1a2d38803d0661c3ef40480df316`. The corrected candidate is the
+descendant containing this record; verify its exact commit/tree, full hosted
+CI and source artifact/instrument hashes before opening A. No native VM
+contact, infrastructure mutation, merge, tag or publication is authorized.
+
+PSM-04G changes only acceptance development and documentation: reserve two
+slots, move N3 to E, seal P then authorize and recover RI; only then seal I,
+authorize and recover RP. Original P/I approval is immutable. Every event is
+pinned to candidate/tree/artifact, E begin, previous event and independently
+reviewed receipts; identity reuse, stale event prefixes, missing archives,
+tamper, incomplete recovery, and wrong SSH pins fail closed. F/G perform live
+observations on the recovered replacements; original terminal observations and
+all prior closures remain independently verified. All required cases remain.
+
+The operator reports preliminary VM2 (paravirtualized) and VM3 (persistent
+iSCSI) Ubuntu 26.04.1 ARM64 admission, blank volume and provider reconciliation
+without formatting/mounting. The reported infrastructure evidence
+`/home/freedom/psm-n01c-r26-bWpEO2t1`, manifest SHA-256
+`c41e45cb89fb26e3dac79a3a4f039f00e07dffb10ebf9a0906d8f0d4475acb21`,
+is a historical reference, not independently retrieved here or new-candidate
+qualification. Reverify manifest and current provider/host identities, blank
+state, newly checked-out exact source and SSH pins before A. Retain prior
+observations as provenance; do not relabel them or regenerate their hashes.
+Cloud Shell's reported environment/crypto/permissions checks are useful
+prerequisites only. Its managed custody trust, no-swap and per-archive capacity
+must be checked as described in the [OneShot handover](native/README.md).
+Do not generate persistent plaintext private identities. The operator's
+65,536,000-byte staging capacity is not blanket recovery qualification.
+
+Next: confirm exact final hosted CI and artifact checksum, then prepare new
+candidate source on the two existing disposable hosts with read-only admission.
+No A until qualification; no PSM-05.
+
+## Historical checkpoint — PSM-04F
 
 **HOLD pending exact final-candidate hosted qualification and reconciliation.
 Native OCI acceptance NOT RUN; publication HOLD.** Earlier PSM-01 through
