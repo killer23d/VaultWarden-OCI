@@ -28,6 +28,15 @@ The setup/install path must validate this before accepting a production installa
 
 The exact mount path/device mechanics are implementation details, but there is only one supported production invariant: persistent application state is on dedicated storage. Before formatting or mounting an unmounted state directory, recheck that it is a real empty directory (or absent). Refuse unexpected root data rather than concealing it beneath a mount. Diagnostics classify malformed or missing transport evidence as UNKNOWN, not healthy; they do not reconnect or mount devices.
 
+The kernel mount table is authoritative for mount topology. A private
+namespace may expose an exact writable state-directory mount below a
+read-only primary view of the same writable filesystem. Require matching
+device, filesystem root, parent and directory inode, an exclusive host
+mount, and no unauthorized descendants. Linux nsfs namespace-handle roots
+are valid kernel evidence but are not ordinary filesystem paths; recognize
+them only for nsfs and retain their records for unauthorized-mount checks.
+Malformed evidence fails closed. Production hardening remains unchanged.
+
 ## 4. Configuration, secrets, and release authorities
 
 **Decision:** There is one installed operator-editable non-secret configuration authority under `/etc/vaultwarden-oci`, one structured encrypted SOPS secret document, and one source-controlled exact version manifest.

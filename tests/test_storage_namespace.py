@@ -20,6 +20,24 @@ LOCAL = (f"30 2 8:16 / {ROOT} ro,relatime - ext4 {DEVICE} rw\n"
          f"31 30 8:16 /state {ALIAS} rw,relatime - ext4 {DEVICE} rw\n")
 
 
+# Operator-supplied native ext4 records, plus synthetic nsfs records in the
+# exact structural shape confirmed by the predicate probe. IDs/handles on
+# those unrelated rows are illustrative, not copied from the private host.
+NATIVE_HOST = f"274 49 8:16 / {ROOT} rw,relatime shared:326 - ext4 {DEVICE} rw,stripe=256\n"
+NATIVE_LOCAL = (
+    f"670 635 8:16 / {ROOT} ro,nosuid,relatime shared:514 master:326 - ext4 {DEVICE} rw,stripe=256\n"
+    f"660 670 8:16 /state {ALIAS} rw,nosuid,relatime shared:515 master:326 - ext4 {DEVICE} rw,stripe=256\n"
+)
+HOST_NSFS = (
+    "701 49 0:4 net:[4026533140] /run/docker/netns/fixture-a rw shared:701 - nsfs nsfs rw\n"
+    "702 49 0:4 net:[4026533141] /run/docker/netns/fixture-b rw shared:702 - nsfs nsfs rw\n"
+)
+LOCAL_NSFS = (
+    "801 635 0:4 net:[4026533140] /run/docker/netns/fixture-a ro shared:801 master:701 - nsfs nsfs rw\n"
+    "802 635 0:4 net:[4026533141] /run/docker/netns/fixture-b ro shared:802 master:702 - nsfs nsfs rw\n"
+)
+
+
 class NamespaceTests(unittest.TestCase):
     def setUp(self):
         self.stack = ExitStack()
@@ -49,6 +67,71 @@ class NamespaceTests(unittest.TestCase):
     def test_exact_native_alias_and_readonly_namespace_root(self):
         self.assertEqual(self.selected(), (DEVICE, "local", None))
         self.stat.assert_any_call("/proc/1/root" + ALIAS)
+
+    def test_native_ext4_and_unrelated_nsfs_tables_pass(self):
+        self.host = NATIVE_HOST + HOST_NSFS
+        self.local = NATIVE_LOCAL + LOCAL_NSFS
+        self.assertEqual(self.selected(), (DEVICE, "local", None))
+        self.assertEqual(len(storage._parse_mountinfo(self.host)), 3)
+        self.assertEqual(len(storage._parse_mountinfo(self.local)), 4)
+        self.assertEqual(storage._parse_mountinfo(self.host)[1].root, "net:[4026533140]")
+
+    def test_nsfs_inside_dedicated_root_is_not_ignored(self):
+        self.host = NATIVE_HOST + HOST_NSFS.replace("/run/docker/netns/fixture-a", ALIAS + "/foreign")
+        self.local = NATIVE_LOCAL + LOCAL_NSFS
+        with self.assertRaisesRegex(storage.StorageError, r"host\.exclusive"):
+            self.selected()
+
+    def test_nsfs_hidden_device_identity_is_not_ignored(self):
+        self.host = NATIVE_HOST + HOST_NSFS.replace("0:4", "8:16")
+        self.local = NATIVE_LOCAL + LOCAL_NSFS
+        with self.assertRaisesRegex(storage.StorageError, r"host\.exclusive"):
+            self.selected()
+
+    def test_nsfs_foreign_mount_only_in_service_is_refused(self):
+        self.host = NATIVE_HOST + HOST_NSFS
+        self.local = NATIVE_LOCAL + LOCAL_NSFS.replace("/run/docker/netns/fixture-a", ALIAS + "/foreign")
+        with self.assertRaisesRegex(storage.StorageError, r"self\.lsblk_targets"):
+            self.selected()
+
+    def test_nsfs_representation_is_root_and_type_specific(self):
+        row = HOST_NSFS.splitlines()[0]
+        for bad in (
+            row.replace("- nsfs nsfs", "- ext4 /dev/sdb"),
+            row.replace("net:[4026533140]", "net:[0]"),
+            row.replace("net:[4026533140]", "net:[not-an-inode]"),
+            row.replace("net:[4026533140]", "relative"),
+            row.replace("/run/docker/netns/fixture-a", "net:[4026533140]"),
+        ):
+            with self.subTest(bad=bad), self.assertRaisesRegex(storage.StorageError, "filesystem_root|mount_target"):
+                storage._parse_mountinfo(bad)
+
+    def test_parser_reports_sanitized_predicate_and_row(self):
+        for bad, predicate in (
+            ("private-mount-data", "record_fields"),
+            (NATIVE_HOST.replace("274 49", "0 49"), "mount_ids"),
+            (NATIVE_HOST.replace("8:16", "8:secret"), "device_number"),
+            (NATIVE_HOST.replace("rw,relatime", "ro,rw"), "mount_access_mode"),
+            (NATIVE_HOST.replace("rw,stripe=256", "rw,rw"), "superblock_access_mode"),
+            (NATIVE_HOST.replace(" / ", " not-absolute "), "filesystem_root"),
+            (NATIVE_HOST.replace(ROOT, "//var/lib/vaultwarden-oci"), "mount_target"),
+            (NATIVE_HOST, "duplicate_mount_id"),
+        ):
+            with self.subTest(predicate=predicate):
+                with self.assertRaisesRegex(storage.StorageError, f"self, row 2: {predicate}") as ctx:
+                    prefix = NATIVE_HOST if predicate == "duplicate_mount_id" else NATIVE_HOST.replace("274 49", "900 49")
+                    storage._parse_mountinfo(prefix + bad, namespace="self")
+                self.assertNotIn("secret", str(ctx.exception))
+                self.assertNotIn("private-mount-data", str(ctx.exception))
+
+    def test_kernel_record_and_field_delimiters(self):
+        # The kernel escapes space, tab, LF and backslash, but other filename
+        # bytes (including Unicode whitespace and CR) are not delimiters.
+        for path in ("/tmp/name\u00a0part", "/tmp/name\rpart", r"/tmp/name\040part"):
+            row = HOST_NSFS.splitlines()[0].replace("/run/docker/netns/fixture-a", path)
+            self.assertEqual(storage._parse_mountinfo(row)[0].target, path.replace(r"\040", " "))
+        row = NATIVE_HOST.replace("shared:326", "shared:326 master:12 propagate_from:13 unrecognized:42")
+        self.assertEqual(storage._parse_mountinfo(row)[0].root, "/")
 
     def test_full_root_readwrite_without_alias(self):
         self.local = HOST

@@ -1,6 +1,20 @@
 # PSM workstream status
 
-## Current authoritative checkpoint — PSM-04I
+## Current authoritative checkpoint — PSM-04J
+
+**Publication HOLD. Corrected native acceptance NOT RUN.** Verified I
+commit `75769a5ba0b6529b3fafde9b69650762c4087718`, tree
+`911827903bf3f637c918d679f505c5d7471a9678`, [CI 52454878351](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52454878351)
+12/12 success, but the VM2 native comparison failed (original and I exit 1).
+The operator's predicate probe isolated the production parser rejection of
+valid nsfs namespace-handle roots in both mount tables. See the
+[PSM-04J review](PSM-04J-REVIEW.md) for evidence, correction and milestones.
+Require exact descendant hosted CI and source/instrument pins before the
+read-only J VM2 comparison. Preserve both VMs, original evidence and
+independent custody. A new separately authorized acceptance chain remains
+mandatory. No merge, tag, publication, PSM-05 or production mutation.
+
+## Historical checkpoint — PSM-04I
 
 **Publication HOLD. Native corrected candidate NOT RUN.** Original PSM-04H
 candidate commit `f9b6370458fda3193e87b235735c5526d626efb8` tree

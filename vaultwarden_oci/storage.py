@@ -223,42 +223,88 @@ def _mount_path(value: str) -> str:
     if re.search(r"\\(?!040|011|012|134)", value):
         raise ValueError("invalid mountinfo escape")
     path = re.sub(r"\\(040|011|012|134)", lambda m: chr(int(m[1], 8)), value)
-    if not path.startswith("/") or str(Path(path)) != path or ".." in Path(path).parts:
+    if (not path.startswith("/") or path.startswith("//")
+            or str(Path(path)) != path or ".." in Path(path).parts):
         raise ValueError("invalid mountinfo path")
     return path
 
 
-def _parse_mountinfo(text: str) -> list[_Mount]:
+# Namespace files are bind-mountable kernel handles, not filesystem paths.
+# Only the root field of an nsfs record may use this representation. The
+# mount target must still be an absolute canonical path, and the row stays
+# in the topology inventory (including when it overlaps dedicated storage).
+_NSFS_ROOT = re.compile(r"[a-z][a-z0-9_]*:\[[1-9][0-9]*\]\Z")
+
+
+def _mount_root(value: str, fs_type: str) -> str:
+    if fs_type == "nsfs" and _NSFS_ROOT.fullmatch(value):
+        return value
+    return _mount_path(value)
+
+
+def _parse_mountinfo(text: str, *, namespace: str = "fixture") -> list[_Mount]:
+    """Parse all mount rows; errors identify a predicate, never raw options."""
     mounts = []
-    ids = set()
-    try:
-        for line in text.splitlines():
-            fields = line.split()
+    ids: set[int] = set()
+
+    def fail(row: int, predicate: str) -> StorageError:
+        return StorageError(f"mount namespace evidence is malformed or ambiguous ({namespace}, row {row}: {predicate})")
+
+    # The kernel delimits records by LF and fields by ASCII space. Python's
+    # generic splitlines()/split() also treat unrelated Unicode filename
+    # characters as separators, which is not the mountinfo grammar.
+    lines = text.removesuffix("\n").split("\n")
+    if not text:
+        raise fail(0, "empty_table")
+    for n, line in enumerate(lines, 1):
+        fields = line.split(" ")
+        if len(fields) < 10 or any(not field or "\t" in field or "\x00" in field for field in fields):
+            raise fail(n, "record_fields")
+        try:
             divider = fields.index("-", 6)
-            if len(fields) != divider + 4:
-                raise ValueError("invalid mountinfo record")
-            mount_id, parent_id = map(int, fields[:2])
-            major, minor = map(int, fields[2].split(":"))
-            options = frozenset(fields[5].split(","))
-            super_options = frozenset(fields[divider + 3].split(","))
-            if (mount_id <= 0 or parent_id <= 0 or mount_id in ids or min(major, minor) < 0
-                    or len(options & {"ro", "rw"}) != 1 or len(super_options & {"ro", "rw"}) != 1):
-                raise ValueError("ambiguous mountinfo record")
-            ids.add(mount_id)
-            mounts.append(_Mount(mount_id, parent_id, (major, minor), _mount_path(fields[3]),
-                                 _mount_path(fields[4]), options, fields[divider + 1], super_options))
-        if not mounts:
-            raise ValueError("empty mountinfo")
-    except (ValueError, IndexError) as exc:
-        raise StorageError("mount namespace evidence is malformed or ambiguous") from exc
+        except ValueError:
+            raise fail(n, "separator") from None
+        if len(fields) != divider + 4:
+            raise fail(n, "record_fields")
+        if not all(re.fullmatch(r"[0-9]{1,20}", value) for value in fields[:2]):
+            raise fail(n, "mount_ids")
+        mount_id, parent_id = map(int, fields[:2])
+        if mount_id <= 0 or parent_id <= 0:
+            raise fail(n, "mount_ids")
+        if mount_id in ids:
+            raise fail(n, "duplicate_mount_id")
+        if not re.fullmatch(r"[0-9]{1,20}:[0-9]{1,20}", fields[2]):
+            raise fail(n, "device_number")
+        major, minor = map(int, fields[2].split(":"))
+        modes = fields[5].split(",")
+        super_modes = fields[divider + 3].split(",")
+        if sum(mode in {"ro", "rw"} for mode in modes) != 1 or "" in modes:
+            raise fail(n, "mount_access_mode")
+        if sum(mode in {"ro", "rw"} for mode in super_modes) != 1 or "" in super_modes:
+            raise fail(n, "superblock_access_mode")
+        fs_type = fields[divider + 1]
+        try:
+            root = _mount_root(fields[3], fs_type)
+        except ValueError:
+            raise fail(n, "filesystem_root") from None
+        try:
+            target = _mount_path(fields[4])
+        except ValueError:
+            raise fail(n, "mount_target") from None
+        ids.add(mount_id)
+        mounts.append(_Mount(mount_id, parent_id, (major, minor), root, target,
+                             frozenset(modes), fs_type, frozenset(super_modes)))
     return mounts
 
 
 def _mountinfo(pid: str) -> list[_Mount]:
     try:
-        return _parse_mountinfo(Path(f"/proc/{pid}/mountinfo").read_text(encoding="utf-8", errors="surrogateescape"))
+        # Preserve literal filename bytes; text-mode universal newline
+        # translation would misinterpret a legal carriage return in a path.
+        text = Path(f"/proc/{pid}/mountinfo").read_bytes().decode("utf-8", errors="surrogateescape")
+        return _parse_mountinfo(text, namespace=pid)
     except OSError as exc:
-        raise StorageError("mount namespace evidence is unavailable") from exc
+        raise StorageError(f"mount namespace evidence is unavailable ({pid}: read_table)") from exc
 
 
 def _mount_namespace(pid: str) -> tuple[int, int]:
@@ -297,23 +343,31 @@ def _verify_mount_topology(device: str, targets: set[str], *, runtime: bool) -> 
         return [m for m in rows if m.device == number or
                 Path(m.target).is_relative_to(STATE_ROOT)]
 
-    def primary(rows: list[_Mount]) -> _Mount:
+    def require(condition: bool, message: str, predicate: str) -> None:
+        if not condition:
+            raise StorageError(f"{message} ({predicate})")
+
+    def primary(rows: list[_Mount], namespace: str) -> _Mount:
         candidates = [m for m in rows if m.target == root]
-        if len(candidates) != 1:
-            raise StorageError("dedicated state mount is absent or ambiguous")
+        require(len(candidates) == 1, "dedicated state mount is absent or ambiguous", f"{namespace}.primary_count")
         mount, = candidates
-        if (mount.device != number or mount.root != "/" or mount.fs_type not in _ALLOWED_FS
-                or "rw" not in mount.super_options):
-            raise StorageError("dedicated state mount is not the full writable selected filesystem")
+        for condition, predicate in (
+            (mount.device == number, "primary_device"),
+            (mount.root == "/", "primary_root"),
+            (mount.fs_type in _ALLOWED_FS, "primary_filesystem"),
+            ("rw" in mount.super_options, "primary_superblock_writable"),
+        ):
+            require(condition, "dedicated state mount is not the full writable selected filesystem",
+                    f"{namespace}.{predicate}")
         return mount
 
     host_rows, local_rows = relevant(host), relevant(local)
-    host_root = primary(host_rows)
-    local_root = primary(local_rows)
-    if host_rows != [host_root] or "rw" not in host_root.options:
-        raise StorageError("dedicated storage has unauthorized host mounts or is read-only")
-    if local_root.fs_type != host_root.fs_type or targets != {m.target for m in local_rows}:
-        raise StorageError("selected device mount inspection disagrees with namespace evidence")
+    host_root = primary(host_rows, "host")
+    local_root = primary(local_rows, "self")
+    require(host_rows == [host_root], "dedicated storage has unauthorized host mounts or is read-only", "host.exclusive")
+    require("rw" in host_root.options, "dedicated storage has unauthorized host mounts or is read-only", "host.mount_writable")
+    require(local_root.fs_type == host_root.fs_type, "selected device mount inspection disagrees with namespace evidence", "self.filesystem")
+    require(targets == {m.target for m in local_rows}, "selected device mount inspection disagrees with namespace evidence", "self.lsblk_targets")
     if local_rows == [local_root] and "rw" in local_root.options:
         return
 
@@ -321,18 +375,29 @@ def _verify_mount_topology(device: str, targets: set[str], *, runtime: bool) -> 
     # primary mount read-only in the service namespace and self-bind its
     # state directory writable. Require the exact kernel mount parent, fs
     # root, device, type and access mode; no foreign or stacked mount.
-    if not runtime or host_namespace == local_namespace or len(local_rows) != 2:
-        raise StorageError("dedicated storage has unauthorized namespace mounts or is read-only")
+    for condition, predicate in (
+        (runtime, "runtime_only"),
+        (host_namespace != local_namespace, "distinct_namespace"),
+        (len(local_rows) == 2, "mount_count"),
+    ):
+        require(condition, "dedicated storage has unauthorized namespace mounts or is read-only", predicate)
     child, = [m for m in local_rows if m is not local_root]
-    if (child.target != alias or child.root != "/state" or child.parent_id != local_root.mount_id
-            or child.device != number or child.fs_type != local_root.fs_type
-            or "rw" not in child.options or "rw" not in child.super_options):
-        raise StorageError("dedicated storage has an unauthorized namespace alias")
+    for condition, predicate in (
+        (child.target == alias, "alias.target"),
+        (child.root == "/state", "alias.root"),
+        (child.parent_id == local_root.mount_id, "alias.parent"),
+        (child.device == number, "alias.device"),
+        (child.fs_type == local_root.fs_type, "alias.filesystem"),
+        ("rw" in child.options, "alias.mount_writable"),
+        ("rw" in child.super_options, "alias.superblock_writable"),
+    ):
+        require(condition, "dedicated storage has an unauthorized namespace alias", predicate)
     # Do not trust an alias over a symlink or different directory. Compare
     # actual inode identity against the host view of that directory.
-    if (Path(alias).is_symlink() or not Path(alias).is_dir()
-            or not os.path.samestat(os.stat(alias), os.stat("/proc/1/root" + alias))):
-        raise StorageError("namespace alias does not preserve the host state directory identity")
+    require(not Path(alias).is_symlink() and Path(alias).is_dir(),
+            "namespace alias does not preserve the host state directory identity", "alias.directory")
+    require(os.path.samestat(os.stat(alias), os.stat("/proc/1/root" + alias)),
+            "namespace alias does not preserve the host state directory identity", "alias.inode")
 
 
 def _selected_device(device: str, *, runner: Runner, runtime: bool = False, require_mount: bool = False) -> tuple[str, str, str | None]:

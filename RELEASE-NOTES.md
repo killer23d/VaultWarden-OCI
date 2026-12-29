@@ -14,7 +14,9 @@ commit and exact uploaded source artifact.
   the appliance verifies filesystem UUID, marker, mount and safe lifecycle.
   Hardened service storage checks recognize the exact namespace-local
   writable state-directory view without allowing additional host mounts
-  or relaxing the read-only, UUID, marker and device checks.
+  or relaxing the read-only, UUID, marker and device checks. The storage
+  verifier also recognizes Linux namespace-handle roots in unrelated
+  mounts without accepting unauthorized nested mounts.
 - Vaultwarden, Caddy HTTPS and Cloudflare-only origin protection, CrowdSec,
   authenticated SMTP, explicit administration and guided operational workflows.
 - Encrypted Age/SOPS custody, local and optional offsite recovery points,

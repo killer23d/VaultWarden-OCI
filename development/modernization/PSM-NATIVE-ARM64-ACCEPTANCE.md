@@ -3,7 +3,7 @@
 **Corrected-candidate native acceptance NOT RUN. Publication HOLD.** This
 is the consolidated single-slot handover. Original P-A is closed, P-B is
 open; preserve the evidence as provenance. Read the
-[PSM-04I corrective review](PSM-04I-REVIEW.md) before any new chain. Start only after the exact remote commit and all required
+[PSM-04J corrective review](PSM-04J-REVIEW.md) before any new chain. Start only after the exact remote commit and all required
 CI jobs are verified and the operator separately authorizes disposable testing.
 Use the [checksum-pinned OneShot instructions](native/README.md) with this
 runbook. The detailed [storage cases](PSM-03-NATIVE-ACCEPTANCE.md) and
@@ -16,7 +16,9 @@ The following order supersedes the earlier install-then-interrupt order.
   archive SHA-256 and the independently obtained instrument manifest SHA-256.
 - Reserve one OCI slot for a dedicated custody VM K and exactly one for the
   appliance. Proposed reuse: VM3 as K (only if still blank and uninstalled),
-  VM2 as P. K is never an appliance or recovery destination. Preserve its
+  VM2 remains the original blocked P; the J comparison is read-only and
+  does not admit it to a new chain. K is never an appliance or recovery
+  destination. Preserve its
   attached blank volume unused; independently record all custody resource IDs.
   Cloud Shell is coordination only: active swap was confirmed. Operate K
   directly through its trusted console; no plaintext private key through
