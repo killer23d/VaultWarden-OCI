@@ -116,6 +116,11 @@ def approved_hosts(approval: dict, *, historical=False) -> dict:
     require(set(approval) == {"authorization", "hosts"} and approval.get("authorization") == "DISPOSABLE-PSM-NATIVE-ONLY", "explicit disposable authorization required")
     hosts = approval.get("hosts")
     require(isinstance(hosts, dict) and ({"P", "I"} <= hosts.keys() <= {"P", "I", "RP", "RI"} if historical else set(hosts) == {"P", "I"}), "initial approval must contain only P/I; replacements require chained authorization")
+    return validate_host_inventory(hosts)
+
+
+def validate_host_inventory(hosts):
+    require(isinstance(hosts, dict) and hosts and hosts.keys() <= {"P", "I", "RP", "RI"}, "invalid historical roles")
     ids, names, boot, data, machines = set(), set(), set(), set(), set()
     for role, host in hosts.items():
         require(isinstance(host, dict) and set(host) == {"hostname", "instance_id", "boot_volume_id", "data_volume_id",
@@ -185,8 +190,8 @@ def next_batch(batch: str, prior: dict | None, candidate: str, approval_sha: str
                 and prior.get("disposition") in {"PASS_SCOPED", "REVIEW_REQUIRED"}, "previous batch did not close for this candidate/approval")
 
 
-def reconcile(batch: str, case_rows: dict, begin: dict, evidence: Path) -> dict:
-    require(set(case_rows) == set(CASES[batch]), "case evidence set differs from the required batch")
+def reconcile(batch: str, case_rows: dict, begin: dict, evidence: Path, *, required_cases=None) -> dict:
+    require(set(case_rows) == set(CASES[batch] if required_cases is None else required_cases), "case evidence set differs from the required batch")
     rows = {}
     for case, row in case_rows.items():
         require(isinstance(row, dict) and set(row) == {"status", "file", "sha256"}, "invalid case receipt")
@@ -692,4 +697,5 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    print("HOLD: superseded multi-appliance CLI; use PSM-Native-OneShot.sh", file=sys.stderr)
+    raise SystemExit(2)

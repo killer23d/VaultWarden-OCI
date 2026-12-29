@@ -95,8 +95,9 @@ def main():
     p.add_argument("--artifact-sha256", required=True)
     p.add_argument("--approval-sha256", required=True)
     p.add_argument("--begin-manifest-sha256", required=True)
-    p.add_argument("--source-role", required=True, choices=("P", "I"))
+    p.add_argument("--source-role", required=True, choices=("P", "I", "RI"))
     p.add_argument("--custody", required=True, choices=("trusted-workstation", "managed-disposable-session"))
+    p.add_argument("--single-slot-approval", type=pathlib.Path)
     args = p.parse_args()
     try:
         check(platform.system() == "Linux" and sys.flags.isolated and os.geteuid() != 0)
@@ -106,6 +107,15 @@ def main():
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         checkpoint = runpy.run_path(str(HERE / "native-checkpoint.py"))
         checkpoint["source_guard"](args.candidate, args.tree, args.artifact, args.artifact_sha256)
+        custody_identity = {}
+        if args.single_slot_approval:
+            check(args.custody == "managed-disposable-session")
+            single = runpy.run_path(str(HERE / "native-single-slot.py"))
+            scope = {"candidate": args.candidate, "tree": args.tree, "artifact_sha256": args.artifact_sha256}
+            approval = single["validate_approval"](checkpoint["read_json"](args.single_slot_approval, args.approval_sha256), scope)
+            custody_identity = single["verify_custody"](approval)
+        else:
+            check(args.source_role != "RI")
         sys.path.insert(0, str(ROOT))
         from vaultwarden_oci import cli, recovery, secrets, setup, update_versions
         arch = update_versions.architecture_name()
@@ -163,7 +173,7 @@ def main():
             with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
                 db.execute("PRAGMA temp_store=MEMORY")
                 check(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
-            result = {"verdict": "PASS_SCOPED", "candidate": args.candidate, "tree": args.tree,
+            result = {**custody_identity, "verdict": "PASS_SCOPED", "candidate": args.candidate, "tree": args.tree,
                       "artifact_sha256": args.artifact_sha256, "approval_sha256": args.approval_sha256,
                       "begin_manifest_sha256": args.begin_manifest_sha256, "source_role": args.source_role,
                       "archive_sha256": args.archive_sha256, "custody": args.custody,

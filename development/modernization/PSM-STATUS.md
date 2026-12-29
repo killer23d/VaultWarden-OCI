@@ -1,6 +1,32 @@
 # PSM workstream status
 
-## Current authoritative checkpoint — PSM-04G
+## Current authoritative checkpoint — PSM-04H
+
+**Publication HOLD. Native A NOT OPENED.** PSM-04G exact commit
+`035b1f420a3b759296d6a9ce7da3651f7a7a6072` tree
+`5b97bfb728e41b3aa19d6fac16f598637960da10` passed all 12 hosted jobs
+in [CI 52440955204](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52440955204).
+Those results qualify G, not H. Verify exact H remote commit/tree, all hosted
+jobs and source artifact/instrument pins before acceptance.
+
+Cloud Shell had two enabled swap entries (5,242,872 KiB, 332 KiB used),
+so it is not qualified for private recovery custody. The operator authorizes
+a maximum of two OCI VMs total. Use one dedicated custody K (proposed VM3
+only if admission proves it is fresh/non-appliance) and one replaceable
+ARM64 appliance slot P → RI → I → RP. Never reuse K, original or destination
+resources as another role. Per-role A–D/source E, destination E/F/G, RI
+independent retirement archive and FINAL preserve all cases, independently
+verified historical observations, candidate/artifact, strict SSH and ordered
+pins. No third concurrent instance, no persistent plaintext, no bypass of
+no-swap or bounded volatile guards. See the [single-slot handover](native/README.md).
+
+The historical infrastructure manifest and bytes were reverified by the
+operator in Cloud Shell; retain as historical provenance. VM2 remains
+preliminary P; VM3 cannot be relabelled as qualified I if used for K.
+Reconcile both identities and fresh storage against H. No native contact
+or mutation by engineering, no v3 merge/tag/publication, no PSM-05.
+
+## Historical checkpoint — PSM-04G
 
 **Publication HOLD. Native Batch A NOT OPENED.** Starting remote commit
 `e8166a1de0ecb7b9334c9f69ec3f1cf857b02b2c`, tree

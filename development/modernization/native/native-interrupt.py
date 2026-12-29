@@ -26,6 +26,7 @@ def main():
     p.add_argument("--approval", required=True, type=Path)
     p.add_argument("--approval-sha256", required=True)
     p.add_argument("--role", choices=("P", "I"), required=True)
+    p.add_argument("--single-slot", action="store_true", help="approval is the initial H approval for P or the sealed I admission receipt")
     p.add_argument("--console-sha256", required=True)
     p.add_argument("--authorize", required=True, choices=("DISPOSABLE-INTERRUPTED-SETUP",))
     p.add_argument("setup", nargs=argparse.REMAINDER)
@@ -38,7 +39,25 @@ def main():
         raw = args.approval.read_bytes()
         if hashlib.sha256(raw).hexdigest() != args.approval_sha256:
             raise RuntimeError("approval")
-        host = checkpoint["approved_hosts"](json.loads(raw))[args.role]
+        if not args.single_slot:
+            raise RuntimeError("single-slot approval is mandatory for the current candidate")
+        if args.single_slot:
+            row = checkpoint["read_json"](args.approval, args.approval_sha256)
+            if row.get("candidate") != args.candidate or row.get("tree") != args.tree:
+                raise RuntimeError("single slot candidate scope")
+            if args.role == "P":
+                single = runpy.run_path(str(HERE / "native-single-slot.py"))
+                single["validate_approval"](row, {"candidate": args.candidate, "tree": args.tree,
+                                                 "artifact_sha256": row["artifact_sha256"]})
+            elif (row.get("authorization") != "AUTHORIZE-SINGLE-SLOT-APPLIANCE"
+                  or row.get("role") != "I" or row.get("step") != "I-admit"
+                  or row.get("batch") != "admit" or row.get("sequence") != 10
+                  or row.get("slot_review") != "ONLY-CUSTODY-AND-ONE-APPLIANCE"
+                  or not all(checkpoint["DIGEST"].fullmatch(row.get(k, "")) for k in ("artifact_sha256", "approval_sha256", "begin_manifest_sha256", "previous_event_sha256", "known_hosts_sha256"))
+                  or row.get("retired_role") != "RI" or row.get("retired_state") != "TERMINATED"
+                  or row.get("independent_review") != "INSTANCE-BOOT-DATA-MACHINE-SSH-VERIFIED"):
+                raise RuntimeError("single slot admission")
+            host = checkpoint["validate_host_inventory"]({args.role: row["host"]})[args.role]
         if Path(host["source"]) != ROOT:
             raise RuntimeError("source")
         guard = subprocess.run([sys.executable, "-B", "-I", str(HERE / "native-host-guard.py"), "--host-json", json.dumps(host),
