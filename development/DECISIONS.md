@@ -36,6 +36,11 @@ mount, and no unauthorized descendants. Linux nsfs namespace-handle roots
 are valid kernel evidence but are not ordinary filesystem paths; recognize
 them only for nsfs and retain their records for unauthorized-mount checks.
 Malformed evidence fails closed. Production hardening remains unchanged.
+For an unmounted device, accept only an empty list or a single null item
+from lsblk and corroborate both the host and caller mount tables by kernel
+block number. Missing/null fields, invalid/duplicate targets and mount
+contradictions are not blank-device evidence. This does not establish
+blank filesystem signatures or authorize formatting.
 
 ## 4. Configuration, secrets, and release authorities
 

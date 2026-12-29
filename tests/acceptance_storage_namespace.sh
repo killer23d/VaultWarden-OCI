@@ -48,6 +48,17 @@ row, = json.loads(subprocess.check_output(
     ["lsblk", "-J", "-p", "--tree", "-o", "PATH,TYPE,RO,MOUNTPOINTS", device]
 ))["blockdevices"]
 assert row["ro"] is False
+if scenario == "unmounted":
+    assert row["mountpoints"] in ([], [None]), "unexpected unmounted lsblk representation"
+    storage._verify_unmounted(device)
+    print("REAL_UNMOUNTED_TOPOLOGY=PASS")
+    sys.exit(0)
+try:
+    storage._verify_unmounted(device)
+except storage.StorageError as error:
+    assert error.predicate == "unmounted_namespace_conflict", str(error)
+else:
+    raise AssertionError("real mounted device accepted as unmounted")
 targets = set(row["mountpoints"])
 root = str(storage.STATE_ROOT)
 expected = {root, root + "/state"} if scenario == "sandbox" else {root}
@@ -76,3 +87,5 @@ touch "$target/state/foreign-netns"
 mount --bind /proc/self/ns/net "$target/state/foreign-netns"
 python3 -B -I "$work/probe.py" "$target" "$loop" foreign
 umount "$target/state/foreign-netns"
+umount "$target"
+python3 -B -I "$work/probe.py" "$target" "$loop" unmounted

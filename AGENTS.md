@@ -10,11 +10,11 @@ and [PSM-04F integrated review](development/modernization/PSM-04F-REVIEW.md).
 Verify the exact remote checkpoint and required CI jobs before the separately
 authorized [native ARM64 stage](development/modernization/PSM-NATIVE-ARM64-ACCEPTANCE.md).
 Native instruments are prepared only; they must not be executed on protected hosts.
-PSM-04J corrects the confirmed native mountinfo parser failure in PSM-04I;
-exact corrected candidate requalification remains required. Original P-A
-and open P-B are provenance only.
+PSM-04K addresses native blank-device admission after PSM-04J. The former
+acceptance chains (including VM4 open P-A) remain historical; no closure
+or native corrected-candidate qualification has been established.
 Do not patch an installed immutable release or relabel prior case receipts.
-See [the current corrective review](development/modernization/PSM-04J-REVIEW.md).
+See [the current corrective review](development/modernization/PSM-04K-REVIEW.md).
 PSM-04H reserves one dedicated OCI custody VM and one appliance slot.
 The only current native launcher follows P → RI → I → RP with admission,
 per-role case closures, independent encrypted recovery and immutable event

@@ -5,14 +5,17 @@ dedicated custody VM K and one appliance slot. Use the [case runbook](../PSM-NAT
 Do not run the superseded dual-appliance CLI. All stages require exact hosted
 CI-qualified candidate and independent source/instrument pins.
 
-**PSM-04J continuity:** the original P-A is closed and original P-B remains
-open due to F01. Do not reuse the approval, event pins, source receipts or
-evidence base for a different candidate. See [the current corrective review](../PSM-04J-REVIEW.md)
-for the original-host read-only probe and fresh-chain prerequisite. The
-I probe failed; use the pinned J probe only after exact hosted qualification. On
-each new original, B additionally requires the `storage-service-namespace`
-and `natural-update-check` cases. Do not use a transient comparison on the
-old installation as corrected-candidate qualification.
+**PSM-04K continuity:** PSM-04J VM4 P-A is open and its verified begin
+lives under the original nested evidence directory. Preserve it unchanged.
+Read the [corrective review](../PSM-04K-REVIEW.md). No observation or receipt
+from a different commit is a current candidate witness. K remains VM3;
+VM4 can be considered for reuse only after read-only corrected admission
+and independent provider/blank-state readback. Use a new approval and
+evidence base for the corrected candidate. On each new original, B also
+requires `storage-service-namespace` and `natural-update-check`.
+A guard HOLD identifies a safe operation and predicate (if known); no
+remote exception text, sensitive argv or stderr is relayed. Resolve the
+reported operation before trying again; never create a closure from HOLD.
 
 ## 1. Prepare the exact checkout and private inputs
 
@@ -21,7 +24,8 @@ identity or decrypted material (active swap confirmed). Use the trusted K
 console for custody and the acceptance coordinator. Proposed K is preliminary
 VM3, only after independently verifying its fresh non-appliance status,
 instance, hostname, machine, boot and all data volume IDs; leave its data
-volume blank and unused. VM2 remains preliminary P. Do not install
+volume blank and unused. VM4 is the proposed P for the new chain after
+corrective qualification. Do not install
 VaultWarden-OCI on K. Ubuntu 26.04 Linux AMD64 or ARM64, nonroot administrator,
 0700 home, verified no swap, private tmpfs, verified pinned Age/SOPS and
 PyYAML; keep only passphrase-encrypted private identity custody persistently.

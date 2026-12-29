@@ -119,12 +119,18 @@ class KernelEvidenceTests(unittest.TestCase):
 class DeviceAdmissionTests(unittest.TestCase):
     def test_alias_resolves_to_real_block_and_local_requires_no_iscsi_tools(self):
         row = {"path": DEVICE, "type": "disk", "ro": False, "mountpoints": [None]}
+        unrelated = storage._parse_mountinfo("1 2 8:16 / / rw - ext4 /dev/sdb1 rw\n")
         with (mock.patch.object(storage, "_real_device", return_value=DEVICE),
+              mock.patch.object(storage, "_block_number", return_value=(8, 0)),
+              mock.patch.object(storage, "_mountinfo", return_value=unrelated),
               mock.patch.object(storage, "reject_boot_related"),
               mock.patch.object(storage, "_transport", return_value=("local", None)),
               mock.patch.object(storage, "_disk_sequence", return_value=123),
               mock.patch.object(storage, "_require_persistent_iscsi") as persistent):
-            self.assertEqual(storage.preflight(ALIAS, runner=lambda a: result(a, json.dumps({"blockdevices":[row]}))), storage.StorageSelection(ALIAS, DEVICE, "local", None, 123))
+            for mounts in ([None], []):
+                with self.subTest(mounts=mounts):
+                    row["mountpoints"] = mounts
+                    self.assertEqual(storage.preflight(ALIAS, runner=lambda a: result(a, json.dumps({"blockdevices":[row]}))), storage.StorageSelection(ALIAS, DEVICE, "local", None, 123))
         persistent.assert_not_called()
 
     def test_unsafe_selected_device_shapes_fail_before_transport(self):
@@ -139,6 +145,49 @@ class DeviceAdmissionTests(unittest.TestCase):
                 with self.assertRaises(storage.StorageError):
                     storage.preflight(DEVICE, runner=lambda a: result(a, json.dumps({"blockdevices": rows})))
                 transport.assert_not_called()
+
+    def test_observed_native_blank_shape_and_iscsi_persistence(self):
+        row = {"path": DEVICE, "type": "disk", "ro": False, "mountpoints": []}
+        unrelated = storage._parse_mountinfo("1 2 8:16 / / rw - ext4 /dev/sdb1 rw\n")
+        with (mock.patch.object(storage, "_real_device", return_value=DEVICE),
+              mock.patch.object(storage, "reject_boot_related"),
+              mock.patch.object(storage, "_block_number", return_value=(8, 0)),
+              mock.patch.object(storage, "_mountinfo", return_value=unrelated),
+              mock.patch.object(storage, "_transport", return_value=("iscsi", "42")),
+              mock.patch.object(storage, "_disk_sequence", return_value=9),
+              mock.patch.object(storage, "_require_persistent_iscsi") as persistent):
+            runner = lambda a: result(a, json.dumps({"blockdevices":[row]}))
+            self.assertEqual(storage.preflight(ALIAS, runner=runner),
+                             storage.StorageSelection(ALIAS, DEVICE, "iscsi", "42", 9))
+            persistent.assert_called_once_with("42", runner=runner)
+            persistent.side_effect = storage.StorageError("private fixture")
+            with self.assertRaises(storage.StorageError) as cm:
+                storage.preflight(ALIAS, runner=runner)
+            self.assertEqual(cm.exception.predicate, "iscsi_persistence")
+
+    def test_mountpoint_schema_and_exact_predicate(self):
+        base = {"path": DEVICE, "type": "disk", "ro": False, "mountpoints": []}
+        cases = [(None, "mountpoints_schema"), ("", "mountpoints_schema"),
+                 ([""], "mountpoints_targets"), ([None, None], "mountpoints_targets"),
+                 ([None, str(storage.STATE_ROOT)], "mountpoints_targets"),
+                 ([str(storage.STATE_ROOT)] * 2, "mountpoints_targets")]
+        for mounts, predicate in cases:
+            with self.subTest(mounts=mounts), mock.patch.object(storage, "_real_device", return_value=DEVICE), mock.patch.object(storage, "reject_boot_related"), mock.patch.object(storage, "_transport") as transport:
+                with self.assertRaises(storage.StorageError) as cm:
+                    storage.preflight(DEVICE, runner=lambda a: result(a, json.dumps({"blockdevices":[dict(base, mountpoints=mounts)]})))
+                self.assertEqual(cm.exception.predicate, predicate)
+                transport.assert_not_called()
+        for key, value, predicate in (("ro", 0, "selected_read_only"), ("children", None, "selected_children"),
+                                       ("type", [], "selected_type"), ("path", None, "selected_path")):
+            with self.subTest(key=key), mock.patch.object(storage, "_real_device", return_value=DEVICE), mock.patch.object(storage, "reject_boot_related"):
+                with self.assertRaises(storage.StorageError) as cm:
+                    storage.preflight(DEVICE, runner=lambda a: result(a, json.dumps({"blockdevices":[dict(base, **{key:value})]})))
+                self.assertEqual(cm.exception.predicate, predicate)
+        with mock.patch.object(storage, "_real_device", return_value=DEVICE), mock.patch.object(storage, "reject_boot_related"):
+            duplicate = '{"blockdevices":[{"path":"/dev/sdz","type":"disk","ro":true,"ro":false,"mountpoints":[]}]}'
+            with self.assertRaises(storage.StorageError) as cm:
+                storage.preflight(DEVICE, runner=lambda a: result(a, duplicate))
+            self.assertEqual(cm.exception.predicate, "lsblk_schema")
 
     def test_missing_or_ambiguous_uuid_fails_even_with_matching_direct_probe(self):
         with mock.patch.object(storage, "_real_device", side_effect=lambda dev: dev):

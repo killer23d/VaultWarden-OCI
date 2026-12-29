@@ -82,6 +82,58 @@ def command(argv: list[str], *, timeout=40, input_bytes=None) -> bytes:
     return result.stdout
 
 
+# Closed diagnostic protocol. Remote output is untrusted; do not echo arbitrary
+# exception messages, arguments, stderr, or unrecognized fields.
+_GUARD_OPERATIONS = frozenset(("approval_input", "companion_integrity", "native_host", "source_identity",
+    "machine_identity", "provider_identity", "source_import", "boot_identity", "storage_preflight",
+    "transport_identity", "fresh_host", "blank_signatures", "existing_signatures", "appliance_absent",
+    "installed_storage", "installed_source", "receipt"))
+_GUARD_PREDICATES = frozenset(("alias_resolution", "boot_lineage", "lsblk_command", "lsblk_schema",
+    "selected_row_count", "selected_path", "selected_type", "selected_read_only", "selected_children",
+    "mountpoints_schema", "mountpoints_targets", "mounted_topology", "required_mount_absent",
+    "unmounted_namespace_evidence", "unmounted_namespace_conflict", "transport", "disk_sequence",
+    "iscsi_persistence", "block_identity", "mountinfo.read_table", "mountinfo.namespace_identity",
+    "mountinfo.empty_table", "mountinfo.record_fields", "mountinfo.separator", "mountinfo.mount_ids",
+    "mountinfo.duplicate_mount_id", "mountinfo.device_number", "mountinfo.mount_access_mode",
+    "mountinfo.superblock_access_mode", "mountinfo.filesystem_root", "mountinfo.mount_target",
+    "topology.host.exclusive", "topology.host.mount_writable", "topology.self.filesystem",
+    "topology.self.lsblk_targets", "topology.runtime_only", "topology.distinct_namespace", "topology.mount_count",
+    "topology.alias.target", "topology.alias.root", "topology.alias.parent", "topology.alias.device",
+    "topology.alias.filesystem", "topology.alias.mount_writable", "topology.alias.superblock_writable",
+    "topology.alias.directory", "topology.alias.inode")) | frozenset(
+    f"topology.{namespace}.{predicate}" for namespace in ("host", "self")
+    for predicate in ("primary_count", "primary_device", "primary_root", "primary_filesystem",
+                      "primary_superblock_writable"))
+_GUARD_REASONS = frozenset(("StorageError", "RuntimeError", "Hold", "OSError", "FileNotFoundError",
+    "PermissionError", "ValueError", "JSONDecodeError", "TypeError", "KeyError", "ImportError",
+    "ModuleNotFoundError", "TimeoutExpired", "CalledProcessError", "URLError", "HTTPError"))
+
+
+def guard_command(argv: list[str], *, timeout=240, input_bytes: bytes) -> bytes:
+    try:
+        result = subprocess.run(argv, input=input_bytes, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise Hold("native guard transport unavailable or timed out") from None
+    require(len(result.stdout) <= 16384, "native guard response exceeded limit")
+    if result.returncode == 0:
+        return result.stdout
+    # Only exit 2 plus the exact HOLD schema constitutes a guard rejection.
+    if result.returncode == 2:
+        try:
+            row = json.loads(result.stdout, object_pairs_hook=unique_object)
+            if (isinstance(row, dict) and set(row) == {"verdict", "reason", "operation", "predicate"}
+                    and row["verdict"] == "HOLD" and row["operation"] in _GUARD_OPERATIONS
+                    and (row["predicate"] is None or (row["operation"] in ("storage_preflight", "installed_storage")
+                         and row["predicate"] in _GUARD_PREDICATES))):
+                reason = row["reason"] if row["reason"] in _GUARD_REASONS else "unclassified"
+                raise Hold(f"native guard rejected: operation={row['operation']} reason={reason}"
+                           f" predicate={row['predicate'] or 'unclassified'}")
+        except (TypeError, ValueError, KeyError):
+            pass
+    raise Hold(f"native guard failed: exit={result.returncode}; no recognized rejection receipt")
+
+
 def source_guard(candidate: str, tree: str, artifact: Path, artifact_sha: str) -> None:
     require(OID.fullmatch(candidate) and OID.fullmatch(tree) and DIGEST.fullmatch(artifact_sha),
             "exact source and independent artifact pins are required")
@@ -612,7 +664,7 @@ def run(args):
                 "--console-sha256", sha(ROOT / "tests/host-acceptance/dashboard-console.py")]
         if args.uuid:
             argv += ["--uuid", args.uuid]
-        output = command(["ssh", "-F", "/dev/null", "-o", "ClearAllForwardings=yes", "-o", "BatchMode=yes",
+        output = guard_command(["ssh", "-F", "/dev/null", "-o", "ClearAllForwardings=yes", "-o", "BatchMode=yes",
                           "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes",
                           "-o", f"UserKnownHostsFile={args.known_hosts.resolve()}", "-o", "GlobalKnownHostsFile=/dev/null",
                           "-o", "ConnectTimeout=12", "-i", str(args.ssh_key.resolve()), host["ssh_address"], shlex.join(argv)],

@@ -49,7 +49,7 @@ class SingleSlotTests(unittest.TestCase):
         self.begin_pin=None
         self.contacts=[]
         self.addCleanup(patch.stopall)
-        patch.dict(H["COMMON"],{"source_guard":lambda *_:None,"command":self.fake_ssh}).start()
+        patch.dict(H["COMMON"],{"source_guard":lambda *_:None,"guard_command":self.fake_ssh}).start()
         patch.dict(H["run"].__globals__,{"verify_custody":lambda *_:None}).start()
         old=os.umask(0o077)
         self.addCleanup(os.umask,old)

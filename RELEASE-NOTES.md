@@ -16,7 +16,9 @@ commit and exact uploaded source artifact.
   writable state-directory view without allowing additional host mounts
   or relaxing the read-only, UUID, marker and device checks. The storage
   verifier also recognizes Linux namespace-handle roots in unrelated
-  mounts without accepting unauthorized nested mounts.
+  mounts without accepting unauthorized nested mounts. Unmounted device
+  admission accepts the two observed empty mountpoint lists only when
+  kernel device identity and both host/caller mount tables agree.
 - Vaultwarden, Caddy HTTPS and Cloudflare-only origin protection, CrowdSec,
   authenticated SMTP, explicit administration and guided operational workflows.
 - Encrypted Age/SOPS custody, local and optional offsite recovery points,

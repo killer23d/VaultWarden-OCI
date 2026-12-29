@@ -29,7 +29,9 @@ _UUID = re.compile(r"^[A-Fa-f0-9-]{4,128}$")
 
 
 class StorageError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, predicate: str | None = None):
+        super().__init__(message)
+        self.predicate = predicate
 
 
 @dataclass(frozen=True)
@@ -248,7 +250,8 @@ def _parse_mountinfo(text: str, *, namespace: str = "fixture") -> list[_Mount]:
     ids: set[int] = set()
 
     def fail(row: int, predicate: str) -> StorageError:
-        return StorageError(f"mount namespace evidence is malformed or ambiguous ({namespace}, row {row}: {predicate})")
+        return StorageError(f"mount namespace evidence is malformed or ambiguous ({namespace}, row {row}: {predicate})",
+                            predicate=f"mountinfo.{predicate}")
 
     # The kernel delimits records by LF and fields by ASCII space. Python's
     # generic splitlines()/split() also treat unrelated Unicode filename
@@ -304,7 +307,7 @@ def _mountinfo(pid: str) -> list[_Mount]:
         text = Path(f"/proc/{pid}/mountinfo").read_bytes().decode("utf-8", errors="surrogateescape")
         return _parse_mountinfo(text, namespace=pid)
     except OSError as exc:
-        raise StorageError(f"mount namespace evidence is unavailable ({pid}: read_table)") from exc
+        raise StorageError(f"mount namespace evidence is unavailable ({pid}: read_table)", predicate="mountinfo.read_table") from exc
 
 
 def _mount_namespace(pid: str) -> tuple[int, int]:
@@ -312,13 +315,13 @@ def _mount_namespace(pid: str) -> tuple[int, int]:
         info = os.stat(f"/proc/{pid}/ns/mnt")
         return info.st_dev, info.st_ino
     except OSError as exc:
-        raise StorageError("mount namespace identity is unavailable") from exc
+        raise StorageError("mount namespace identity is unavailable", predicate="mountinfo.namespace_identity") from exc
 
 
 def _block_number(device: str) -> tuple[int, int]:
     info = os.stat(device)
     if not stat.S_ISBLK(info.st_mode):
-        raise StorageError("selected device is no longer a block device")
+        raise StorageError("selected device is no longer a block device", predicate="block_identity")
     return os.major(info.st_rdev), os.minor(info.st_rdev)
 
 
@@ -345,7 +348,7 @@ def _verify_mount_topology(device: str, targets: set[str], *, runtime: bool) -> 
 
     def require(condition: bool, message: str, predicate: str) -> None:
         if not condition:
-            raise StorageError(f"{message} ({predicate})")
+            raise StorageError(f"{message} ({predicate})", predicate=f"topology.{predicate}")
 
     def primary(rows: list[_Mount], namespace: str) -> _Mount:
         candidates = [m for m in rows if m.target == root]
@@ -400,43 +403,103 @@ def _verify_mount_topology(device: str, targets: set[str], *, runtime: bool) -> 
             "namespace alias does not preserve the host state directory identity", "alias.inode")
 
 
-def _selected_device(device: str, *, runner: Runner, runtime: bool = False, require_mount: bool = False) -> tuple[str, str, str | None]:
-    resolved = _real_device(device)
-    reject_boot_related(resolved, runner=runner)
-    raw = _required(runner(["lsblk", "-J", "-p", "--tree", "-o", "PATH,TYPE,RO,MOUNTPOINTS", resolved]),
-                    "selected block-device inspection")
+def _verify_unmounted(device: str) -> None:
+    """Corroborate an empty lsblk inventory in host and caller namespaces."""
     try:
-        rows = json.loads(raw)["blockdevices"]
-        row, = rows
-        valid = (isinstance(rows, list) and isinstance(row, dict)
-                 and _real_device(row["path"]) == resolved and row["type"] in {"disk", "part", "lvm", "crypt"}
-                 and row["ro"] is False and ("children" not in row or row["children"] == [])
-                 and isinstance(row["mountpoints"], list)
-                 and (row["mountpoints"] == [None] or (
-                     bool(row["mountpoints"]) and all(isinstance(mount, str) for mount in row["mountpoints"])
-                     and len(set(row["mountpoints"])) == len(row["mountpoints"])
-                     and str(STATE_ROOT) in row["mountpoints"])))
-    except (KeyError, TypeError, ValueError, StorageError):
-        valid = False
-    if not valid:
-        raise StorageError("selected device is ambiguous, read-only, has child devices or is mounted elsewhere")
-    if row["mountpoints"] != [None]:
+        number = _block_number(device)
+        host, local = _mountinfo("1"), _mountinfo("self")
+    except (OSError, StorageError) as exc:
+        raise StorageError("unmounted device namespace evidence is unavailable or malformed",
+                           predicate="unmounted_namespace_evidence") from exc
+    if any(mount.device == number for mount in (*host, *local)):
+        raise StorageError("selected device has a mount that contradicts lsblk",
+                           predicate="unmounted_namespace_conflict")
+
+
+def _selected_device(device: str, *, runner: Runner, runtime: bool = False, require_mount: bool = False) -> tuple[str, str, str | None]:
+    def refuse(predicate: str) -> StorageError:
+        return StorageError("selected device is ambiguous, read-only, has child devices or is mounted elsewhere"
+                            f" ({predicate})", predicate=predicate)
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate lsblk JSON field")
+            result[key] = value
+        return result
+
+    try:
+        resolved = _real_device(device)
+    except StorageError as exc:
+        raise StorageError(str(exc), predicate="alias_resolution") from exc
+    try:
+        reject_boot_related(resolved, runner=runner)
+    except StorageError as exc:
+        raise StorageError(str(exc), predicate="boot_lineage") from exc
+    try:
+        raw = _required(runner(["lsblk", "-J", "-p", "--tree", "-o", "PATH,TYPE,RO,MOUNTPOINTS", resolved]),
+                        "selected block-device inspection")
+    except StorageError as exc:
+        raise StorageError(str(exc), predicate="lsblk_command") from exc
+    try:
+        rows = json.loads(raw, object_pairs_hook=unique_object)["blockdevices"]
+    except (KeyError, TypeError, ValueError):
+        raise refuse("lsblk_schema") from None
+    if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+        raise refuse("selected_row_count")
+    row = rows[0]
+    try:
+        if not isinstance(row.get("path"), str) or _real_device(row["path"]) != resolved:
+            raise refuse("selected_path")
+    except (StorageError, OSError, ValueError, TypeError) as exc:
+        raise refuse("selected_path") from exc
+    if row.get("type") not in ("disk", "part", "lvm", "crypt"):
+        raise refuse("selected_type")
+    if row.get("ro") is not False:
+        raise refuse("selected_read_only")
+    if "children" in row and row["children"] != []:
+        raise refuse("selected_children")
+    mounts = row.get("mountpoints")
+    if not isinstance(mounts, list):
+        raise refuse("mountpoints_schema")
+    # Ubuntu util-linux has emitted both [null] and [] for no mountpoints.
+    # Only those exact representations are eligible for unmounted admission.
+    # Missing/null fields, empty strings, mixed lists and duplicate targets
+    # are not evidence of an unmounted device.
+    unmounted = mounts == [] or mounts == [None]
+    if not unmounted:
+        if (not all(isinstance(mount, str) and mount for mount in mounts)
+                or len(set(mounts)) != len(mounts) or str(STATE_ROOT) not in mounts):
+            raise refuse("mountpoints_targets")
         try:
-            _verify_mount_topology(resolved, set(row["mountpoints"]), runtime=runtime)
-        except OSError as exc:
-            raise StorageError("selected device mount evidence became unavailable") from exc
+            _verify_mount_topology(resolved, set(mounts), runtime=runtime)
+        except (OSError, StorageError) as exc:
+            message = str(exc) if isinstance(exc, StorageError) else "selected device mount evidence became unavailable"
+            raise StorageError(message, predicate=getattr(exc, "predicate", None) or "mounted_topology") from exc
     elif runtime or require_mount:
-        raise StorageError("dedicated state mount is absent from selected device inspection")
-    transport, session = _transport(resolved, runner=runner)
+        raise StorageError("dedicated state mount is absent from selected device inspection", predicate="required_mount_absent")
+    else:
+        _verify_unmounted(resolved)
+    try:
+        transport, session = _transport(resolved, runner=runner)
+    except StorageError as exc:
+        raise StorageError(str(exc), predicate="transport") from exc
     return resolved, transport, session
 
 
 def preflight(device: str, *, runner: Runner = run) -> StorageSelection:
     """Read-only admission; connection and persistent login are Ubuntu-owned."""
     resolved, transport, session = _selected_device(device, runner=runner)
-    epoch = _disk_sequence(resolved)
+    try:
+        epoch = _disk_sequence(resolved)
+    except StorageError as exc:
+        raise StorageError(str(exc), predicate="disk_sequence") from exc
     if session is not None:
-        _require_persistent_iscsi(session, runner=runner)
+        try:
+            _require_persistent_iscsi(session, runner=runner)
+        except StorageError as exc:
+            raise StorageError(str(exc), predicate="iscsi_persistence") from exc
     return StorageSelection(device, resolved, transport, session, epoch)
 
 

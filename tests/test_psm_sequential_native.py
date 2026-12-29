@@ -41,7 +41,7 @@ class SequentialNativeTests(unittest.TestCase):
         self.args = []
         self.addCleanup(patch.stopall)
         patch.dict(CHECK["run"].__globals__, {"source_guard": lambda *_: None,
-                                              "command": self.fake_ssh}).start()
+                                              "guard_command": self.fake_ssh}).start()
         # Real instruments enter with umask 077.
         old = os.umask(0o077)
         self.addCleanup(os.umask, old)

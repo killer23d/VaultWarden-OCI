@@ -1,6 +1,27 @@
 # PSM workstream status
 
-## Current authoritative checkpoint — PSM-04J
+## Current authoritative checkpoint — PSM-04K
+
+**Publication HOLD; corrected native acceptance NOT RUN.** On reviewed
+candidate `883084ad6204336a33413133eee2bbde01e6b38e`, CI
+[52458386903](https://github.com/killer23d/VaultWarden-OCI/actions/runs/52458386903)
+passed 12/12 jobs; VM4 P-A observation failed in storage admission. The K1
+native trace confirmed the sole rejected predicate was lsblk mountpoints
+represented as an empty list rather than a single null. Both mount tables
+and kernel, signature and boot lineage checks independently corroborated
+the device. See [PSM-04K review](PSM-04K-REVIEW.md) for the exact evidence,
+bounds, corrected behavior and remaining gates. The original begin exists
+in the nested evidence directory and was verified; do not relocate it or
+reuse it for a changed candidate.
+
+Require exact descendant CI and independently pinned source and instrument
+artifact checksums before the read-only corrective qualification. VM3 stays
+custody; VM4 may be reused only after independent fresh blank-state and
+identity readback and a new candidate-bound approval/evidence chain. No
+formatting, installation, retirement, PSM-05, integration or publication
+during K corrective preflight.
+
+## Historical checkpoint — PSM-04J
 
 **Publication HOLD. Corrected native acceptance NOT RUN.** Verified I
 commit `75769a5ba0b6529b3fafde9b69650762c4087718`, tree

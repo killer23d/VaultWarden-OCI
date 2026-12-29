@@ -309,7 +309,7 @@ def run(args):
                 "--candidate",args.candidate,"--tree",args.tree,"--mode",args.mode,
                 "--console-sha256",sha(ROOT/"tests/host-acceptance/dashboard-console.py")]
         if args.uuid: remote += ["--uuid",args.uuid]
-        output=COMMON["command"](["ssh","-F","/dev/null","-o","ClearAllForwardings=yes","-o","BatchMode=yes","-o","IdentitiesOnly=yes",
+        output=COMMON["guard_command"](["ssh","-F","/dev/null","-o","ClearAllForwardings=yes","-o","BatchMode=yes","-o","IdentitiesOnly=yes",
                                   "-o","StrictHostKeyChecking=yes","-o",f"UserKnownHostsFile={args.known_hosts.resolve()}",
                                   "-o","GlobalKnownHostsFile=/dev/null","-o","ConnectTimeout=12","-i",str(args.ssh_key.resolve()),
                                   host["ssh_address"],shlex.join(remote)],input_bytes=(HERE/"native-host-guard.py").read_bytes(),timeout=240)

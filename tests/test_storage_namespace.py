@@ -68,6 +68,15 @@ class NamespaceTests(unittest.TestCase):
         self.assertEqual(self.selected(), (DEVICE, "local", None))
         self.stat.assert_any_call("/proc/1/root" + ALIAS)
 
+    def test_existing_xfs_full_writable_and_hardened_views(self):
+        self.host = HOST.replace("ext4", "xfs")
+        self.local = self.host
+        self.row["mountpoints"] = [ROOT]
+        self.assertEqual(self.selected(runtime=False), (DEVICE, "local", None))
+        self.local = LOCAL.replace("ext4", "xfs")
+        self.row["mountpoints"] = [ROOT, ALIAS]
+        self.assertEqual(self.selected(), (DEVICE, "local", None))
+
     def test_native_ext4_and_unrelated_nsfs_tables_pass(self):
         self.host = NATIVE_HOST + HOST_NSFS
         self.local = NATIVE_LOCAL + LOCAL_NSFS
@@ -193,6 +202,22 @@ class NamespaceTests(unittest.TestCase):
             with self.subTest(mounts=mounts), self.assertRaises(storage.StorageError):
                 self.row["mountpoints"] = mounts
                 self.selected()
+
+    def test_empty_lsblk_requires_both_namespaces_unmounted(self):
+        unrelated = "1 2 8:0 / / rw - ext4 /dev/sda1 rw\n" + HOST_NSFS
+        for shape in ([], [None]):
+            self.row["mountpoints"] = shape
+            for host, local in ((HOST, unrelated), (unrelated, HOST)):
+                self.host, self.local = host, local
+                with self.subTest(shape=shape, host_mounted=host == HOST), self.assertRaises(storage.StorageError) as cm:
+                    storage._selected_device(DEVICE, runner=self.runner)
+                self.assertEqual(cm.exception.predicate, "unmounted_namespace_conflict")
+            self.host, self.local = unrelated, unrelated
+            self.assertEqual(storage._selected_device(DEVICE, runner=self.runner), (DEVICE, "local", None))
+            self.host = ""
+            with self.assertRaises(storage.StorageError) as cm:
+                storage._selected_device(DEVICE, runner=self.runner)
+            self.assertEqual(cm.exception.predicate, "unmounted_namespace_evidence")
 
     def test_missing_host_evidence(self):
         self.host = ""
