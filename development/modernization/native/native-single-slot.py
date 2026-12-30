@@ -32,6 +32,7 @@ manifest = COMMON["manifest"]
 DIGEST = COMMON["DIGEST"]
 SCOPE = COMMON["SCOPE"]
 CASES = COMMON["CASES"]
+TRANSITION = runpy.run_path(str(HERE / "native-transition.py"))
 
 # A-D and source E are completed while each source exists; recovered E/F/G
 # are completed on the matching cross-transport destination before retirement.
@@ -116,9 +117,9 @@ def verify_custody(approval):
     return {"custody_instance_id": c["instance_id"], "custody_machine_id": c["machine_id"]}
 
 
-def begin_record(scope, pins, step):
+def begin_record(scope, pins, step, transition_pin=None):
     role, batch = role_batch(step)
-    return {**scope, "stage": step, "role": role, "batch": batch, "sequence": len(pins)+1,
+    return {**scope, **({"candidate_transition_sha256": transition_pin} if transition_pin else {}), "stage": step, "role": role, "batch": batch, "sequence": len(pins)+1,
             "previous_event_sha256": pins[-1] if pins else None, "event_sha256": list(pins),
             "required_cases": list(required_cases(step))}
 
@@ -154,6 +155,9 @@ def guarded_observation(base, ref, start, begin_pin, host, known_pin):
             and w.get("approved_host") == host and w.get("known_hosts_sha256") == known_pin
             and w.get("evidence_directory") == directory.name, "observation scope differs")
     mode = w["observation"]["mode"]
+    if start.get("candidate_transition_sha256") and start["role"] == "P":
+        require(mode == "installed" and w["observation"].get("installed_manifest") in {
+            "exact_source_manifest", "canonical_arm64_frozen_manifest"}, "transition installed source proof absent")
     COMMON["guard_witness"](w, start, begin_pin, start["role"], host, mode, start["event_sha256"])
     return mode, w["observation"].get("uuid")
 
@@ -230,24 +234,73 @@ def stage_check(base, folder, start, begin_pin, approval, hosts, known, sealed, 
     return limitation
 
 
-def replay(base, pins, scope, approval):
+def verify_ancestry(old, new, artifact):
+    """Verify actual old Git objects and archive; never accept an asserted lineage."""
+    prefix = ["git", "--no-optional-locks", "-C", str(ROOT)]
+    command = COMMON["command"]
+    require(command(prefix + ["rev-parse", old["candidate"] + "^{tree}"]).decode().strip() == old["tree"],
+            "prior candidate Git tree differs")
+    command(prefix + ["merge-base", "--is-ancestor", old["candidate"], new["candidate"]])
+    require(artifact.is_absolute() and artifact.is_file() and not artifact.is_symlink()
+            and sha(artifact) == old["artifact_sha256"], "retained prior artifact checksum differs")
+    from vaultwarden_oci import release_artifact
+    entries = []
+    for line in filter(None, command(prefix + ["ls-tree", "-r", "-t", "-z", old["candidate"]]).split(b"\0")):
+        metadata, name = line.split(b"\t", 1)
+        mode, kind, oid = metadata.decode().split()
+        entries.append(dict(path=name.decode(), mode=mode, type=kind, sha=oid))
+    inventory = release_artifact.tree_inventory(dict(sha=old["tree"], truncated=False, tree=entries), old["tree"])
+    release_artifact.verified_contents(artifact.read_bytes(), release_artifact.Proof(
+        old["candidate"], old["tree"], old["artifact_sha256"], inventory))
+
+
+def historical_cases(base, pins, transition_pin):
+    """Read original case indexes only after a successful complete replay."""
+    result = {}
+    offset = 0
+    if transition_pin:
+        review = load_record(base / "H-candidate-transition", "review.json")
+        previous = review["prior_event_sha256"]
+        result.update(historical_cases(Path(review["prior_base"]), previous, review["prior_transition_sha256"]))
+        offset = len(previous)
+    for step in STAGES[offset:len(pins)]:
+        if required_cases(step):
+            cases = load_record(paths(base, step)[1], "cases.json")
+            result.update({step + "/" + name: row for name, row in cases.items()})
+    return result
+
+
+def replay(base, pins, scope, approval, *, transition_pin=None, replay_stack=()):
     require(not any(base.glob("PSM-E-begin-*")) and not any(base.glob("PSM-E-events-*")), "legacy acceptance evidence cannot be mixed with H")
     require(len(pins) <= len(STAGES) and len(set(pins)) == len(pins), "invalid or replayed pins")
-    expected = {paths(base, step)[1].name for step in STAGES[:len(pins)]}
-    require({p.name for p in base.glob("H-*-closed")} == expected, "missing or stale single-slot ledger")
-    allowed_begins = {paths(base, step)[0].name for step in STAGES[:min(len(pins)+1,len(STAGES))]}
-    require({p.name for p in base.glob("H-*-begin")} <= allowed_begins, "unexpected begin or fork")
+    transition = base / "H-candidate-transition"
+    offset = 0
     hosts, known = {"P": approval["host"]}, {"P": approval["known_hosts_sha256"]}
     sealed, recovered, uuids = {}, {}, {}
     limitation = False
-    for n, pin in enumerate(pins):
+    if transition_pin:
+        verify_manifest(transition, transition_pin)
+        review = load_record(transition, "review.json")
+        state, previous = TRANSITION["verify_review"](
+            review, transition, base, scope, approval, globals(), replay_stack=replay_stack)
+        require(pins[:len(previous)] == previous, "prior event pins differ from transition")
+        hosts, known, sealed, recovered, uuids, limitation = state
+        offset = len(previous)
+        TRANSITION["verify_guard"](transition, scope, approval, uuids["P"], globals())
+    else:
+        require(not transition.exists() and not transition.is_symlink(), "candidate transition pin required")
+    expected = {paths(base, step)[1].name for step in STAGES[offset:len(pins)]}
+    require({p.name for p in base.glob("H-*-closed")} == expected, "missing or stale single-slot ledger")
+    allowed_begins = {paths(base, step)[0].name for step in STAGES[offset:min(len(pins)+1,len(STAGES))]}
+    require({p.name for p in base.glob("H-*-begin")} <= allowed_begins, "unexpected begin or fork")
+    for n, pin in enumerate(pins[offset:], offset):
         step = STAGES[n]
         begin, folder = paths(base, step)
         verify_manifest(folder, pin)
         row = load_record(folder, "event.json")
         bp = row["begin_manifest_sha256"]
         verify_manifest(begin, bp)
-        start = begin_record(scope, pins[:n], step)
+        start = begin_record(scope, pins[:n], step, transition_pin)
         require(load_record(begin, "begin.json") == start, "begin scope differs")
         limitation = stage_check(base, folder, start, bp, approval, hosts, known, sealed, recovered, uuids, limitation)
     return hosts, known, sealed, recovered, uuids, limitation
@@ -256,12 +309,12 @@ def replay(base, pins, scope, approval):
 def parse():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("stage", choices=STAGES)
-    p.add_argument("phase", choices=("begin","observe","close"))
+    p.add_argument("phase", choices=("begin","observe","close","transition"))
     for name in ("candidate","tree","artifact-sha256","approval-sha256","begin-manifest-sha256",
-                 "cases-sha256","archive-sha256","offhost-receipt-sha256","retirement-receipt-sha256",
+                 "transition-sha256","transition-review-sha256","cases-sha256","archive-sha256","offhost-receipt-sha256","retirement-receipt-sha256",
                  "admission-sha256","restore-receipt-sha256","known-hosts-sha256","uuid"):
         p.add_argument("--"+name, required=name in SCOPE or name.replace("-","_") in SCOPE)
-    for name in ("approval","artifact","evidence-base","cases","archive","offhost-receipt",
+    for name in ("approval","artifact","evidence-base","transition-review","cases","archive","offhost-receipt",
                  "retirement-receipt","admission","restore-receipt","ssh-key","known-hosts"):
         p.add_argument("--"+name, type=Path, required=name in {"approval","artifact","evidence-base"})
     p.add_argument("--mode", choices=("blank","existing","installed"))
@@ -276,6 +329,46 @@ def copy_pinned(source, digest, target):
     require(sha(target) == digest, "receipt changed while copying")
 
 
+def remote_observe(args, host, known_pin, mode, uuid, *, transition=False):
+    require(args.ssh_key and args.known_hosts and args.known_hosts_sha256 == known_pin,
+            "strict role SSH pin required")
+    private_file(args.ssh_key)
+    private_file(args.known_hosts, known_pin)
+    remote=["sudo","-n","/usr/bin/python3","-B","-I","-","--host-json",json.dumps(host),
+            "--candidate",args.candidate,"--tree",args.tree,"--mode",mode,
+            "--console-sha256",sha(ROOT/"tests/host-acceptance/dashboard-console.py")]
+    if uuid: remote += ["--uuid",uuid]
+    if transition: remote += ["--transition-installed"]
+    output=COMMON["guard_command"](["ssh","-F","/dev/null","-o","ClearAllForwardings=yes","-o","BatchMode=yes",
+                              "-o","IdentitiesOnly=yes","-o","StrictHostKeyChecking=yes",
+                              "-o",f"UserKnownHostsFile={args.known_hosts.resolve()}",
+                              "-o","GlobalKnownHostsFile=/dev/null","-o","ConnectTimeout=12","-i",str(args.ssh_key.resolve()),
+                              host["ssh_address"],shlex.join(remote)],input_bytes=(HERE/"native-host-guard.py").read_bytes(),timeout=240)
+    return json.loads(output)
+
+
+def seal_transition(args, base, scope, approval):
+    import tempfile
+    require(not args.transition_sha256 and args.transition_review and args.transition_review_sha256
+            and not any(base.glob("H-*")), "new empty epoch and pinned transition review required")
+    with tempfile.TemporaryDirectory(prefix=".H-transition-", dir=base) as temporary:
+        draft = Path(temporary)
+        row = TRANSITION["copy_review"](args.transition_review, args.transition_review_sha256, draft, globals())
+        state, pins = TRANSITION["verify_review"](row, draft, base, scope, approval, globals(), replay_stack=())
+        require(pins == args.event_sha256 and args.stage == STAGES[len(pins)], "transition stage or pins differ")
+        observed = remote_observe(args, approval["host"], approval["known_hosts_sha256"], "installed", state[4]["P"], transition=True)
+        write_json(draft / "guard.json", observed)
+        TRANSITION["verify_guard"](draft, scope, approval, state[4]["P"], globals())
+        pin = manifest(draft)
+        folder = base / "H-candidate-transition"
+        folder.mkdir(mode=0o700)
+        for entry in draft.iterdir():
+            shutil.copyfile(entry, folder / entry.name)
+        verify_manifest(folder, pin)
+    print(f"PSM_TRANSITION=PASS_SCOPED\nTRANSITION_SHA256={pin}\nEVIDENCE_DIR={folder}")
+    return 0
+
+
 def run(args):
     COMMON["source_guard"](args.candidate,args.tree,args.artifact,args.artifact_sha256)
     scope = {k:getattr(args,k) for k in SCOPE}
@@ -283,9 +376,12 @@ def run(args):
     verify_custody(approval)
     base = args.evidence_base.resolve()
     pins = args.event_sha256
-    hosts,known,sealed,recovered,uuids,limitation = replay(base,pins,scope,approval)
+    if args.phase == "transition":
+        return seal_transition(args, base, scope, approval)
+    hosts,known,sealed,recovered,uuids,limitation = replay(
+        base,pins,scope,approval,transition_pin=args.transition_sha256)
     require(len(pins)<len(STAGES) and STAGES[len(pins)]==args.stage, "stage is out of order or already closed")
-    start = begin_record(scope,pins,args.stage)
+    start = begin_record(scope,pins,args.stage,args.transition_sha256)
     role,batch=role_batch(args.stage)
     begin,folder=paths(base,args.stage)
     if args.phase=="begin":
@@ -302,18 +398,9 @@ def run(args):
                 and args.ssh_key and args.known_hosts and args.known_hosts_sha256==known[role], "live authorized role and strict SSH pin required")
         allowed={"blank"} if batch=="A" else {"blank","existing","installed"} if batch=="E" and role in SOURCE else {"installed"}
         require(args.mode in allowed, "guard mode disagrees with stage")
-        private_file(args.ssh_key)
-        private_file(args.known_hosts,known[role])
         host=hosts[role]
-        remote=["sudo","-n","/usr/bin/python3","-B","-I","-","--host-json",json.dumps(host),
-                "--candidate",args.candidate,"--tree",args.tree,"--mode",args.mode,
-                "--console-sha256",sha(ROOT/"tests/host-acceptance/dashboard-console.py")]
-        if args.uuid: remote += ["--uuid",args.uuid]
-        output=COMMON["guard_command"](["ssh","-F","/dev/null","-o","ClearAllForwardings=yes","-o","BatchMode=yes","-o","IdentitiesOnly=yes",
-                                  "-o","StrictHostKeyChecking=yes","-o",f"UserKnownHostsFile={args.known_hosts.resolve()}",
-                                  "-o","GlobalKnownHostsFile=/dev/null","-o","ConnectTimeout=12","-i",str(args.ssh_key.resolve()),
-                                  host["ssh_address"],shlex.join(remote)],input_bytes=(HERE/"native-host-guard.py").read_bytes(),timeout=240)
-        observed=json.loads(output)
+        observed=remote_observe(args, host, known[role], args.mode, args.uuid,
+                                transition=bool(args.transition_sha256 and role == "P"))
         require(observed.get("mode")==args.mode,"guard mode differs")
         location=COMMON["evidence_dir"](base,"H-observation")
         witness={**start,"begin_manifest_sha256":bp,"approved_host":host,"known_hosts_sha256":known[role],

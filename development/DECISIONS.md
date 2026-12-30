@@ -333,3 +333,15 @@ The repository follows this release-neutral end state; future changes must not r
 ## Administrator handover and evidence boundary
 
 The guided CLI is the normal novice interface; supported exact-command and noninteractive forms remain available. The human-readable `vwctl handover` report is a read-only presentation over the selected immutable manifest and existing observed operational state. Use explicit allowlists rather than exporting raw status/configuration or redacting a full dump. Do not persist new attestations, introduce another owner, query providers solely for a handover, or interpret an operational observation as deployment approval. Report historical, source/boot/dispatch, current verification and administrator custody responsibilities separately. The separate readiness and support-diagnostic facilities remain authoritative for their own scopes.
+
+### Native corrective candidate evidence epochs
+
+The single-slot acceptance coordinator may append a separately pinned epoch
+for a reviewed corrective descendant on the same populated, unsealed P.
+Reverify the old immutable ledger, exact artifact, ancestry, old open begin,
+complete case impact, new approvals, current installed identity/UUID and
+independent qualification receipts. The epoch is not a product upgrade
+mechanism or permission to alter existing receipts or waive a failed case.
+The first stable release remains fresh-install-only. See the
+[epoch protocol](modernization/native/README.md#candidate-transition-before-original-p-retirement)
+and [PSM-04L handover](modernization/PSM-04L-T9U-HANDOVER.md).

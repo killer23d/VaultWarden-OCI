@@ -1,5 +1,7 @@
 """Synthetic single-slot lifecycle; no provider or SSH contact."""
 import contextlib
+import gzip
+import subprocess
 import hashlib
 import io
 import json
@@ -50,7 +52,7 @@ class SingleSlotTests(unittest.TestCase):
         self.contacts=[]
         self.addCleanup(patch.stopall)
         patch.dict(H["COMMON"],{"source_guard":lambda *_:None,"guard_command":self.fake_ssh}).start()
-        patch.dict(H["run"].__globals__,{"verify_custody":lambda *_:None}).start()
+        patch.dict(H["run"].__globals__,{"verify_custody":lambda *_:None, "verify_ancestry":lambda *_:None}).start()
         old=os.umask(0o077)
         self.addCleanup(os.umask,old)
 
@@ -65,14 +67,15 @@ class SingleSlotTests(unittest.TestCase):
         self.assertIn("StrictHostKeyChecking=yes",argv)
         self.assertIn(self.hosts[r]["ssh_address"],argv)
         self.contacts.append(r)
-        return json.dumps(dict(verdict="PASS_SCOPED",candidate=C,tree=T,mode=mode,
-                               transport=self.hosts[r]["transport"],uuid=uuid)).encode()
+        return json.dumps(dict(verdict="PASS_SCOPED",candidate=self.scope["candidate"],tree=self.scope["tree"],mode=mode,
+                               transport=self.hosts[r]["transport"],uuid=uuid,installed_manifest="exact_source_manifest")).encode()
 
     def run_stage(self,stage,phase,*extra,pins=None):
-        argv=[stage,phase,"--candidate",C,"--tree",T,"--artifact",str(self.key),"--artifact-sha256",D,
+        argv=[stage,phase,"--candidate",self.scope["candidate"],"--tree",self.scope["tree"],"--artifact",str(self.key),"--artifact-sha256",self.scope["artifact_sha256"],
               "--approval",str(self.approval_path),"--approval-sha256",self.scope["approval_sha256"],"--evidence-base",str(self.base)]
         for pin in self.pins if pins is None else pins: argv.extend(["--event-sha256",pin])
-        if phase!="begin": argv.extend(["--begin-manifest-sha256",self.begin_pin])
+        if phase not in {"begin", "transition"}: argv.extend(["--begin-manifest-sha256",self.begin_pin])
+        if getattr(self, "transition_pin", None): argv.extend(["--transition-sha256", self.transition_pin])
         argv.extend(map(str,extra))
         with patch.object(sys,"argv",["native-single-slot.py",*argv]), contextlib.redirect_stdout(io.StringIO()) as out:
             rc=H["run"](H["parse"]())
@@ -94,7 +97,7 @@ class SingleSlotTests(unittest.TestCase):
         return ["--observation",row["EVIDENCE_DIR"],row["MANIFEST_SHA256"]]
 
     def event_scope(self,stage):
-        return H["transition_scope"](H["begin_record"](self.scope,self.pins,stage),self.begin_pin)
+        return H["transition_scope"](H["begin_record"](self.scope,self.pins,stage,getattr(self,"transition_pin",None)),self.begin_pin)
 
     def inputs(self,stage,unknown=False):
         role,batch=H["role_batch"](stage)
@@ -213,6 +216,124 @@ class SingleSlotTests(unittest.TestCase):
             self.assertEqual(rc,2 if stage in {"P-C","FINAL"} else 0)
             if stage=="P-C": self.assertEqual(row["EVENT_STATUS"],"REVIEW_REQUIRED")
             if stage=="FINAL": self.assertEqual(row["EVENT_STATUS"],"HOLD")
+
+
+    def transition_inputs(self):
+        for stage in H["STAGES"][:3]:
+            self.begin(stage)
+            self.close(stage, unknown=stage=="P-C")
+        self.begin("P-D")
+        return self.next_epoch_review("e", "f", "9")
+
+    def next_epoch_review(self, commit, tree, digest):
+        old_base, old_scope, old_approval = self.base, self.scope, self.approval_path
+        old_begin = self.begin_pin
+        old_transition = getattr(self,"transition_pin",None)
+        self.transition_pin = None
+        self.base = self.root / ("new-epoch-" + commit)
+        self.base.mkdir(mode=0o700)
+        self.approval = {**self.approval, "candidate": commit*40, "tree": tree*40, "artifact_sha256": digest*64}
+        self.approval_path = self.file("new-approval-"+commit, self.approval)
+        self.scope = {k:self.approval[k] for k in ("candidate", "tree", "artifact_sha256")}
+        self.scope["approval_sha256"] = H["sha"](self.approval_path)
+        impact={}
+        for name, prior in H["historical_cases"](old_base,self.pins,old_transition).items():
+            classification = "REQUALIFY_FOCUSED" if name in {"P-A/source","P-B/inventory","P-C/crowdsec"} else "RETAIN"
+            receipt = None
+            if classification != "RETAIN":
+                f = self.file(name.replace("/","-")+"-new", {**self.scope, "case":name,
+                    "status":prior["status"], "review":"fixture witnessed on corrected candidate"})
+                receipt = {"file":f.name, "sha256":H["sha"](f)}
+            impact[name] = {"classification":classification, "prior_receipt_sha256":prior["sha256"],
+                            "rationale":"fixture impact review", "receipt":receipt}
+        checks={}
+        for key in H["TRANSITION"]["QUALIFICATION_CHECKS"]:
+            f = self.file("check-"+key,{**self.scope,"case":key,"status":"PASS","review":"synthetic evidence"})
+            checks[key]={"file":f.name,"sha256":H["sha"](f)}
+        qual = self.file("qualification", {**self.scope,"case":"candidate-transition","status":"PASS",
+            "review":{"prior_scope":old_scope,"prior_event_sha256":self.pins,"uuid":"uuid-P",**checks}})
+        row={"authorization":"AUTHORIZE-CORRECTIVE-CANDIDATE-EPOCH","new_scope":self.scope,
+            "prior_scope":old_scope,"prior_base":str(old_base),"prior_approval":str(old_approval),
+            "prior_artifact":str(self.key),"prior_transition_sha256":old_transition,"prior_event_sha256":self.pins,"prior_open_begin_sha256":old_begin,
+            "impact":impact,"qualification":{"file":qual.name,"sha256":H["sha"](qual)}}
+        self.plan=("P","installed","uuid-P")
+        return row, old_base, old_begin
+
+    def seal(self,row):
+        review=self.file("transition-review",row)
+        return self.run_stage("P-D","transition","--transition-review",review,
+            "--transition-review-sha256",H["sha"](review),"--ssh-key",self.key,
+            "--known-hosts",self.known["P"],"--known-hosts-sha256",H["sha"](self.known["P"]))
+
+    def test_candidate_transition_preserves_chain_and_final_unknown(self):
+        row,old,begin=self.transition_inputs()
+        rc,result=self.seal(row)
+        self.assertEqual(rc,0)
+        self.transition_pin=result["TRANSITION_SHA256"]
+        self.assertEqual(H["sha"](old/"H-P-D-begin"/"SHA256SUMS"),begin)
+        with self.assertRaises(Hold): H["replay"](self.base,self.pins,self.scope,self.approval)
+        for stage in H["STAGES"][3:]:
+            self.begin(stage)
+            rc,result=self.close(stage)
+            self.assertEqual(rc,2 if stage=="FINAL" else 0)
+        self.assertEqual(result["EVENT_STATUS"],"HOLD")
+        # Original evidence remains independently verified even after retirement.
+        (old/"H-P-B-closed"/"event.json").write_text("{}")
+        with self.assertRaises(Hold):
+            H["replay"](self.base,self.pins,self.scope,self.approval,transition_pin=self.transition_pin)
+
+    def test_candidate_transition_rejects_missing_case_wrong_uuid_and_unpinned_begin(self):
+        row,old,begin=self.transition_inputs()
+        bad={**row,"prior_open_begin_sha256":"0"*64}
+        with self.assertRaises(Hold): self.seal(bad)
+        impact=dict(row["impact"]); impact.pop("P-A/source")
+        with self.assertRaises(Hold): self.seal({**row,"impact":impact})
+        impact=dict(row["impact"]); impact["P-A/source"]={**impact["P-A/source"],"classification":"RETAIN","receipt":None}
+        with self.assertRaises(Hold): self.seal({**row,"impact":impact})
+        self.plan=("P","installed","wrong-uuid")
+        with self.assertRaises(Hold): self.seal(row)
+        self.plan=("P","installed","uuid-P")
+        self.assertEqual(self.seal(row)[0],0)
+        with self.assertRaises(Hold): self.seal(row)
+
+
+    def test_repeated_transition_before_retirement(self):
+        row,initial,begin=self.transition_inputs()
+        rc,result=self.seal(row)
+        self.assertEqual(rc,0)
+        self.transition_pin=result["TRANSITION_SHA256"]
+        self.begin("P-D")
+        second,prior,prior_begin=self.next_epoch_review("1","2","3")
+        rc,result=self.seal(second)
+        self.assertEqual(rc,0)
+        self.transition_pin=result["TRANSITION_SHA256"]
+        self.begin("P-D")
+        self.assertEqual(self.close("P-D")[0],0)
+        self.assertEqual(H["sha"](initial/"H-P-D-begin"/"SHA256SUMS"),begin)
+        self.assertEqual(H["sha"](prior/"H-P-D-begin"/"SHA256SUMS"),prior_begin)
+
+    def test_real_git_lineage_and_archive_verification(self):
+        repo=self.root/"repo"
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(["git","-C",str(repo),*args],stderr=subprocess.DEVNULL)
+        git("init","-q")
+        git("config","user.email","fixture@example.invalid")
+        git("config","user.name","Synthetic fixture")
+        f=repo/"test.txt"; f.write_text("before")
+        git("add","test.txt"); git("commit","-qm","before")
+        commit=git("rev-parse","HEAD").decode().strip()
+        tree=git("rev-parse","HEAD^{tree}").decode().strip()
+        artifact=self.root/"old.tar.gz"
+        artifact.write_bytes(gzip.compress(git("-c","tar.umask=0022","archive","--format=tar","--prefix=source/",commit),mtime=0))
+        old={"candidate":commit,"tree":tree,"artifact_sha256":H["sha"](artifact)}
+        f.write_text("after"); git("commit","-qam","after")
+        new={"candidate":git("rev-parse","HEAD").decode().strip()}
+        with patch.dict(H["verify_ancestry"].__globals__,{"ROOT":repo}):
+            H["verify_ancestry"](old,new,artifact)
+            with self.assertRaises(Hold): H["verify_ancestry"]({**old,"tree":"0"*40},new,artifact)
+            artifact.write_bytes(b"wrong")
+            with self.assertRaises(Hold): H["verify_ancestry"](old,new,artifact)
 
 
 if __name__=="__main__":

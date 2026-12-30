@@ -27,9 +27,11 @@ def main():
     p.add_argument("--console-sha256", required=True)
     p.add_argument("--mode", choices=("blank", "existing", "installed"), required=True)
     p.add_argument("--uuid")
+    p.add_argument("--transition-installed", action="store_true")
     args = p.parse_args()
     operation = "approval_input"
     try:
+        check(not args.transition_installed or args.mode == "installed", "transition guard is installed-only")
         host = json.loads(args.host_json)
         source = Path(host["source"])
         operation = "companion_integrity"
@@ -78,9 +80,15 @@ def main():
                   "installed data identity differs")
             operation = "installed_source"
             installed, kind, _ = console["verify_installation"](source, install, update_versions)
-            check(installed.is_dir() and kind == "exact_source_manifest", "installed manifest differs from exact reviewed source")
+            allowed = {"exact_source_manifest"}
+            if args.transition_installed:
+                # The ordinary updater freezes exact architecture pins. The
+                # companion checks every installed byte, unit, owner and mode.
+                allowed.add("canonical_arm64_frozen_manifest")
+            check(installed.is_dir() and kind in allowed, "installed manifest differs from exact reviewed source")
         operation = "receipt"
-        print(json.dumps({"verdict": "PASS_SCOPED", "mode": args.mode, "candidate": args.candidate,
+        print(json.dumps({**({"installed_manifest": kind} if args.mode == "installed" else {}),
+                          "verdict": "PASS_SCOPED", "mode": args.mode, "candidate": args.candidate,
                           "tree": args.tree, "transport": selection.transport, "uuid": args.uuid, "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
                           "volume_identity": "verified Linux block lineage; OCI volume resource IDs require separate console readback",
                           "host_identity": "approved hostname, machine ID, instance ID, OS, ARM64 and SSH pin"}, sort_keys=True))

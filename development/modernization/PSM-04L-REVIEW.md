@@ -39,8 +39,9 @@ local parent commit metadata is synthetic, not the original remote commit.
 Source-only regression, including the distinct-device descriptor fixture,
 is the initial engineering gate. Exact hosted Ubuntu 26.04 AMD64/ARM64 CI,
 pinned artifact reproduction, review and real native behavior are separate
-gates. No remote branch, tag, publication or protected-appliance changes
-are part of this correction.
+gates. The initial remote corrective commit and subsequent epoch qualification
+boundary are recorded in the [T9U handover](PSM-04L-T9U-HANDOVER.md).
+No tag, publication or protected-appliance changes are authorized.
 
 ### Source qualification and retained receipts
 
@@ -81,7 +82,9 @@ receipt, not as if R5E ran on the documentation descendant.
 | Security, crypto, build and CI | Exact previous version pins and historical receipts | Exact final required hosted jobs, architecture image/build and advisory reconciliation; no waiver of residual risks. |
 
 No case receipt may be relabeled for the corrected candidate. Scope review
-does not waive the new chain required by the native runbook. Retain the
+does not waive the new epoch or new-chain requirements in the native runbook.
+See the [T9U handover](PSM-04L-T9U-HANDOVER.md) for the case-level matrix,
+reusable transition protocol and current product update blocker. Retain the
 qualified artifact and original evidence separately from any new release
 archive. Check actual native host log parent permissions and available disk
 headroom; verify rotation, open descriptors, live parsing and restart

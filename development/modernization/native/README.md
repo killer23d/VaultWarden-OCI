@@ -240,3 +240,74 @@ all archive digests and cross-attachment recoveries; no SSH to a retired
 host. It is scoped operator-attested qualification, not automated proof
 of provider resource actions or permission to publish. No merge, tag or
 release.
+
+## Candidate transition before original P retirement
+
+For an independently qualified supported populated update, a new evidence
+epoch can retain/requalify completed original P cases without altering old
+files. The scope is deliberately limited to P after B and before P-E has
+closed. There is no provider mutation, update execution, automatic case
+approval or receipt relabeling in this protocol. Read
+[PSM-04L T9U handover](../PSM-04L-T9U-HANDOVER.md) for the current
+fresh-only product limitation; do not use this process to bypass it.
+
+Keep the old private evidence base, exact prior artifact, approval, ordered
+event pins, and any open next-stage begin unchanged. On K use the new
+exact source checkout with complete Git ancestry and hosted artifact proof.
+Create a new private approval with exactly the same custody and original P
+host fields/known-host pin, but new candidate/tree/artifact. Put reviewed
+transition inputs in a separate private directory. All JSON files mode 0600.
+The transition review JSON has exactly these fields:
+
+- authorization: `AUTHORIZE-CORRECTIVE-CANDIDATE-EPOCH`.
+- new_scope, prior_scope: each exact candidate, tree, artifact_sha256,
+  approval_sha256.
+- prior_base, prior_approval, prior_artifact: absolute paths to retained original
+  inputs. prior_transition_sha256: actual previous transition manifest
+  digest, or null for the first epoch.
+- prior_event_sha256: complete ordered original stage closure pins;
+  prior_open_begin_sha256: actual retained next-stage begin pin or null
+  only if none exists.
+- impact: keys `P-A/source`, `P-A/disposable-hosts`, etc., covering every
+  completed case. Each row has classification (RETAIN, REUSE_SUPPORTING,
+  REQUALIFY_FOCUSED or REPEAT_REQUIRED), prior_receipt_sha256 (from the
+  original case index), nonempty rationale, receipt (null for RETAIN,
+  otherwise a new independently pinned JSON {file, sha256}). Source and
+  inventory cannot be retained without new receipts. The new case receipt
+  has exact new scope, case (full key), status (matching the originally
+  recorded disposition; C2 UNKNOWN is preserved), and nonempty reviewed
+  sanitized evidence string. Never make a PASS from a checksum.
+- qualification: {file, sha256} referring to a JSON receipt with exact new
+  scope, case `candidate-transition`, status PASS and review object.
+  Review contains prior_scope, prior_event_sha256, uuid (original recorded
+  installed UUID), and seven independent {file, sha256} receipts named
+  independent_provider_identity, supported_update_and_rollback,
+  populated_data_preserved, credentials_and_custody_preserved, recovery_verified,
+  boot_and_automation_policy_reconciled, exact_candidate_ci_and_artifact.
+  Each check JSON has exact new scope, case (check name), status PASS and
+  nonempty sanitized evidence review. Do not create these attestations
+  until the underlying work is actually verified.
+
+Use the exact new source and independently pinned inputs. The transition
+phase is the next open stage, not an additional formal case:
+
+```bash
+# BASE names the new approval, exact source/artifact, and NEW evidence base;
+# EVENTS contains every independently recorded prior event pin in order.
+run_psm "$NEXT_STAGE" transition --transition-review "$REVIEW" --transition-review-sha256 "$REVIEW_SHA" --ssh-key "$SSH_KEY" --known-hosts "$KNOWN_HOSTS" --known-hosts-sha256 "$KNOWN_SHA"
+# Only after actual PSM_TRANSITION=PASS_SCOPED; record the printed pin.
+BASE+=(--transition-sha256 "$TRANSITION_SHA")
+run_psm "$NEXT_STAGE" begin
+```
+
+The new epoch has a separate pinned H-candidate-transition manifest.
+The old open begin is never modified; the new begin and subsequent events
+bind the transition pin. Retain old directories and approvals at their
+original paths. Every future call replays the historical chain and verifies
+its archive/tree, impact and transition guard. Missing or stale pin,
+mismatched approval/identity/UUID, unsupported qualification, tampering or
+attempted transition after retirement is HOLD. Later corrective descendants
+may create another epoch using the immediately preceding transition pin.
+Do not attempt concurrent operations or edit a previous epoch. The
+operator independently records the newly issued manifest pin, as for
+existing closure and begin pins.

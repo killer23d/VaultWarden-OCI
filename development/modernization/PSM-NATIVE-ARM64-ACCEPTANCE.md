@@ -9,6 +9,11 @@ Use the [checksum-pinned OneShot instructions](native/README.md) with this
 runbook. The detailed [storage cases](PSM-03-NATIVE-ACCEPTANCE.md) and
 [transport cases](PSM-04-NATIVE-ACCEPTANCE.md) remain the case specifications.
 The following order supersedes the earlier install-then-interrupt order.
+For a populated original P with independently qualified supported corrective
+update, see the [append-only candidate epoch](native/README.md#candidate-transition-before-original-p-retirement).
+The current PSM-04L fresh-only blocker and retained P-D boundary are in the
+[T9U handover](PSM-04L-T9U-HANDOVER.md). Do not use an epoch to authorize
+an unsupported update, bypass the fresh-host guard or erase history.
 
 ## Before starting (Batch A)
 

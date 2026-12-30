@@ -8,7 +8,10 @@ filesystem, with both web containers healthy. The exact K source tree was
 reconstructed locally, and an engineering-only correction separates host
 security telemetry from vault storage and prevents independent Docker
 restart-policy startup. See [PSM-04L review](PSM-04L-REVIEW.md) for scope,
-evidence and gates. This local correction is not an exact remote candidate.
+evidence and gates. The isolated corrective branch has a remote checkpoint; see the
+[T9U handover](PSM-04L-T9U-HANDOVER.md) for exact prior remote identity,
+case-level impact, and current transition limitations. The append-only
+epoch protocol does not authorize or implement a populated updater.
 No remote publication or protected-appliance mutation is authorized.
 R5E source-only qualification on VM4 (Ubuntu 26.04 ARM64, Python 3.14.4,
 systemd 259.9) passed all 1,263 tests and all 18 focused tests; the observed
