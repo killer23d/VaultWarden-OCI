@@ -173,6 +173,10 @@ The configured Vaultwarden hostname is also owned by one bounded `vwctl` Cloudfl
 
 CrowdSec installs the useful earlier-product detection coverage for Caddy, Vaultwarden, Ubuntu SSH/Linux, and kernel/firewall signals. The appliance owns one acquisition file for those sources. Caddy propagates its already-trusted real client IP to Vaultwarden so application-auth decisions are not attributed to a Cloudflare edge address.
 
+The live web-security file acquisitions are ordinary host telemetry, not application state. Store them explicitly under the private host logging root `/var/log/vaultwarden-oci`, on a filesystem distinct from the dedicated data volume. Preserve Caddy JSON and Vaultwarden log formats, rotation, labels, SSH/kernel journal acquisition and existing bouncer boundaries. The installer/runtime reject unsafe paths and dedicated-device aliases; storage authorization still precedes application state creation. No storage fallback, automatic relocation of historical logs, migration of unsupported development installs or recovery archive change is authorized. Host protection must not depend on an active data disk. File rotation is not an instantaneous disk quota; host log capacity and live acquisition/rotation require native qualification.
+
+The lifecycle service may be enabled independently of the scheduling target after an explicit healthy start. Docker must not restart either web container after a daemon/host restart without the lifecycle. Vaultwarden's on-failure policy retains container-error recovery without daemon-start reactivation; Caddy remains restart-disabled. Correctly refusing an unsafe existing lock directory remains mandatory.
+
 Remediation is intentionally split:
 
 - the Cloudflare Worker receives locally generated (`cscli`/`crowdsec`) proxied web-client decisions and remains the enforcement point for real client IPs arriving through Cloudflare;

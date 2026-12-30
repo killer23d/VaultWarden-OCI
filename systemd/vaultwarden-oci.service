@@ -24,10 +24,10 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/vaultwarden-oci /run/vaultwarden-oci
+ReadWritePaths=/var/lib/vaultwarden-oci /run/vaultwarden-oci /var/log/vaultwarden-oci
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=vaultwarden-oci
 
 [Install]
-WantedBy=vaultwarden-oci.target
+WantedBy=multi-user.target

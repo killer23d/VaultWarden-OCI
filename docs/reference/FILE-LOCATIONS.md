@@ -27,7 +27,8 @@ The following advanced reference includes additional implementation paths.
 | Dedicated persistent data mount | `/var/lib/vaultwarden-oci` |
 | Historical Vaultwarden Admin config during bounded reconciliation | `/var/lib/vaultwarden-oci/data/config.json` |
 | Legacy Admin reconciliation marker | `/var/lib/vaultwarden-oci/state/legacy-admin-config-finalized.json` |
-| Vaultwarden CrowdSec security log | `/var/lib/vaultwarden-oci/vaultwarden/log/vaultwarden.log` |
+| Vaultwarden CrowdSec security log | `/var/log/vaultwarden-oci/vaultwarden/vaultwarden.log` |
+| Caddy CrowdSec access log | `/var/log/vaultwarden-oci/caddy/access.log` |
 | Project CrowdSec acquisition | `/etc/crowdsec/acquis.d/vaultwarden-oci.yaml` |
 | CrowdSec firewall policy override | `/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local` |
 | Cloudflare Worker runtime config | `/run/vaultwarden-oci/transient/crowdsec-cloudflare-worker-bouncer.yaml` |
@@ -43,6 +44,8 @@ The following advanced reference includes additional implementation paths.
 | Installed diagnostics launcher | `/opt/vaultwarden-oci/current/diagnostics.sh` |
 | Default support-bundle directory (volatile, root-only) | `/run/vaultwarden-oci/support` |
 | Installed systemd units | `/etc/systemd/system/vaultwarden-oci*` |
+
+The security logs are intentionally on the host logging filesystem, separate from the dedicated vault volume. This lets CrowdSec continue monitoring SSH and host firewall events when application storage is unavailable. Ordinary logs are not included in recovery points. Do not copy vault data, keys or backups to these paths. Existing file rotation limits apply; rotate-by-size checks run when logrotate executes, not continuously.
 
 The offline recovery private identity and recovery-kit ZIP passphrase do **not** belong in persistent server paths. During terminal-driven first-run setup only, a generated offline identity may temporarily exist under root-only volatile `/run/vaultwarden-oci`; successful handoff must remove it.
 

@@ -1,6 +1,29 @@
 # PSM workstream status
 
-## Current authoritative checkpoint — PSM-04K
+## Current engineering checkpoint — PSM-04L
+
+**Publication HOLD; native corrected qualification NOT RUN.** The operator's
+PSM04L1 receipt identified two CrowdSec web-log descriptors on the dedicated
+filesystem, with both web containers healthy. The exact K source tree was
+reconstructed locally, and an engineering-only correction separates host
+security telemetry from vault storage and prevents independent Docker
+restart-policy startup. See [PSM-04L review](PSM-04L-REVIEW.md) for scope,
+evidence and gates. This local correction is not an exact remote candidate.
+No remote publication or protected-appliance mutation is authorized.
+R5E source-only qualification on VM4 (Ubuntu 26.04 ARM64, Python 3.14.4,
+systemd 259.9) passed all 1,263 tests and all 18 focused tests; the observed
+installed appliance state was unchanged. R5E tree
+`7b334e9d8f23861ffff7dddc57fde812e0fe0893` and source archive SHA-256
+`1d4a1acf49f1c692390879604df9eedb29bb9b28b13f80bc598b637d00f42958`
+are immutable evidence references, not a remote commit. L3A/L3B established
+exact artifact reconstruction, syntax and deterministic archive rehearsal.
+See the review for receipt pins and the evidence impact matrix. A subsequent
+documentation-only change requires a separately pinned final tree/commit.
+Hosted CI, ShellCheck and native installed corrective qualification remain
+outstanding. Preserve VM3 custody, VM4 and previous evidence; P-C transport
+review and P-D remain outstanding.
+
+## Historical checkpoint — PSM-04K
 
 **Publication HOLD; corrected native acceptance NOT RUN.** On reviewed
 candidate `883084ad6204336a33413133eee2bbde01e6b38e`, CI

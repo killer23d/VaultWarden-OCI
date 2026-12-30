@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
 
-from vaultwarden_oci import durability, storage
+from vaultwarden_oci import durability, host_logs, storage
 from vaultwarden_oci.cli import (
     DEFAULT_CONFIG_PATH,
     GLOBAL_LOCK_PATH,
@@ -401,6 +401,16 @@ def _install_layout_locked(
     _ensure_regular_file(layout.path(AGE_KEY_PATH), "", 0o600, preserve_existing=True)
 
     _ensure_directory(layout.path(STATE_DIR), 0o700)
+    # The lifecycle sandbox needs the host logging anchor before activation.
+    # In real installs prove it is not an alias of the dedicated data disk.
+    log_root = layout.path(host_logs.ROOT)
+    if layout.root != Path("/"):
+        log_root.parent.mkdir(parents=True, mode=0o755, exist_ok=True)
+    try:
+        host_logs.prepare_root(log_root, uid=os.geteuid(), gid=os.getegid(),
+                               forbidden_device=host_logs.dedicated_device() if layout.root == Path("/") else None)
+    except (host_logs.HostLogError, OSError) as exc:
+        raise InstallError("host security-log root is unsafe") from exc
     _ensure_directory(layout.path(RUNTIME_ROOT), 0o700)
     _ensure_directory(layout.path(RUNTIME_SECRETS_DIR), 0o700)
     _ensure_directory(layout.path(RUNTIME_TRANSIENT_DIR), 0o700)

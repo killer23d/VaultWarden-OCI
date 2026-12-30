@@ -473,7 +473,7 @@ timeout_seconds = 15
             self.assertTrue((acquisition_parent / "vaultwarden.log").exists())
             self.assertTrue((acquisition_parent / "vaultwarden-logrotate").exists())
             # This test layout deliberately colocates the synthetic Vaultwarden log
-            # under acquis.d; production uses /var/lib/vaultwarden-oci/vaultwarden/log.
+            # under acquis.d; production uses the dedicated host security-log directory.
             self.assertEqual(stat_mode(acquisition_parent), 0o700)
             self.assertEqual(stat_mode(dropin_parent), 0o755)
 

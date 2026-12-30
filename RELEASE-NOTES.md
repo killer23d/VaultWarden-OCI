@@ -19,6 +19,12 @@ commit and exact uploaded source artifact.
   mounts without accepting unauthorized nested mounts. Unmounted device
   admission accepts the two observed empty mountpoint lists only when
   kernel device identity and both host/caller mount tables agree.
+- Host security logs have an explicit private logging directory distinct
+  from the vault filesystem. CrowdSec keeps its web, SSH and kernel
+  acquisition sources without holding web-log descriptors on the vault disk.
+  Web containers do not independently auto-start after a Docker daemon
+  restart; the lifecycle service can be enabled separately from schedules.
+  These corrections require fresh native qualification.
 - Vaultwarden, Caddy HTTPS and Cloudflare-only origin protection, CrowdSec,
   authenticated SMTP, explicit administration and guided operational workflows.
 - Encrypted Age/SOPS custody, local and optional offsite recovery points,

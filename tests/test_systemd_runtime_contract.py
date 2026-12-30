@@ -72,7 +72,7 @@ class SystemdRuntimeContractTests(unittest.TestCase):
         self.assertIn("ProtectHome=yes\n", unit)
         self.assertIn("ProtectSystem=strict\n", unit)
         self.assertIn(
-            "ReadWritePaths=/var/lib/vaultwarden-oci /run/vaultwarden-oci\n",
+            "ReadWritePaths=/var/lib/vaultwarden-oci /run/vaultwarden-oci /var/log/vaultwarden-oci\n",
             unit,
         )
         self.assertNotIn("ReadWritePaths=/root", unit)
@@ -124,6 +124,7 @@ class SystemdRuntimeContractTests(unittest.TestCase):
         self.assertIn("After=" + storage.MOUNT_UNIT + "\n", lifecycle)
         self.assertIn("RequiresMountsFor=/var/lib/vaultwarden-oci\n", lifecycle)
         self.assertIn("After=network-online.target docker.service\n", lifecycle)
+        self.assertIn("WantedBy=multi-user.target", lifecycle)
         for name in ("backup", "health", "maintenance", "dns", "update-check", "notify@"):
             unit = (ROOT / "systemd" / f"vaultwarden-oci-{name}.service").read_text()
             self.assertIn("After=" + storage.MOUNT_UNIT + "\n", unit)

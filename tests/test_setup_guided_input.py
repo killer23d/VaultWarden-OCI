@@ -159,6 +159,7 @@ class GeneratedCustodyGuardTests(unittest.TestCase):
                 before = sorted(str(p) for p in root.rglob("*"))
                 with (
                     mock.patch.object(setup, "CONFIG", config),
+                    mock.patch.object(setup, "CREDENTIALS_ESTABLISHED", root / "credentials-established"),
                     mock.patch.object(setup, "ENCRYPTED", encrypted),
                     mock.patch.object(setup_frontend, "SENSITIVE_RUN", run),
                     mock.patch.object(setup_frontend.sys.stdin, "isatty", return_value=True),
@@ -176,6 +177,7 @@ class GeneratedCustodyGuardTests(unittest.TestCase):
             root = Path(tmp)
             with (
                 mock.patch.object(setup, "CONFIG", root / "config"),
+                mock.patch.object(setup, "CREDENTIALS_ESTABLISHED", root / "credentials-established"),
                 mock.patch.object(setup, "ENCRYPTED", root / "encrypted"),
                 mock.patch.object(setup_frontend, "SENSITIVE_RUN", root / "run"),
             ):

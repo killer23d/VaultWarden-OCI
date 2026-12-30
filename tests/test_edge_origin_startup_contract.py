@@ -127,7 +127,8 @@ class OriginStartupContract(unittest.TestCase):
         source = inspect.getsource(runtime.render)
         self.assertIn("enable_ipv6: true", source)
         self.assertIn("gateway_mode_ipv6: nat", source)
-        self.assertIn("restart: unless-stopped", source)  # Vaultwarden not publicly mapped
+        self.assertIn('restart: "on-failure"', source)  # no daemon/host auto-start
+        self.assertNotIn("restart: unless-stopped", source)
         self.assertIn('restart: "no"', source)  # Caddy is publicly mapped
 
     def test_crowdsec_boundary_is_input_only(self):

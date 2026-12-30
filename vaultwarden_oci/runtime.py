@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from . import durability, edge, operator_settings, restore_transaction, secrets, update_guard
+from . import durability, edge, host_logs, operator_settings, restore_transaction, secrets, update_guard
 from .cli import CommandResult, DoctorCheck, mutation_lock, run_command
 from .update_versions import CADDY_ALPINE_REPOSITORY, FrozenVersions, UpdateError, resolve_pinned_file
 
@@ -109,11 +109,15 @@ class Paths:
 
     @property
     def caddy_log_path(self) -> Path:
-        return self.caddy_log if self.caddy_log is not None else self.caddy_data.parent / "log"
+        if self.caddy_log is not None:
+            return self.caddy_log
+        return host_logs.CADDY.parent if self.caddy_data == STATE / "caddy/data" else self.caddy_data.parent / "log"
 
     @property
     def vaultwarden_log_path(self) -> Path:
-        return self.vaultwarden_log if self.vaultwarden_log is not None else self.data.parent / "vaultwarden/log"
+        if self.vaultwarden_log is not None:
+            return self.vaultwarden_log
+        return host_logs.VAULTWARDEN.parent if self.data == STATE / "data" else self.data.parent / "vaultwarden/log"
 
     @property
     def vaultwarden_log_file(self) -> Path:
@@ -662,11 +666,19 @@ def ensure_paths(
     _dir(paths.run, uid, gid, 0o700)
     _dir(paths.transient, uid, gid, 0o700)
     _dir(paths.data, vaultwarden_uid, vaultwarden_gid, 0o700)
-    _dir(paths.vaultwarden_log_path, vaultwarden_uid, vaultwarden_gid, 0o700)
-    _file(paths.vaultwarden_log_file, vaultwarden_uid, vaultwarden_gid, 0o600)
+    if paths == Paths():
+        try:
+            host_logs.prepare(vaultwarden_uid=vaultwarden_uid, vaultwarden_gid=vaultwarden_gid,
+                              caddy_uid=caddy_uid, caddy_gid=caddy_gid,
+                              forbidden_device=host_logs.dedicated_device())
+        except (host_logs.HostLogError, OSError) as exc:
+            raise RuntimeOperationError("host security-log storage cannot be verified") from exc
+    else:
+        _dir(paths.vaultwarden_log_path, vaultwarden_uid, vaultwarden_gid, 0o700)
+        _file(paths.vaultwarden_log_file, vaultwarden_uid, vaultwarden_gid, 0o600)
+        _dir(paths.caddy_log_path, caddy_uid, caddy_gid, 0o700)
     _dir(paths.caddy_data, caddy_uid, caddy_gid, 0o700)
     _dir(paths.caddy_config, caddy_uid, caddy_gid, 0o700)
-    _dir(paths.caddy_log_path, caddy_uid, caddy_gid, 0o700)
     secrets.ensure_runtime(
         paths.secret_paths(),
         uid=uid,
@@ -725,7 +737,9 @@ services:
     image: {q(frozen.vaultwarden_image.reference)}
     container_name: {NAMES["vaultwarden"]}
     user: "{VAULTWARDEN_UID}:{VAULTWARDEN_GID}"
-    restart: unless-stopped
+    # Recover from a container failure, not a Docker daemon/host restart.
+    # The lifecycle owner must regenerate volatile secrets and origin policy.
+    restart: "on-failure"
     command: ["/bin/sh", "-ec", {q(vw_command)}]
     environment:
       DOMAIN: {q("https://" + config.domain)}
@@ -1350,10 +1364,10 @@ RuntimePaths = Paths
 parse_runtime_config = parse_config
 load_runtime_config = load_config
 DATA_DIR = STATE / "data"
-VAULTWARDEN_LOG_DIR = STATE / "vaultwarden/log"
+VAULTWARDEN_LOG_DIR = host_logs.VAULTWARDEN.parent
 CADDY_DATA_DIR = STATE / "caddy/data"
 CADDY_CONFIG_DIR = STATE / "caddy/config"
-CADDY_LOG_DIR = STATE / "caddy/log"
+CADDY_LOG_DIR = host_logs.CADDY.parent
 RUNTIME_ROOT = RUN
 RUNTIME_TRANSIENT_DIR = TRANSIENT
 STATE_ROOT = STATE

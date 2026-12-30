@@ -216,7 +216,7 @@ The following is the advanced **alternative**, not another activation step, afte
 sudo vwctl automation enable --yes
 ```
 
-Do not use raw systemctl starts/enables for the automation units.
+Do not use raw systemctl starts/enables for the automation units. For deliberately approved lifecycle-only boot startup without scheduled jobs, see [start and stop](03-OPERATIONS.md#when-you-need-to-start-stop-or-restart).
 
 ## 5. Verify and protect the site
 

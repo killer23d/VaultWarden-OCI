@@ -22,7 +22,8 @@ class StorageContractTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         for name, path in (("HOST_IDENTITY_FILE", Path(tmp.name) / "identity"),
-                           ("VOLUME_MARKER", Path(tmp.name) / "marker")):
+                           ("VOLUME_MARKER", Path(tmp.name) / "marker"),
+                           ("STATE_ROOT", Path(tmp.name) / "state")):
             patcher = mock.patch.object(storage, name, path)
             patcher.start()
             self.addCleanup(patcher.stop)

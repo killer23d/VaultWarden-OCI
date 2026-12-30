@@ -10,6 +10,14 @@ and [PSM-04F integrated review](development/modernization/PSM-04F-REVIEW.md).
 Verify the exact remote checkpoint and required CI jobs before the separately
 authorized [native ARM64 stage](development/modernization/PSM-NATIVE-ARM64-ACCEPTANCE.md).
 Native instruments are prepared only; they must not be executed on protected hosts.
+PSM-04L is local corrective engineering based on the verified K source tree.
+See [PSM-04L review](development/modernization/PSM-04L-REVIEW.md).
+R5E qualified tree `7b334e9d8f23861ffff7dddc57fde812e0fe0893`
+passed 1,263/1,263 source regression tests on Ubuntu 26.04 ARM64.
+The subsequent documentation-only delta is not that tested tree. Exact
+remote CI and installed corrected native qualification remain outstanding.
+Preserve VM3, VM4 and all previous receipts; do not overlay the installed
+release. Publication remains HOLD.
 PSM-04K addresses native blank-device admission after PSM-04J. The former
 acceptance chains (including VM4 open P-A) remain historical; no closure
 or native corrected-candidate qualification has been established.

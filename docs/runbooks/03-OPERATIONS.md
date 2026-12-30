@@ -152,6 +152,33 @@ sudo vwctl stop
 sudo vwctl restart
 ```
 
+For a deliberately approved boot policy **without** enabling scheduled jobs, after a healthy first start use:
+
+```bash
+sudo systemctl enable --now vaultwarden-oci.service
+```
+
+This enables the appliance lifecycle at boot, not scheduled jobs or the optional
+Worker. If both the lifecycle service and automation target are disabled, the
+web application does not start automatically after reboot. Vaultwarden can
+retry a container error, but Docker will not independently start either web
+container after a daemon or host restart.
+
+After deliberate Docker maintenance, if the application should be running,
+check status and confirm the dedicated data disk is ready. In a maintenance
+window, with Docker available and no unresolved recovery guard, use:
+
+```bash
+sudo systemctl restart vaultwarden-oci.service
+sudo vwctl status
+sudo vwctl doctor
+```
+
+Restarting the lifecycle explicitly runs the guarded startup, even if systemd
+previously reported the service as active (exited). It does not enable
+schedules or change the optional Worker policy. If storage or recovery checks
+fail, stop and follow the relevant recovery guide; do not bypass them.
+
 Stopping affects users. Stopping the application is not the same as suspending scheduled jobs; use the automation guide when you need to isolate work. Before starting after a recovery guard, follow [disaster recovery](06-DISASTER-RECOVERY.md) instead. Verify status and Doctor after any change.
 
 ## If something needs attention
