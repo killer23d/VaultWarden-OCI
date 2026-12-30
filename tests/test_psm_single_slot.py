@@ -151,6 +151,61 @@ class SingleSlotTests(unittest.TestCase):
         self.pins.append(row["EVENT_SHA256"])
         return rc,row
 
+    def test_separate_replacement_review_preserves_open_chain_and_fails_closed(self):
+        review_module = runpy.run_path(str(NATIVE / "native-replacement-review.py"))
+        review_fn = review_module["review"]
+        review_hold = (Hold, review_module["H"]["Hold"])
+        for stage in H["STAGES"][:3]:
+            self.begin(stage)
+            self.close(stage, unknown=stage == "P-C")
+        self.begin("P-D")
+        archive = self.root / "engineering.vwrec"
+        archive.write_bytes(b"synthetic encrypted archive")
+        archive.chmod(0o600)
+        custody = {"custody_instance_id": self.custody["instance_id"],
+                   "custody_machine_id": self.custody["machine_id"]}
+        receipt = self.file("engineering-offhost", {**self.scope, **custody,
+            "begin_manifest_sha256": self.begin_pin, "source_role": "P",
+            "archive_sha256": H["sha"](archive), "verdict": "PASS_SCOPED",
+            "hybrid_archive": "PASS", "offline_sops": "PASS", "sqlite_integrity": "PASS",
+            "operational_identity_supplied": False, "manifest_file_count": 3,
+            "custody": "managed-disposable-session", "volatile_staging_and_swap_guard": "PASS",
+            "staging_required_bytes": 9000000, "offline_recipient_sha256": D})
+        row = dict(purpose="REVIEW-RECOVERY-BEFORE-SEPARATE-REPLACEMENT",
+                   prior_scope=self.scope, prior_approval=str(self.approval_path),
+                   prior_base=str(self.base), prior_artifact=str(self.key),
+                   prior_event_sha256=self.pins, prior_transition_sha256=None,
+                   prior_open_begin_sha256=self.begin_pin, prior_uuid="uuid-P",
+                   candidate="e"*40, tree="f"*40, artifact_sha256="a"*64,
+                   archive=str(archive), archive_sha256=H["sha"](archive),
+                   offhost_receipt=str(receipt), offhost_receipt_sha256=H["sha"](receipt))
+        h = {**H, "verify_custody": lambda _: custody, "verify_ancestry": lambda *_: None}
+        before = {str(p.relative_to(self.base)): H["sha"](p)
+                  for p in self.base.rglob("*") if p.is_file()}
+        output_dir = self.root / "isolated-review"
+        output_dir.mkdir(mode=0o700)
+        out = output_dir / "review-output.json"
+        contacts = list(self.contacts)
+        result = review_fn(row, self.key, out, h=h)
+        self.assertTrue(result["prior_limitation"])
+        self.assertEqual(result["prior_open_stage"], "P-D")
+        self.assertEqual(result["retirement_authorization"], "NONE")
+        self.assertEqual(result["provider_retention_and_capacity"], "NOT_VERIFIED")
+        self.assertFalse(out.exists())
+        for field, value in (("prior_uuid", "other"), ("prior_open_begin_sha256", "0"*64),
+                             ("archive_sha256", "0"*64), ("offhost_receipt_sha256", "0"*64),
+                             ("candidate", C), ("prior_event_sha256", self.pins[:-1])):
+            with self.subTest(field=field), self.assertRaises(review_hold):
+                review_fn({**row, field: value}, self.key, out, h=h)
+        with self.assertRaises(review_hold):
+            review_fn(row, self.key, self.base / "bad.json", h=h)
+        with self.assertRaises(review_hold):
+            review_fn(row, self.key, out, h={**h, "verify_custody": lambda _: {
+                **custody, "custody_instance_id": "wrong"}})
+        self.assertEqual(contacts, self.contacts)
+        self.assertEqual(before, {str(p.relative_to(self.base)): H["sha"](p)
+                                 for p in self.base.rglob("*") if p.is_file()})
+
     def test_full_single_slot_lifecycle(self):
         for stage in H["STAGES"]:
             self.begin(stage)

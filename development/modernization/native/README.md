@@ -311,3 +311,61 @@ may create another epoch using the immediately preceding transition pin.
 Do not attempt concurrent operations or edit a previous epoch. The
 operator independently records the newly issued manifest pin, as for
 existing closure and begin pins.
+
+## Separate replacement preservation review
+
+When immutable same-version production admission refuses a corrective
+populated update, do **not** use the same-host epoch or fabricate a seal.
+A separately authorized fresh installation/recovery uses new P identity
+and new ledger. Keep the old chain and original volumes intact. This
+read-only custody review is only archive and historical-chain readiness;
+it never proves capacity, retirement, a new installed identity or a
+native result.
+
+On the original approved K, use the exact old source checkout and
+`native-offhost.py` as above with the **actual open P begin** pin, in a
+separate engineering directory, only if an exact matching independent
+receipt is not already retained. Keep all the ciphertext and prior manifest
+pins. With a clean full-history corrected checkout, prepare a mode-0600
+JSON review and independently approve/pin its exact bytes (no secrets).
+Fields, using actual retained values:
+
+- `purpose`: `REVIEW-RECOVERY-BEFORE-SEPARATE-REPLACEMENT`;
+- `prior_scope`: candidate, tree, artifact_sha256, approval_sha256;
+  `prior_approval`, `prior_base`, `prior_artifact`: absolute retained paths;
+- `prior_event_sha256`: ordered prior event manifest pins;
+  `prior_transition_sha256`: prior epoch pin or JSON null;
+  `prior_open_begin_sha256`: actual current open begin manifest pin;
+  `prior_uuid`: actual original P storage UUID;
+- `candidate`, `tree`, `artifact_sha256`: exact independently qualified new identity;
+- `archive`, `archive_sha256`, `offhost_receipt`, `offhost_receipt_sha256`:
+  actual retained encrypted archive and independent old-scope receipt.
+
+The following is the whole review operation, executed only when the
+independent inputs and final hosted qualification are available:
+
+```bash
+(
+set -euo pipefail
+umask 077
+cd "$CORRECTED_CHECKOUT"
+test "$(git rev-parse HEAD)" = "$CANDIDATE"
+test "$(git rev-parse 'HEAD^{tree}')" = "$TREE"
+(cd development/modernization/native
+ printf '%s  INSTRUMENTS.sha256\n' "$INSTRUMENTS_SHA" | sha256sum -c --strict
+ sha256sum -c --strict INSTRUMENTS.sha256 >/dev/null)
+out=$(mktemp -d "$HOME/psm-replacement-review.XXXXXX")
+python3 -B -I development/modernization/native/native-replacement-review.py \
+  --review "$REVIEW" --review-sha256 "$REVIEW_SHA" --artifact "$ARTIFACT" \
+  --receipt "$out/review-result.json"
+printf 'EVIDENCE=%s\n' "$out"
+)
+```
+
+Expected `PRESERVATION_REVIEW=PASS_SCOPED` plus receipt hash;
+`RETIREMENT_AUTHORIZATION=NONE` and `PROVIDER_RETENTION_CAPACITY=NOT_VERIFIED`
+are intentional. No SSH or provider mutation; no formal stage close.
+Missing/invalid evidence HOLD. Separately verify actual provider resource
+identity, preserved volumes, capacity, approved resource disposition and
+fresh-host admission before any destructive action. See
+[PSM-04L bounded migration decision](../PSM-04L-T9U-HANDOVER.md#bounded-migration-decision--supported-replacement-not-an-in-place-migration).

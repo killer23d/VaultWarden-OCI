@@ -19,7 +19,11 @@ passed 1,263/1,263 source regression tests on Ubuntu 26.04 ARM64.
 Later documentation and acceptance instrument changes are not that tested tree. Exact
 remote CI and installed corrected native qualification remain outstanding.
 Preserve VM3, VM4 and all previous receipts; do not overlay the installed
-release. Publication remains HOLD.
+release. The stable immutable updater refuses this same-version pair; the
+bounded supported route is independent replacement recovery, not migration.
+Use the handover preservation review; a separate fresh-host chain and
+independent provider disposition are required. Hosted CI remains
+PENDING_EXTERNAL_SERVICE; no substituted local result. Publication HOLD.
 PSM-04K addresses native blank-device admission after PSM-04J. The former
 acceptance chains (including VM4 open P-A) remain historical; no closure
 or native corrected-candidate qualification has been established.

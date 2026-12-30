@@ -13,6 +13,14 @@ evidence and gates. The isolated corrective branch has a remote checkpoint; see 
 case-level impact, and current transition limitations. The append-only
 epoch protocol does not authorize or implement a populated updater.
 No remote publication or protected-appliance mutation is authorized.
+Bounded migration review: same-version stable update refusal is correct.
+No safe supported populated migration is available; the existing replacement
+recovery route is qualified in isolated exact-pair transaction fixtures.
+A new read-only K preservation review verifies the private historical chain
+and independent recovery receipt without minting a native event. Read the
+bounded replacement decision in the T9U handover; no retirement is authorized.
+Hosted CI is PENDING_EXTERNAL_SERVICE during the runner assignment incident;
+no local result substitutes for exact final hosted qualification.
 R5E source-only qualification on VM4 (Ubuntu 26.04 ARM64, Python 3.14.4,
 systemd 259.9) passed all 1,263 tests and all 18 focused tests; the observed
 installed appliance state was unchanged. R5E tree

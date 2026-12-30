@@ -345,3 +345,11 @@ mechanism or permission to alter existing receipts or waive a failed case.
 The first stable release remains fresh-install-only. See the
 [epoch protocol](modernization/native/README.md#candidate-transition-before-original-p-retirement)
 and [PSM-04L handover](modernization/PSM-04L-T9U-HANDOVER.md).
+
+A populated first-stable corrective pair with the same immutable version
+may not use a manual overlay, alternate release selector or bypassed
+recovery guard. Where a safe bounded populated update is unavailable,
+use supported fresh installation and independent recovery; preserve prior
+chain and volumes, require separate admission/authorization, do not seal
+the old chain as if a replacement had been formally verified. A read-only
+replacement review is not a native event, migration or retirement approval.
